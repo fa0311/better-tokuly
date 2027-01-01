@@ -25,7 +25,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { FilterChip } from "#/components/choice-chips";
 import { FillsDown, Held } from "#/components/held";
 import { UserFace } from "#/components/identity";
@@ -79,7 +79,7 @@ export function CalendarScreen() {
   const dayEntries = byDay.get(day) ?? [];
 
   return (
-    <Page testID="calendar-screen">
+    <Page testID="calendar-screen" refresh={() => calendar.refetch()}>
       {/* Back to today, as on the web, in the header: next to the day it would read as its label. */}
       <Stack.Screen
         options={{
@@ -163,6 +163,7 @@ export function CalendarScreen() {
             <Text className="text-lg font-black text-ink">
               {formatDay(day, i18n.language, today)}
             </Text>
+            {day === today && <Chip tone="lime">{t("plan.today")}</Chip>}
           </View>
           {notRead(calendar) ? (
             <NotRead

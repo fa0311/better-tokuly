@@ -300,7 +300,7 @@ function Running({ session }: { session: school.StudySession }) {
           <Button
             testID="timer-stop"
             variant="danger"
-            icon={<Square size={16} color="#ffffff" />}
+            icon={<Square size={16} color={INK_ON_BRIGHT} />}
             disabled={control.isPending}
             onPress={() => setSheet("stop")}
           >

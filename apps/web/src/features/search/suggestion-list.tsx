@@ -323,7 +323,7 @@ function SuggestionFace({ suggestion }: { suggestion: Suggestion }) {
         {suggestion.source === "trending" ? (
           <IconTile
             look="plain"
-            tint={(suggestion.rank ?? 9) <= 3 ? "bg-pink text-white" : "bg-surface-2 text-ink-soft"}
+            tint={(suggestion.rank ?? 9) <= 3 ? "bg-pink" : "bg-surface-2 text-ink-soft"}
             size="sm"
           >
             <span className="text-sm font-black tabular-nums">{suggestion.rank}</span>

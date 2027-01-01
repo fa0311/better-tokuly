@@ -34,6 +34,7 @@ jest.mock("expo-location", () => {
 const mockFitBounds = jest.fn();
 const mockEaseTo = jest.fn();
 interface MockMap {
+  onPress?(event: unknown): void;
   onRegionDidChange?(event: unknown): void;
   onDidFinishLoadingMap?(): void;
 }
@@ -45,6 +46,7 @@ jest.mock("@maplibre/maplibre-react-native", () => {
     require("react").createElement(View, null, children);
   return {
     Map: (props: MockMap & { children?: ReactNode }) => {
+      mockMap.onPress = props.onPress;
       mockMap.onRegionDidChange = props.onRegionDidChange;
       mockMap.onDidFinishLoadingMap = props.onDidFinishLoadingMap;
       return Stub(props);
@@ -609,6 +611,51 @@ describe("the happenings layer", () => {
     expect(fromBehind()).toEqual(["friend-ren", "friend-aoi"]);
     await turnTo(180);
     expect(fromBehind()).toEqual(["friend-aoi", "friend-ren"]);
+  });
+
+  it("fans a stack out around it, each with their name, until the map is tapped", async () => {
+    const ren = { id: "ren", handle: "ren", displayName: "れん" };
+    jest.mocked(useFriendsById).mockReturnValue({
+      aoi: create(social.FriendSchema, { user: aoi }),
+      ren: create(social.FriendSchema, { user: ren }),
+    });
+    const pinned = () =>
+      screen.queryAllByTestId(/^friend-pin-/).map(({ props }) => props.testID as string);
+    await map();
+    await act(async () => {
+      arrives(pin(Date.now() - 60_000));
+      arrives({ ...pin(Date.now() - 60_000), userId: "ren" });
+    });
+    const stack = () => screen.getByTestId("crowd-pin");
+    expect(stack()).toBeCollapsed();
+    expect(pinned()).toEqual([]);
+    await fireEvent.press(stack());
+    expect(stack()).toBeExpanded();
+    expect(pinned()).toEqual(["friend-pin-aoi", "friend-pin-ren"]);
+    expect(screen.getAllByTestId("pin-name").map(({ props }) => props.children)).toEqual([
+      "あおい",
+      "れん",
+    ]);
+    // Neither the camera nor a sheet: nothing else on the map moves.
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockFitBounds).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("map-sheet-close")).toBeNull();
+
+    await act(async () => mockMap.onPress?.({ nativeEvent: { lngLat: [139.6, 35.6] } }));
+    expect(pinned()).toEqual([]);
+    await fireEvent.press(stack());
+    await fireEvent.press(stack());
+    expect(pinned()).toEqual([]);
+
+    await fireEvent.press(stack());
+    await fireEvent.press(screen.getByTestId("friend-pin-ren"));
+    expect(screen.getByTestId("friend-card")).toBeTruthy();
+
+    // Whoever's card is open has a pin of their own; closed, the two are a stack again, as before the tap.
+    expect(screen.queryByTestId("crowd-pin")).toBeNull();
+    await fireEvent.press(screen.getByTestId("map-sheet-close"));
+    expect(stack()).toBeCollapsed();
+    expect(pinned()).toEqual([]);
   });
 
   it("draws what a friend did at their pin, and opens it", async () => {

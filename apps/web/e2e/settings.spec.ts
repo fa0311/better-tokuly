@@ -144,7 +144,10 @@ test("the settings home lists the groups, and each group opens its pages", async
     if (isWide(page)) {
       await expect(groups.locator('[aria-current="page"]')).toHaveAttribute("href", path);
     } else {
-      await page.getByRole("link", { name: "もどる" }).click();
+      // The page itself is drawn: the group, which can have the same heading, leads elsewhere.
+      const back = page.getByRole("link", { name: "もどる" });
+      await expect(back).toHaveAttribute("href", `/settings/group/${group}`);
+      await back.click();
       await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
     }
   }

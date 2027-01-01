@@ -134,7 +134,7 @@ function SharingNotice() {
       className={cn(
         STATUS_CARD,
         "sticker-sm flex-wrap gap-y-2 py-2.5",
-        failed ? "bg-danger text-white" : "glass",
+        failed ? "bg-danger text-[#17122b]" : "glass",
       )}
       role={failed ? "alert" : undefined}
       data-testid="sharing-notice"

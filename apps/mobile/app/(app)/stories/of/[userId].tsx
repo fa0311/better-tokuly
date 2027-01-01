@@ -7,5 +7,5 @@ export default function Stories() {
     row?: string;
     alone?: string;
   }>();
-  return <StoryViewerScreen key={userId} userId={userId} row={row} alone={Boolean(alone)} />;
+  return <StoryViewerScreen key={userId} userId={userId} row={row} alone={alone === "1"} />;
 }

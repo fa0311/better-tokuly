@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, geo, social } from "@tokuly/api";
+import { Code, ConnectError, create, geo, plans, social } from "@tokuly/api";
 import { gatheringEnded } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
@@ -53,6 +53,7 @@ const mockListFriends = jest.fn();
 const mockListGatherings = jest.fn();
 const mockGetPlace = jest.fn();
 const mockListMembers = jest.fn();
+const mockGetPlan = jest.fn();
 jest.mock("#/lib/api", () => ({
   api: () => ({
     service: () => ({
@@ -62,6 +63,7 @@ jest.mock("#/lib/api", () => ({
       listGatherings: () => mockListGatherings(),
       listMembers: () => mockListMembers(),
       getPlace: (request: unknown) => mockGetPlace(request),
+      getPlan: () => mockGetPlan(),
       getGhostSettings: async () => ({ overrides: {} }),
     }),
   }),
@@ -77,6 +79,7 @@ beforeEach(() => {
   useLocations.getState().clear();
   mockListFriends.mockResolvedValue({ friends: [create(social.FriendSchema, { user: aoi })] });
   mockListGatherings.mockResolvedValue({ gatherings: [] });
+  mockGetPlan.mockRejectedValue(new ConnectError("no", Code.NotFound));
   mockGetPlace.mockRejectedValue(new ConnectError("no", Code.NotFound));
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s", me: { user: { id: "me" } } } as never,
@@ -175,6 +178,25 @@ describe("a link to the map", () => {
     expect(router.push).toHaveBeenCalledWith("/places/p1");
   });
 
+  it("opens a plan at its place, with a mark there though the layer draws no flag for it", async () => {
+    mockGetPlan.mockResolvedValue({
+      plan: create(plans.PlanSchema, {
+        id: "pl1",
+        title: "お花見",
+        emoji: "🌸",
+        status: plans.PlanStatus.CANCELLED,
+        place: { name: "公園", location: { lat: 35, lng: 139 } },
+      }),
+    });
+    await openWith({ plan: "pl1" });
+    await waitFor(() => expect(screen.getByTestId("flag-card")).toBeOnTheScreen());
+    expect(screen.getByTestId("map-sheet")).toHaveTextContent(/お花見/);
+    expect(screen.getByTestId("linked-point")).toHaveTextContent("🌸");
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
+    await fireEvent.press(screen.getByTestId("flag-page"));
+    expect(router.push).toHaveBeenCalledWith("/plans/pl1");
+  });
+
   it("opens a point's sheet where it is", async () => {
     await openWith({ at: "35.5,139.5" });
     await waitFor(() => expect(screen.getByTestId("point-spot")).toBeOnTheScreen());
@@ -188,12 +210,15 @@ describe("a link to the map", () => {
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
   });
 
-  it.each([{ friend: "blocked" }, { gathering: "g1" }, { place: "p1" }, { sos: "s1" }])(
-    "says the same line for %o, whatever the reason it cannot be seen",
-    async (params) => {
-      await openWith(params as never);
-      await waitFor(() => expect(said).toHaveBeenCalledWith(GONE));
-      expect(screen.queryByTestId("map-sheet")).toBeNull();
-    },
-  );
+  it.each([
+    { friend: "blocked" },
+    { gathering: "g1" },
+    { place: "p1" },
+    { plan: "pl1" },
+    { sos: "s1" },
+  ])("says the same line for %o, whatever the reason it cannot be seen", async (params) => {
+    await openWith(params as never);
+    await waitFor(() => expect(said).toHaveBeenCalledWith(GONE));
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+  });
 });

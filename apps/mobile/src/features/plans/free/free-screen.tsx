@@ -4,6 +4,7 @@ import { compactAge, quoted } from "@tokuly/core/format";
 import {
   freeBadge,
   freeExpiry,
+  freeUntil,
   freeWhen,
   hasFreeEnded,
   isFreeRunning,
@@ -283,11 +284,9 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                   <Chip tone={running ? "lime" : undefined}>
                     {freeBadge(i18n, status, zone, now)}
                   </Chip>
-                  {running && (
-                    <Text className="text-xs font-bold text-ink-soft">
-                      {freeWhen(i18n, status, zone, now)}
-                    </Text>
-                  )}
+                  <Text className="text-xs font-bold text-ink-soft">
+                    {freeUntil(i18n, status, zone, now)}
+                  </Text>
                 </View>
                 {status.note ? (
                   <Text numberOfLines={1} className="text-sm font-bold text-ink">

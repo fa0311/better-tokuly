@@ -47,7 +47,7 @@ import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
 import { NoChannel } from "#/features/video/studio/no-channel";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { overlayClient } from "../data";
 import { OverlayPreview } from "./overlay-preview";
 import { OverlaySettingsFields } from "./overlay-settings";
@@ -513,7 +513,7 @@ function OverlayEditor({
           testID="overlay-delete"
           size="sm"
           variant="danger"
-          icon={<Trash2 size={16} color="#ffffff" />}
+          icon={<Trash2 size={16} color={INK_ON_BRIGHT} />}
           loading={remove.isPending}
           onPress={() =>
             remove.ask(

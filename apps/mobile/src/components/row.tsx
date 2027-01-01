@@ -327,7 +327,9 @@ export function CountBadge({
       testID={testID}
       className={`h-5 min-w-5 items-center justify-center rounded-full px-1.5 ${quiet ? "bg-ink-faint" : "bg-pink"}`}
     >
-      <Text className="text-[11px] font-black text-white">{count > 99 ? "99+" : count}</Text>
+      <Text className={`text-[11px] font-black ${quiet ? "text-surface" : "text-[#17122b]"}`}>
+        {count > 99 ? "99+" : count}
+      </Text>
     </View>
   );
 }

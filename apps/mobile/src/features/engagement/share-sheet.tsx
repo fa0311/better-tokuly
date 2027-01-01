@@ -37,6 +37,8 @@ export interface ShareOptions {
   title?: string;
   /** Where it goes, where that is not told by its type (a plan of a community). */
   as?: SharedKind;
+  /** This app's page of the subject, when the server's link only leads on to it (an article's). */
+  path?: string;
   /** Content that counts its shares itself records them here; it answers with the link to pass on. */
   record?(way: ShareWay): Promise<string>;
 }
@@ -129,7 +131,7 @@ export function useShareLink(path: string, title: string): ShareSheet {
  */
 export function useShareSheet(
   subject: Subject,
-  { title, as, record }: ShareOptions = {},
+  { title, as, path, record }: ShareOptions = {},
 ): ShareSheet {
   const queryClient = useQueryClient();
   const go = useWays(title);
@@ -142,7 +144,7 @@ export function useShareSheet(
         .service(engagement.EngagementService)
         .recordShare({ subject, target: SHARE_TARGET[way] });
       void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
-      return answer.url;
+      return path ? webLink(path) : answer.url;
     });
 
   return useWaysSheet(

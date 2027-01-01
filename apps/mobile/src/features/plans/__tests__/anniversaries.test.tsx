@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { create, plans, school } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -196,5 +197,17 @@ describe("day counters and birthdays", () => {
     await confirmLast();
     expect(sent).toHaveLength(1);
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("celebrates the milestone on its day", async () => {
+    (AppState as { currentState: string }).currentState = "active";
+    const { service } = server();
+    const [milestone] = FRIENDSHIP.upcoming;
+    if (!milestone) throw new Error("no milestone");
+    service.listAnniversaries = async () => ({
+      anniversaries: [{ ...FRIENDSHIP, days: 300, upcoming: [{ ...milestone, daysLeft: 0 }] }],
+    });
+    await show(<AnniversaryScreen anniversaryId="an-1" />);
+    expect(await screen.findByTestId("today-moment")).toHaveTextContent(/300日記念日/);
   });
 });

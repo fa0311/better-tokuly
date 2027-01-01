@@ -1,4 +1,5 @@
 import type { FeedContext } from "@tokuly/core/shorts";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -15,7 +16,9 @@ type SavedTab = (typeof TABS)[number];
 /** The viewer's private saved and liked shorts, each opened in its own swipe list, as on the web. */
 export function SavedShortsScreen() {
   const { t } = useTranslation("shorts");
-  const [tab, setTab] = useState<SavedTab>("saved");
+  // `?tab=liked`, as the web's address has it.
+  const { tab: asked } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<SavedTab>(asked === "liked" ? "liked" : "saved");
   return (
     <View className="flex-1 bg-bg" testID="shorts-saved-screen">
       <View className="px-4 pt-3 pb-2">

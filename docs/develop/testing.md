@@ -152,9 +152,10 @@ another name, the test's title ends in `@stand-in` (`needsStandIn` in `apps/web/
 which has all of these settings but the name. `e2e.yml` runs them all in the job `Playwright stand-in`
 ([below](#stand-ins-in-ci)). `scratch.sh env` then says where that server is. A skip is for a size of
 the window the thing does not exist at, for a server whose address is another web's (`needsOwnOrigin`), and for what
-Playwright's build of an engine has not on Linux: a test that uses a camera, a microphone, a recorder or a finger that
-stays down says so first (`needs`), and a file with such tests starts its browser with `test.use(withDevices)`, so that
-the others run in WebKit and Firefox too. Chromium has all of them: nothing is skipped there.
+Playwright's build of an engine has not on Linux: a test that uses a camera, a microphone, a recorder, a finger that
+stays down or a page load without a connection says so first (`needs`), and a file with such tests starts its browser
+with `test.use(withDevices())`, so that the others run in WebKit and Firefox too. Chromium has all of them: nothing is
+skipped there.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job

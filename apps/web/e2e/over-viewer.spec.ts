@@ -1,5 +1,4 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { chromeArgs, fakeDevices } from "./machine-gate";
 import { discPicture, uploadPicture } from "./pictures";
 import { pushes } from "./races";
 import type { Server } from "./server";
@@ -11,8 +10,10 @@ import {
   befriend,
   createAccount,
   expect,
+  needs,
   rpc,
   test,
+  withDevices,
 } from "./support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 import { isPicture, noteWith, photoIn, viewerOf } from "./viewers";
@@ -23,10 +24,7 @@ import { isPicture, noteWith, photoIn, viewerOf } from "./viewers";
  */
 test.describe.configure({ timeout: 120_000 });
 // The call is answered with Chrome's fake microphone.
-test.use({
-  permissions: ["microphone"],
-  launchOptions: { args: chromeArgs(...fakeDevices) },
-});
+test.use(withDevices({ permissions: ["microphone"] }));
 
 const award = async (request: APIRequestContext, { userId }: Account, badgeKey: string) =>
   rpc(
@@ -165,6 +163,7 @@ test("a call that rings comes over the photo and is answered there", async ({
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi 週末はだいたい海にいるよ");
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
@@ -214,6 +213,7 @@ test("a call made small in a talk lies on none of its newest messages", async ({
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
@@ -342,6 +342,7 @@ test("several toasts under a call made small stand apart on a phone, and a celeb
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   test.skip(
     info.project.name !== "phone",
     "A wide screen has them behind each other, and opens them for a mouse.",
@@ -415,6 +416,7 @@ test("a call made small lies on no line of a live's chat, nor on what a short is
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
   await createChannel(request, me);
@@ -460,6 +462,7 @@ test("a call made small has one place on a live's page, whatever comes and goes 
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
   await createChannel(request, me);
@@ -523,6 +526,7 @@ test("a call made small has one place in a talk, whose first message begins belo
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
@@ -593,6 +597,7 @@ test("a call made small moves no message of the talk that is read", async ({
   request,
   me,
 }) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
@@ -653,6 +658,7 @@ test("a call made small lies on no line and nobody in a watch party", async ({
   request,
   me,
 }, info) => {
+  needs(page, "microphone");
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
   await makeVideoChannel(request, friend, "aoi ch");

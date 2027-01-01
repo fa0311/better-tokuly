@@ -8,7 +8,7 @@ import { AppIcon } from "./app-icon";
 
 /** The mark of a mini app for adults only. */
 export function AdultsOnly({ className }: { className?: string }) {
-  return <Chip className={cn("shrink-0 bg-danger text-white", className)}>18+</Chip>;
+  return <Chip className={cn("shrink-0 bg-danger text-[#17122b]", className)}>18+</Chip>;
 }
 
 /** The mark of a scope over location, private messages, money or the account itself. */

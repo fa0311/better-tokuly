@@ -523,6 +523,52 @@ test("ひま！ stands where it stood once the friends who are free are known", 
   expect(await own.boundingBox()).toEqual(before);
 });
 
+test("the box to write a comment in comes with the order and the owner's way in, and pushes nothing shown", async ({
+  page,
+  server,
+  request,
+  me,
+}) => {
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    { title: "みんなでカラオケ" },
+    me,
+  );
+  const comments = await holdBack(server, "ListComments");
+  const channels = await holdBack(server, "ListMyChannels");
+  await page.goto(`/plans/${plan.id}`);
+  const thread = page.getByTestId("comment-thread");
+  await expect(thread.locator("[data-held]")).toBeAttached();
+  await thread.scrollIntoViewIfNeeded();
+  // What moves in the thread from here on: the rest of the page may still be coming.
+  await thread.evaluate((element) => {
+    const moved: string[] = [];
+    (window as unknown as { __moved: string[] }).__moved = moved;
+    const from = performance.now();
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as (PerformanceEntry & {
+        sources?: { node?: Node }[];
+      })[])
+        for (const { node } of entry.sources ?? [])
+          if (entry.startTime > from && node && element.contains(node))
+            moved.push(node.textContent ?? "");
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  const read = page.waitForResponse("**/ListComments*");
+  comments();
+  await read;
+  await expect(page.getByTestId("comment-count")).toBeVisible();
+  await expect(thread.getByRole("link", { name: "コメントを管理" })).toHaveCount(0);
+  channels();
+  await expect(thread.getByTestId("comment-composer")).toBeVisible();
+  await expect(thread.getByRole("link", { name: "コメントを管理" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(await page.evaluate(() => (window as unknown as { __moved: string[] }).__moved)).toEqual(
+    [],
+  );
+});
+
 test("an SOS is on the map before the stories are read, and they do not push it down", async ({
   page,
   server,

@@ -18,12 +18,16 @@ export interface Spot {
 /** A pin or stack where the engine anchors it, with its face for the layout. */
 export interface Host extends PinHost {
   spot: Spot;
+  /** The ground a line to it ends at: under the pin itself, where that stands beside its spot. */
+  end: Spot;
 }
 
-/** Whose pin stands alone, and where: a friend's, or in a replay whoever is on their way. */
+/** Whose pin stands on its own, and where: a friend's, or in a replay whoever is on their way. */
 export interface LonePin {
   userId: string;
   position?: Spot;
+  /** How far beside that spot it stands: fanned out of a stack. */
+  offset?: readonly [number, number];
 }
 
 /**
@@ -34,9 +38,11 @@ export interface LonePin {
 export const LAYERS = {
   place: 0,
   ring: 1,
-  own: 2,
+  /** A stack whose members are fanned out around it. */
+  fanned: 2,
+  own: 3,
   /** People, one over the other by where they stand (+ their rank, below 900): the nearer one in front. */
-  pin: 3,
+  pin: 4,
   stack: 1000,
   gathering: 1001,
   sos: 1002,
@@ -52,14 +58,16 @@ const mercator = ({ lng, lat }: Spot) => ({
   y: 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI),
 });
 
+const latitudeOf = (y: number) =>
+  (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
+
 /** The coordinate in the middle of what is visible, `[west, south, east, north]`. */
 export function middleOf([west, south, east, north]: readonly [number, number, number, number]): [
   number,
   number,
 ] {
   const y = (mercator({ lng: 0, lat: south }).y + mercator({ lng: 0, lat: north }).y) / 2;
-  const lat = (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
-  return [(west + east) / 2, lat];
+  return [(west + east) / 2, latitudeOf(y)];
 }
 
 /**
@@ -82,6 +90,21 @@ export function projector(view: MapView, width: number, height: number) {
   };
 }
 
+/** The coordinate at a point of the screen: `projector` the other way round. */
+export function grounder(view: MapView, width: number, height: number) {
+  const world = 512 * 2 ** view.zoom;
+  const middle = mercator({ lng: view.center[0], lat: view.center[1] });
+  const turn = (view.bearing * Math.PI) / 180;
+  return ({ x, y }: { x: number; y: number }): Spot => {
+    const [right, down] = [x - width / 2, y - height / 2];
+    const at = {
+      x: middle.x + (right * Math.cos(turn) - down * Math.sin(turn)) / world,
+      y: middle.y + (right * Math.sin(turn) + down * Math.cos(turn)) / world,
+    };
+    return { lng: at.x * 360 - 180, lat: latitudeOf(at.y) };
+  };
+}
+
 /** The pins, one's own among them, and the stacks as the layout's hosts. */
 export function hostsOf({
   pins,
@@ -90,8 +113,9 @@ export function hostsOf({
   viewerId,
   pinHeight,
   project,
+  ground,
 }: {
-  /** The pins that stand alone. */
+  /** The pins that stand on their own. */
   pins: readonly LonePin[];
   crowds: readonly Crowd[];
   own: Spot | null;
@@ -99,16 +123,19 @@ export function hostsOf({
   /** From the top of the face to the point the pin stands on. */
   pinHeight: number;
   project(spot: Spot): { x: number; y: number };
+  ground(point: { x: number; y: number }): Spot;
 }): Host[] {
   const hosts: Host[] = [];
   /** A pin stands on its spot: the face is above it. */
-  const pin = (id: string, spot: Spot) => {
-    const { x, y } = project(spot);
+  const pin = (id: string, spot: Spot, beside?: readonly [number, number]) => {
+    const foot = project(spot);
+    const [x, y] = [foot.x + (beside?.[0] ?? 0), foot.y + (beside?.[1] ?? 0)];
     hosts.push({
       id,
       memberIds: [id],
       size: PIN.points,
       spot,
+      end: beside ? ground({ x, y }) : spot,
       x,
       y: y - pinHeight + PIN.points / 2,
     });
@@ -120,10 +147,11 @@ export function hostsOf({
       memberIds: members.map((member) => member.userId),
       size: STACK_FACE_POINTS,
       spot: { lng, lat },
+      end: { lng, lat },
       ...project({ lng, lat }),
     });
-  for (const { userId, position } of pins)
-    if (position) pin(userId, { lng: position.lng, lat: position.lat });
+  for (const { userId, position, offset } of pins)
+    if (position) pin(userId, { lng: position.lng, lat: position.lat }, offset);
   return hosts;
 }
 
@@ -213,9 +241,7 @@ export function gatheredLines(
   const hostOf = (id: string) => hosts.find((host) => host.memberIds.includes(id));
   return joinedPairs(shown, viewerId, sosIds).flatMap((pair) => {
     const [from, to] = pair.map(hostOf);
-    return from && to && from !== to
-      ? [{ id: pair.join(" "), spots: bent(from.spot, to.spot) }]
-      : [];
+    return from && to && from !== to ? [{ id: pair.join(" "), spots: bent(from.end, to.end) }] : [];
   });
 }
 

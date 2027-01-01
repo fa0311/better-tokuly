@@ -290,10 +290,10 @@ function CameraBody({
       <CloseBar onClose={close}>
         {recording && (
           <span
-            className="flex items-center gap-1.5 rounded-full bg-live px-3 py-1 text-xs font-black tabular-nums"
+            className="flex items-center gap-1.5 rounded-full bg-live px-3 py-1 text-xs font-black text-[#17122b] tabular-nums"
             role="timer"
           >
-            <span className="size-2 animate-pulse rounded-full bg-white" />
+            <span className="size-2 animate-pulse rounded-full bg-current" />
             {limit
               ? t("camera.recording", {
                   time: clock(elapsed),

@@ -1,8 +1,7 @@
-import { type ComponentProps, type ReactNode, useContext, useRef } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 import { FillsDown } from "#/components/held";
 import { KeyboardFormWithBar } from "#/components/keyboard";
-import { type Part, Reveal } from "#/components/reveal";
 import { SafeAreaView } from "#/components/safe-area";
 
 /**
@@ -32,22 +31,6 @@ export function WritingPage({
         <FillsDown>{children}</FillsDown>
       </KeyboardFormWithBar>
     </SafeAreaView>
-  );
-}
-
-/** A field of a `WritingPage` and what is to be read before it is sent: while it is typed in, all of it is over the bar. */
-export function ReadWhileWriting({ children }: { children: ReactNode }) {
-  const reveal = useContext(Reveal);
-  const all = useRef<Part>(null);
-  return (
-    <View
-      ref={all}
-      collapsable={false}
-      onFocus={() => all.current && reveal(all.current)}
-      className="gap-3"
-    >
-      {children}
-    </View>
   );
 }
 

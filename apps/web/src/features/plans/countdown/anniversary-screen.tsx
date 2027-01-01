@@ -136,7 +136,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
       <div
         className={cn(
           "sticker-lg flex animate-pop-in flex-col items-center rounded-[2rem] px-6 py-9 text-center",
-          pending ? "bg-surface" : couple ? "bg-pink text-white" : "bg-sky text-[#17122b]",
+          pending ? "bg-surface" : couple ? "bg-pink text-[#17122b]" : "bg-sky text-[#17122b]",
         )}
         data-testid="anniversary-hero"
       >
@@ -384,11 +384,9 @@ function TitleForm({
               />
             )}
           </form.AppField>
-          {changed && (
-            <form.SubmitButton variant="secondary" className="h-12 shrink-0">
-              {t("plan.save")}
-            </form.SubmitButton>
-          )}
+          <form.SubmitButton variant="secondary" className="h-12 shrink-0" disabled={!changed}>
+            {t("plan.save")}
+          </form.SubmitButton>
         </FieldRow>
       </form.Form>
     </form.AppForm>
@@ -435,11 +433,9 @@ function StartDateForm({
               />
             )}
           </form.AppField>
-          {changed && (
-            <form.SubmitButton variant="secondary" className="h-12 shrink-0">
-              {t("plan.save")}
-            </form.SubmitButton>
-          )}
+          <form.SubmitButton variant="secondary" className="h-12 shrink-0" disabled={!changed}>
+            {t("plan.save")}
+          </form.SubmitButton>
         </FieldRow>
       </form.Form>
     </form.AppForm>

@@ -3,6 +3,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  needs,
   openSettingsRow,
   rpc,
   test,
@@ -349,6 +350,7 @@ test("without a connection a page load ends on the offline page, which brings th
   context,
   me: _me,
 }) => {
+  needs(page, "offlineWorker");
   await page.goto("/me");
   await expect(page.getByTestId("me-hub")).toBeVisible();
   await controlled(page);
@@ -374,6 +376,7 @@ test("the offline page speaks English to people who use the app in English", asy
   baseURL,
   me: _me,
 }) => {
+  needs(page, "offlineWorker");
   await context.addCookies([{ name: "tokuly_lang", value: "en", url: baseURL ?? "" }]);
   await page.goto("/me");
   await controlled(page);

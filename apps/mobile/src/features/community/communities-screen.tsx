@@ -11,6 +11,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { FillsDown, useHeld } from "#/components/held";
+import { KeyboardAvoidingView } from "#/components/keyboard";
 import { useKeptLength } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
@@ -158,42 +159,45 @@ function Mine({ onFind }: { onFind(): void }) {
     );
   if (coming.isLoading) return <Spinner />;
   return (
-    <FlatList
-      testID="my-communities"
-      data={mine.communities ?? []}
-      keyExtractor={(c) => c.id}
-      renderItem={({ item }) => (
-        <CommunityRow own community={item} testID={`community-${item.handle}`} />
-      )}
-      refreshControl={<PullRefreshControl refresh={() => mine.refetch()} />}
-      onEndReached={() => loadMore(mine)}
-      ListEmptyComponent={
-        mine.requested.length > 0 ? undefined : (
-          <Nothing of="communities" runs={{ findCommunities: onFind }} />
-        )
-      }
-      ListFooterComponent={
-        <View className="gap-6 pt-4 pb-12">
-          {mine.requested.length > 0 && (
-            <View className="gap-3">
-              <View className="px-4">
-                <Heading>{t("discover.requested")}</Heading>
+    // The code of an invitation is typed in at the foot of the list.
+    <KeyboardAvoidingView className="flex-1">
+      <FlatList
+        testID="my-communities"
+        data={mine.communities ?? []}
+        keyExtractor={(c) => c.id}
+        renderItem={({ item }) => (
+          <CommunityRow own community={item} testID={`community-${item.handle}`} />
+        )}
+        refreshControl={<PullRefreshControl refresh={() => mine.refetch()} />}
+        onEndReached={() => loadMore(mine)}
+        ListEmptyComponent={
+          mine.requested.length > 0 ? undefined : (
+            <Nothing of="communities" runs={{ findCommunities: onFind }} />
+          )
+        }
+        ListFooterComponent={
+          <View className="gap-6 pt-4 pb-12">
+            {mine.requested.length > 0 && (
+              <View className="gap-3">
+                <View className="px-4">
+                  <Heading>{t("discover.requested")}</Heading>
+                </View>
+                <View>
+                  {mine.requested.map((c) => (
+                    <RequestedRow key={c.id} community={c} />
+                  ))}
+                </View>
               </View>
-              <View>
-                {mine.requested.map((c) => (
-                  <RequestedRow key={c.id} community={c} />
-                ))}
-              </View>
-            </View>
-          )}
-          <FillsDown>
-            <MyPlans />
-            <UnreadThreads />
-            <InviteCodeBox />
-          </FillsDown>
-        </View>
-      }
-    />
+            )}
+            <FillsDown>
+              <MyPlans />
+              <UnreadThreads />
+              <InviteCodeBox />
+            </FillsDown>
+          </View>
+        }
+      />
+    </KeyboardAvoidingView>
   );
 }
 

@@ -16,7 +16,7 @@ const CATEGORY_STYLE: Record<
 > = {
   [admin.AnnouncementCategory.UPDATE]: { tint: "bg-lime text-[#17122b]", icon: Sparkles },
   [admin.AnnouncementCategory.MAINTENANCE]: { tint: "bg-sun text-[#17122b]", icon: Wrench },
-  [admin.AnnouncementCategory.EVENT]: { tint: "bg-pink text-white", icon: PartyPopper },
+  [admin.AnnouncementCategory.EVENT]: { tint: "bg-pink text-[#17122b]", icon: PartyPopper },
   [admin.AnnouncementCategory.IMPORTANT]: { tint: "bg-coral text-[#17122b]", icon: Megaphone },
 };
 

@@ -2,6 +2,7 @@ import { Marker } from "@maplibre/maplibre-react-native";
 import { type geo, toMillis } from "@tokuly/api";
 import { gatheringOffers } from "@tokuly/core/actions";
 import { compactDuration } from "@tokuly/core/format";
+import { type FlagSubject, planThing } from "@tokuly/core/happenings";
 import type { MapPoint } from "@tokuly/core/map";
 import { placeEmoji } from "@tokuly/core/places";
 import type { FirstRead } from "@tokuly/core/query";
@@ -15,6 +16,7 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 import { LAYERS } from "./happenings/geometry";
+import { useShown } from "./happenings/store";
 import { useLocations } from "./locations-store";
 import { ReactionBar } from "./nudge-row";
 import { useWayThere } from "./way-there";
@@ -97,8 +99,28 @@ function GatheringActions({ gathering }: { gathering: geo.Gathering }) {
   );
 }
 
-/** Where the place or the point is whose sheet is open. */
-export function LinkedPoint({ at, place }: { at: MapPoint | undefined; place?: geo.Place }) {
+/** Where a plan is that a link led to, and what stands for it. */
+export interface FlagSpot {
+  point: MapPoint;
+  emoji: string;
+}
+
+/** Where the plan is whose sheet is open, as the web's; the layer draws those of the next days itself. */
+export function FlagPoint({ flag, spot }: { flag: FlagSubject; spot: FlagSpot | undefined }) {
+  const drawn = useShown().some(({ id }) => id === planThing(flag.id));
+  return spot && !drawn ? <LinkedPoint at={spot.point} emoji={spot.emoji} /> : null;
+}
+
+/** Where the place, the point or the plan is whose sheet is open. */
+export function LinkedPoint({
+  at,
+  place,
+  emoji = place && placeEmoji(place),
+}: {
+  at: MapPoint | undefined;
+  place?: geo.Place;
+  emoji?: string;
+}) {
   const { colors } = useTheme();
   if (!at) return null;
   return (
@@ -113,11 +135,7 @@ export function LinkedPoint({ at, place }: { at: MapPoint | undefined; place?: g
         className="size-11 items-center justify-center rounded-full bg-surface"
         style={sticker(colors, "sm")}
       >
-        {place ? (
-          <Text className="text-xl">{placeEmoji(place)}</Text>
-        ) : (
-          <MapPin size={20} color={colors.ink} />
-        )}
+        {emoji ? <Text className="text-xl">{emoji}</Text> : <MapPin size={20} color={colors.ink} />}
       </View>
     </Marker>
   );

@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import { planQueries, rsvpKey } from "@tokuly/core/plans";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ const LISTS = [
  * plan among friends has everyone on one page (`Participants`).
  */
 export function Answered({ plan }: { plan: plans.Plan }) {
-  const { t } = useTranslation("plans");
+  const { t, i18n } = useTranslation("plans");
   const [list, setList] = useState<(typeof LISTS)[number]["key"]>("going");
   const rsvp = LISTS.find((each) => each.key === list)?.rsvp ?? plans.Rsvp.GOING;
   const query = useInfiniteQuery(planQueries.people(planClient, plan.id, rsvp));
@@ -72,7 +73,9 @@ export function Answered({ plan }: { plan: plans.Plan }) {
               }
               note={
                 participant.comment ? (
-                  <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
+                  <Text className="text-sm text-ink-soft">
+                    {quoted(i18n.language, participant.comment)}
+                  </Text>
                 ) : undefined
               }
             >

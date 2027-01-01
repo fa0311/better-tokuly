@@ -40,7 +40,7 @@ export default function QuestHubCard() {
       title={t("title")}
       badges={
         waiting > 0 && (
-          <span className="shrink-0 rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
+          <span className="shrink-0 rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-[#17122b]">
             {t("tile.claim", { count: waiting })}
           </span>
         )

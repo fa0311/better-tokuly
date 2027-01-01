@@ -54,7 +54,7 @@ function AuthorName({
       />
       {roleKey && (
         <Text
-          className={`rounded px-1 text-[10px] font-black ${owner ? "bg-live text-white" : moderator ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-soft"}`}
+          className={`rounded px-1 text-[10px] font-black ${owner ? "bg-live text-[#17122b]" : moderator ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-soft"}`}
         >
           {t(`chatRole.${roleKey}`)}
         </Text>

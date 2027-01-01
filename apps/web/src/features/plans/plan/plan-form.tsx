@@ -4,6 +4,7 @@ import { imageUrl } from "@tokuly/core/community";
 import {
   CURRENCIES,
   EMPTY_FORM,
+  PLAN_EMOJI,
   type PlanCircle,
   type PlanFormValue,
   reminderChoices,
@@ -46,8 +47,6 @@ const COVER: MediaRules = { kinds: ["image"], max: 1, aspect: 3 };
 
 // The map library is big: it loads when a pin is put up.
 const PinPicker = onDemand(() => import("./pin-picker").then((module) => module.default), "notice");
-
-const QUICK_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "☕", "🎮", "🎂"];
 
 /** The fields the time's check reads: a change of any of them checks the time again. */
 const TIME_FIELDS = ["when", "time", "hasEnd", "endDate", "endTime"] as const;
@@ -160,7 +159,7 @@ export const PlanFields = withForm({
               <emojiField.Control>
                 {(emoji: string, change) => (
                   <div className="scrollbar-none -mx-1 -mt-2 flex gap-1.5 overflow-x-auto px-1 py-1">
-                    {QUICK_EMOJI.map((quick) => (
+                    {PLAN_EMOJI.map((quick) => (
                       <button
                         key={quick}
                         type="button"

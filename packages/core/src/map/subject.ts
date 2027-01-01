@@ -1,8 +1,9 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
-import { Code, ConnectError, type chat, type geo, type social } from "@tokuly/api";
+import { Code, ConnectError, type chat, type geo, type plans, type social } from "@tokuly/api";
 import { personId } from "../chat/person";
 import { dropQuery } from "../drops/queries";
 import type { FoundPost } from "../happenings/find";
+import { planQueries } from "../plans/queries";
 import { type ClientSource, everyPage, pushAfter } from "../query";
 import { type MapPoint, type MapSubject, type PostRef, pointOf, postOf } from "./address";
 import { readFriends } from "./friends";
@@ -25,6 +26,7 @@ export type FoundSubject =
   | { kind: "group"; userIds: string[] }
   | { kind: "place"; place: geo.Place }
   | ({ kind: "post" } & FoundPost)
+  | { kind: "plan"; plan: plans.Plan; point: MapPoint }
   | { kind: "drop"; drop: geo.Drop; point: MapPoint }
   | { kind: "at"; point: MapPoint; name?: string };
 
@@ -33,6 +35,7 @@ export interface SubjectClients {
   safety(): SosClient;
   locations: ClientSource<typeof geo.LocationService>;
   places: ClientSource<typeof geo.PlaceService>;
+  plans: ClientSource<typeof plans.PlanService>;
   drops: ClientSource<typeof geo.DropService>;
   friends: ClientSource<typeof social.FriendService>;
   conversations: ClientSource<typeof chat.ConversationService>;
@@ -115,6 +118,12 @@ export async function findSubject(
       const post = postOf(id);
       const found = post && (await clients.post(post));
       return found && { kind, ...found };
+    }
+    case "plan": {
+      const query = { ...planQueries.plan(clients.plans, id), staleTime: 0 };
+      const plan = await ifThere(queryClient.fetchQuery(query));
+      const at = plan?.place?.location;
+      return plan && at ? { kind, plan, point: { lat: at.lat, lng: at.lng } } : null;
     }
     case "drop": {
       const query = { ...dropQuery(clients.drops, id), staleTime: 0 };

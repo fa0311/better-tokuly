@@ -141,7 +141,7 @@ const AREAS: Record<string, readonly string[]> = {
   reactions: ["engagement"],
   settings: ["legal", "map", "permissions", "follows", "comments", "chat", "profileBook", "media"],
   share: ["map"],
-  "share-in": ["pwa", "chat"],
+  "share-in": ["chat"],
   shorts: ["video", "engagement", "school", "emoji", "notes", "media", "map"],
   signup: ["legal", "auth"],
   sound: ["shorts"],

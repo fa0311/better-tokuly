@@ -19,6 +19,7 @@ import {
   mapAtRest,
   OF_THE_WEB,
   PASSWORD,
+  permissionSays,
   pressUnderToast,
   restOnToast,
   rpc,
@@ -1092,10 +1093,11 @@ test("a friend's card starts a plan with them, says why something waits, and hol
 
 test("a friend's card calls them over the map", async ({ page, me, request }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.01, 0.01);
+  await permissionSays(page, "microphone", "denied");
   await openMap(page, `/map?friend=${aoi.userId}`);
   const tiles = page.getByTestId("friend-sheet").getByTestId("action-tiles");
   await tiles.getByRole("button", { name: "音声通話" }).click();
-  // The call is there, and asks for the microphone this browser has not allowed (`chat.spec.ts` talks).
+  // The call is there, and asks for the microphone this browser refuses (`chat.spec.ts` talks).
   await expect(page.getByText("Aoiとの通話")).toBeAttached();
   await expect(page.getByText("マイクがオフになってるよ")).toBeVisible();
 });
@@ -1159,6 +1161,15 @@ test("overlapping pins stack into one and fan out on tap", async ({ page, me, re
   expect(
     Math.abs((first?.x ?? 0) - (second?.x ?? 0)) + Math.abs((first?.y ?? 0) - (second?.y ?? 0)),
   ).toBeGreaterThan(50);
+
+  // Whoever's sheet is open has a pin of their own; closed, the two are a stack again, as before the tap.
+  await pinOf(page, aoi).click();
+  const sheet = page.getByTestId("friend-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(stack).toHaveCount(0);
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect(stack).toHaveAttribute("aria-expanded", "false");
+  await expect(pinOf(page, aoi)).toHaveCount(0);
 });
 
 test("a stack too big to fan out zooms in to where its pins part", async ({

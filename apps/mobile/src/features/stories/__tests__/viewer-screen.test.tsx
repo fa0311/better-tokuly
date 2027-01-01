@@ -14,7 +14,7 @@ import {
 import { mapKeys } from "@tokuly/core/map";
 import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
 import { storyKeys } from "@tokuly/core/stories";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConfirmHost } from "#/components/confirm";
 import { STAGE_SCREEN } from "#/components/stage";
@@ -27,6 +27,7 @@ import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { storiesGone } from "../gone";
 import screens from "../screens";
 import {
   ArchivedStoryViewerScreen,
@@ -38,6 +39,7 @@ import {
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() },
+  useIsFocused: jest.fn(() => true),
 }));
 jest.mock("#/features/navigation/tabs-under", () => ({
   ...jest.requireActual<object>("#/features/navigation/tabs-under"),
@@ -248,7 +250,7 @@ describe("StoryViewerScreen", () => {
       }),
     } as never);
     await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
-    expect(screen.getByTestId("scrim")).toBeTruthy();
+    expect(screen.getAllByTestId("scrim")).toHaveLength(2);
     await fireEvent.press(screen.getByTestId("react-more"));
     await fireEvent.changeText(await screen.findByTestId("emoji-search"), "すし");
     await fireEvent.press(await screen.findByTestId("emoji-🍣"));
@@ -524,13 +526,13 @@ describe("a thing in a story", () => {
     await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
   };
 
-  it("is its card, and opening it leaves the story", async () => {
+  it("is its card, and opening it keeps the story under the page", async () => {
     await open(true);
     expect(await screen.findByText("はじめてのノート")).toBeOnTheScreen();
     expect(screen.getByText("みて！")).toBeOnTheScreen();
     await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "t1" }));
     await fireEvent.press(screen.getByTestId("link-card"));
-    expect(router.back).toHaveBeenCalled();
+    expect(router.back).not.toHaveBeenCalled();
     expect(router.push).toHaveBeenCalled();
   });
 
@@ -638,6 +640,23 @@ describe("what a friend posted today", () => {
       pathname: "/moments/friends/[momentId]",
       params: { momentId: "m1" },
     });
+    // The moment waits under its page, and is there on the way back.
+    jest.mocked(useIsFocused).mockReturnValue(false);
+    await act(async () => storiesGone("nobody"));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(20_000)));
+    expect(router.back).not.toHaveBeenCalled();
+    jest.mocked(useIsFocused).mockReturnValue(true);
+    await act(async () => storiesGone("nobody"));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(20_000)));
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it("closes once the person on screen is no longer a friend", async () => {
+    await show(aMoment(false));
+    await act(async () => storiesGone("somebody else"));
+    expect(router.back).not.toHaveBeenCalled();
+    await act(async () => storiesGone("friend"));
+    expect(router.back).toHaveBeenCalledTimes(1);
   });
 
   it("says which of their moment's pictures did not come: it waits, and the other one may be looked at", async () => {

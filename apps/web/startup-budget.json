@@ -1,7 +1,7 @@
 {
-  "rootJsGzipKb": 313,
+  "rootJsGzipKb": 317,
   "signedInJsGzipKb": 244,
-  "routeJsGzipKb": 1210,
+  "routeJsGzipKb": 1223,
   "embedGzipBytes": 12000,
   "embedPlayedGzipBytes": 425000
 }

@@ -12,11 +12,11 @@ export function LiveBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-live px-2.5 text-[11px] font-black tracking-wide text-white",
+        "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-live px-2.5 text-[11px] font-black tracking-wide text-[#17122b]",
         className,
       )}
     >
-      <span className="size-1.5 animate-pulse rounded-full bg-white" />
+      <span className="size-1.5 animate-pulse rounded-full bg-current" />
       {t("live")}
     </span>
   );

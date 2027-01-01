@@ -1,9 +1,8 @@
 import { useStore } from "@tanstack/react-form";
 import { type community, plans } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
-import { planOffers } from "@tokuly/core/plans";
+import { checkInOpen, planOffers } from "@tokuly/core/plans";
 import { ANSWER_COMMENT_MAX, answerCommentRule } from "@tokuly/core/plans/rules";
-import type { ReactNode } from "react";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -11,10 +10,12 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { FieldRow } from "#/components/ui/field";
 import { FitText } from "#/components/ui/fit-text";
 import { useAppForm } from "#/components/ui/form";
+import { SteadyText } from "#/components/ui/steady-text";
 import { useJoin } from "#/features/community/join";
 import { ActionIcon, useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { planTimeZone } from "../dates";
 import { useMyAnswer, useMyPart } from "./respond";
 
 /**
@@ -106,24 +107,22 @@ function Answer({
     form.store,
     (state) => state.values.comment.trim() !== (mine?.comment ?? ""),
   );
+  const places = t("rsvp.capacity", {
+    count: plan.capacity,
+    going: plan.counts?.going ?? 0,
+    capacity: plan.capacity,
+  });
+  const waiting = `${places} · ${t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}`;
   const answered = plan.myRsvp !== plans.Rsvp.INVITED && plan.myRsvp !== plans.Rsvp.UNSPECIFIED;
 
   return (
     <Card className={cn(!answered && !closed && "bg-brand-soft")}>
       <p className="text-lg font-black">{answered || closed ? t("rsvp.title") : t("rsvp.ask")}</p>
-      {plan.myRsvp === plans.Rsvp.WAITLISTED && (
-        <p className="mt-1 text-sm font-bold text-ink-soft">
-          {t("rsvp.waitlisted", { position: plan.myWaitlistPosition || 1 })}
-        </p>
-      )}
       {plan.capacity > 0 && (
-        <p className="mt-1 text-sm font-bold text-ink-soft">
-          {t("rsvp.capacity", {
-            count: plan.capacity,
-            going: plan.counts?.going ?? 0,
-            capacity: plan.capacity,
-          })}
-        </p>
+        // As high from the start as with one's place in the queue: an answer moves nothing under it.
+        <SteadyText others={[waiting]} className="mt-1 text-sm font-bold text-ink-soft">
+          {plan.myRsvp === plans.Rsvp.WAITLISTED ? waiting : places}
+        </SteadyText>
       )}
       <PlanNumbers plan={plan} className="mt-2" />
       <ChoiceGroup
@@ -140,6 +139,7 @@ function Answer({
             tone={choice.tone}
             emoji={choice.emoji}
             count={counts[choice.rsvp] ?? 0}
+            others={choice.others}
             disabled={staysGoing && choice.rsvp !== plans.Rsvp.GOING}
           >
             {choice.label}
@@ -150,31 +150,32 @@ function Answer({
       {staysGoing && !closed && (
         <p className="mt-2 text-xs font-bold text-ink-soft">{t("rsvp.hostHint")}</p>
       )}
-      {answered && (
-        <form.AppForm>
-          <form.Form className="mt-3">
-            <FieldRow className="flex items-end gap-2">
-              <form.AppField name="comment" validators={{ onChange: answerCommentRule }}>
-                {(field) => (
-                  <field.TextField
-                    className="min-w-0 flex-1"
-                    namespace="plans"
-                    aria-label={t("rsvp.comment")}
-                    placeholder={t("rsvp.commentPlaceholder")}
-                    maxLength={ANSWER_COMMENT_MAX}
-                    disabled={Boolean(refused)}
-                  />
-                )}
-              </form.AppField>
-              {commentChanged && (
-                <form.SubmitButton variant="secondary" className="h-12 shrink-0">
-                  {t("rsvp.saveComment")}
-                </form.SubmitButton>
+      <form.AppForm>
+        <form.Form className="mt-3">
+          <FieldRow className="flex items-end gap-2">
+            <form.AppField name="comment" validators={{ onChange: answerCommentRule }}>
+              {(field) => (
+                <field.TextField
+                  className="min-w-0 flex-1"
+                  namespace="plans"
+                  aria-label={t("rsvp.comment")}
+                  placeholder={t("rsvp.commentPlaceholder")}
+                  maxLength={ANSWER_COMMENT_MAX}
+                  disabled={Boolean(refused)}
+                />
               )}
-            </FieldRow>
-          </form.Form>
-        </form.AppForm>
-      )}
+            </form.AppField>
+            {/* There from the start: the field is as wide before the first letter as after it. Before an answer the words go with it. */}
+            <form.SubmitButton
+              variant="secondary"
+              className="h-12 shrink-0"
+              disabled={!answered || !commentChanged || Boolean(refused)}
+            >
+              {t("rsvp.saveComment")}
+            </form.SubmitButton>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
     </Card>
   );
 }
@@ -184,7 +185,9 @@ export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?:
   const { t } = useTranslation("plans");
   const { waitlisted = 0, attended = 0 } = plan.counts ?? {};
   const left = plan.placesLeft;
-  if (left === undefined && waitlisted === 0 && attended === 0) return null;
+  // From the start of check-in on: the first one to check in moves nothing.
+  const checksIn = attended > 0 || checkInOpen(plan, planTimeZone());
+  if (left === undefined && waitlisted === 0 && !checksIn) return null;
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       {left !== undefined &&
@@ -194,10 +197,12 @@ export function PlanNumbers({ plan, className }: { plan: plans.Plan; className?:
           <Chip className="bg-sun text-[#17122b]">{t("plan.full")}</Chip>
         ))}
       {waitlisted > 0 && <Chip>{t("plan.waitlist", { count: waitlisted })}</Chip>}
-      {attended > 0 && <Chip>{t("plan.attended", { count: attended })}</Chip>}
+      {checksIn && <Chip>{t("plan.attended", { count: attended })}</Chip>}
     </div>
   );
 }
+
+const ANSWER_LABEL = "col-start-1 row-start-1 w-full text-xs leading-tight sm:text-sm";
 
 function RsvpChoice({
   rsvp,
@@ -205,6 +210,7 @@ function RsvpChoice({
   emoji,
   count,
   disabled,
+  others,
   children,
 }: {
   rsvp: plans.Rsvp;
@@ -212,7 +218,9 @@ function RsvpChoice({
   emoji: string;
   count: number;
   disabled: boolean;
-  children: ReactNode;
+  /** What its label may say instead while it is on screen. */
+  others: readonly string[];
+  children: string;
 }) {
   return (
     <Choice
@@ -228,9 +236,25 @@ function RsvpChoice({
       <span className="text-2xl" aria-hidden>
         {emoji}
       </span>
-      <FitText as="span" wraps smallest={9} className="w-full text-xs leading-tight sm:text-sm">
-        {children}
-      </FitText>
+      <span className="grid w-full grid-cols-1 items-center">
+        <FitText as="span" wraps smallest={9} className={ANSWER_LABEL}>
+          {children}
+        </FitText>
+        {/* What it says once it is pressed has its room: the answers are as high before it as after. */}
+        {others
+          .filter((other) => other !== children)
+          .map((other) => (
+            <span
+              key={other}
+              className="invisible col-start-1 row-start-1 grid grid-cols-1"
+              aria-hidden
+            >
+              <FitText as="span" wraps smallest={9} className={ANSWER_LABEL}>
+                {other}
+              </FitText>
+            </span>
+          ))}
+      </span>
       <span className="text-xs opacity-70">{count}</span>
     </Choice>
   );

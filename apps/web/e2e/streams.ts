@@ -2,7 +2,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
-import { type Account, expect as check, rpc, stopAfterTest } from "./support";
+import { type Account, expect as check, needs, rpc, stopAfterTest } from "./support";
 
 /** Live streams for the tests: made over the API, and put on air from the browser. */
 
@@ -15,21 +15,15 @@ const CHANNELS = "tokuly.video.v1.ChannelService";
 const suffix = () =>
   `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
 
-// Publishing from the browser uses the camera and the microphone. Chrome's fake devices stand in for
-// them (a test pattern, a beep) and no permission prompt appears.
-export const FAKE_CAMERA = {
-  permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: {
-    args: chromeArgs(
-      ...fakeDevices,
-      // The media server of a test stack listens on the loopback, which Chrome otherwise reaches from
-      // the machine's other addresses only: under WSL's mirrored networking no answer comes back.
-      "--allow-loopback-in-peer-connection",
-      // The encoder of a graphics card can take ten seconds to give its first picture on a busy machine.
-      "--disable-accelerated-video-encode",
-    ),
-  },
-};
+/** Chrome's arguments for publishing from the browser, with its fake camera and microphone. */
+export const PUBLISHING = chromeArgs(
+  ...fakeDevices,
+  // The media server of a test stack listens on the loopback, which Chrome otherwise reaches from
+  // the machine's other addresses only: under WSL's mirrored networking no answer comes back.
+  "--allow-loopback-in-peer-connection",
+  // The encoder of a graphics card can take ten seconds to give its first picture on a busy machine.
+  "--disable-accelerated-video-encode",
+);
 
 export interface Stream {
   id: string;
@@ -81,7 +75,7 @@ export async function getStream(
 }
 
 /**
- * Goes live from the control room with Chrome's fake camera: one press sends the test pattern over
+ * Goes live from the control room with the browser's fake camera: one press sends the test pattern over
  * WebRTC (WHIP) and puts the stream on air.
  */
 export async function goLiveFromBrowser(
@@ -90,6 +84,7 @@ export async function goLiveFromBrowser(
   owner: Account,
   stream: Stream,
 ): Promise<void> {
+  needs(page, "camera", "microphone");
   await page.goto(`/studio/live/${stream.shortId}`);
   await expect(page.getByTestId("publish-preview")).toBeVisible();
   await page.getByRole("button", { name: "配信をはじめる" }).click();

@@ -233,11 +233,12 @@ export function ShareScreen({ token }: { token: string }) {
       </header>
 
       <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center p-4 pb-safe">
-        {/* A visitor who makes an account comes back to the share they were looking at. */}
+        {/* A visitor who makes an account comes back to the share they were looking at. It stands over the map's
+            credits, which are as wide as a phone. */}
         <Link
           to={signedIn ? "/map" : "/signup"}
           search={signedIn ? undefined : { redirect: `/share/${token}` }}
-          className="glass sticker-sm pressable pointer-events-auto mb-4 flex h-11 items-center gap-2 rounded-full px-4 text-sm font-black"
+          className="glass sticker-sm pressable pointer-events-auto mb-8 flex h-11 items-center gap-2 rounded-full px-4 text-sm font-black"
         >
           <LogoMark className="size-6" /> {t("public.cta")}
         </Link>

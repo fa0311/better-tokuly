@@ -78,9 +78,9 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
       refresh();
       say(PLANS_ANSWERS, "countdown.deleted");
       oweFocus();
-      // Let go of once the page is left: until then it would be read again.
+      // Gone once the page is left: whoever comes back to it is told so, and nothing reads it again.
       void navigate({ to: "/plans", search: { tab: "moments" } }).then(() =>
-        queryClient.removeQueries({ queryKey: keys.countdown(countdownId) }),
+        queryClient.setQueryData(keys.countdown(countdownId), null),
       );
     },
     onError,

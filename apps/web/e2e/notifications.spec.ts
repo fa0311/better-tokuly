@@ -6,6 +6,7 @@ import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { noteOf } from "./notes";
 import { discPicture, uploadPicture } from "./pictures";
+import { live, watchRealtime } from "./races";
 import {
   type Account,
   atRest,
@@ -26,6 +27,7 @@ import {
 // things are quick.
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 90_000 });
+test.beforeEach(({ page }) => watchRealtime(page));
 
 const INBOX = "tokuly.notify.v1.InboxService";
 const PREFERENCES = "tokuly.notify.v1.PreferencesService";
@@ -158,22 +160,6 @@ const navBadge = (page: Page): Locator =>
 const toasts = (page: Page): Locator => page.locator("[data-sonner-toast]");
 
 /**
- * Resolves once the page's realtime connection is up, so that nothing sent
- * afterwards is missed. Development builds expose the connection; elsewhere
- * it gets a moment.
- */
-async function live(page: Page): Promise<void> {
-  await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
-  const connected = () => {
-    const connection = (window as { __tokulyRealtime?: { connectionStatus: string } })
-      .__tokulyRealtime;
-    return connection ? connection.connectionStatus === "connected" : null;
-  };
-  if ((await page.evaluate(connected)) === null) await page.waitForTimeout(3000);
-  else await page.waitForFunction(connected, null, { timeout: 20_000 });
-}
-
-/**
  * Headless Chrome has no push service: subscribing fails. The browser's half
  * is played by a stand-in subscription with well-formed keys, whose endpoint
  * is on a push host the server accepts but that does not exist, so the
@@ -278,6 +264,37 @@ test("what is unread is marked beside the first line, however long the name is",
   expect(beside).toBe(true);
 });
 
+for (const locale of ["ja-JP", "en-US"])
+  test.describe(`on a narrow phone, ${locale}`, () => {
+    test.use({ locale, viewport: { width: 360, height: 740 } });
+
+    test("a long name in a notification breaks, and nothing is cut beside it", async ({
+      page,
+      request,
+      me,
+    }) => {
+      // One notification has the name in its title, the other in what it says.
+      const friend = await createAccount(request, "Wolfeschlegelsteinhausenbergerdorff");
+      await befriend(request, me, friend);
+      const noteId = await noteOf(request, me, "きょうの夕焼けすごい");
+      await rpc(request, "tokuly.notes.v1.NoteService/LikeNote", { noteId }, friend);
+      await expect.poll(async () => (await inboxOf(request, me)).length).toBeGreaterThan(1);
+
+      await page.goto("/notifications");
+      const named = row(page, "Wolfeschlegelsteinhausenbergerdorff");
+      await expect(named).toHaveCount(2);
+      for (const entry of await named.all())
+        expect(
+          await entry.evaluate((element) =>
+            [...element.querySelectorAll("*")]
+              .filter((part) => part.textContent?.includes("Wolfe"))
+              .filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0)
+              .map((part) => part.textContent),
+          ),
+        ).toEqual([]);
+    });
+  });
+
 test("an empty inbox says so and points to finding friends", async ({ page, me: _me }) => {
   await page.goto("/notifications");
   await expect(page.getByText("お知らせはまだないよ")).toBeVisible();
@@ -367,6 +384,7 @@ test("over a phone's keyboard a toast keeps off the field typed in, and stays wh
   me,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "wide screens have room beside a dialog");
+  await withoutXpToasts(request, me);
   // What Chrome leaves of the page over Gboard with letters.
   await page.setViewportSize({ width: 412, height: 474 });
   await page.goto("/school/timetable");

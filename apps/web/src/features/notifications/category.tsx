@@ -11,7 +11,6 @@ import { cn } from "#/lib/cn";
 const ICONS = drawn(createLucideIcon, CATEGORY_ICON_SHAPES);
 
 const ON_CLASS = {
-  white: "text-white",
   "ink-on-bright": "text-[#17122b]",
   "on-brand": "text-on-brand",
   ink: "text-ink",

@@ -93,14 +93,14 @@ export function SettingsSection({ community: c }: { community: community.Communi
   return (
     <div>
       {guard.question}
-      {visibility !== before.visibility && (
-        <Notice tone="warn" className="mb-4">
-          {t("manage.settings.visibilityChange")}
-        </Notice>
-      )}
       <form.AppForm>
         <form.Form>
           <CommunityFields form={form} current={c} />
+          {visibility !== before.visibility && (
+            <Notice tone="warn" className="mt-4">
+              {t("manage.settings.visibilityChange")}
+            </Notice>
+          )}
           <form.SubmitButton block size="lg" className="mt-6">
             {t("save")}
           </form.SubmitButton>

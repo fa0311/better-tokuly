@@ -40,7 +40,7 @@ function CallBanner({ call }: { call: chat.Call }) {
       className="flex items-center gap-3 border-b-2 border-line bg-success/15 px-4 py-2"
       data-testid="call-banner"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-success text-white">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-success text-[#17122b]">
         {call.video ? <Video className="size-4" /> : <Phone className="size-4" />}
       </span>
       <p className="min-w-0 flex-1 truncate text-sm font-black">

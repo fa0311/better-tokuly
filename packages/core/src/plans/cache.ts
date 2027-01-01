@@ -100,10 +100,10 @@ function offTheCalendar(queryClient: QueryClient, id: string): void {
 }
 
 /**
- * Forgets a plan the caller left or deleted: it is out of their lists at once, and those are read again. One they
- * left stays in its community's.
+ * Takes a plan the caller left or deleted out of their lists at once, and reads those again. One they left stays in
+ * its community's. Its page is the app's to forget.
  */
-export function forgetPlan(
+export function dropPlan(
   queryClient: QueryClient,
   planId: string,
   { deleted }: { deleted: boolean },
@@ -113,7 +113,6 @@ export function forgetPlan(
       changePages(data, "plans", (items) => without(items, (plan) => plan.id === planId)),
     );
   offTheCalendar(queryClient, planId);
-  queryClient.removeQueries({ queryKey: keys.plan(planId) });
   void reread(queryClient, [...LISTS, keys.calendars]);
 }
 

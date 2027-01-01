@@ -127,6 +127,9 @@ export const reminderChoices = (current: number): number[] => [
   ...new Set([...REMINDER_MINUTES, current]),
 ];
 
+/** A few emoji to stand for a plan in one tap; each app's picker has any other. */
+export const PLAN_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "☕", "🎮", "🎂", "🏖️", "🎉"];
+
 /** How far back the server takes the start of a plan. */
 export const PLAN_START_PAST_DAYS = 31;
 /** Longest interval the server accepts between a plan's start and end. */

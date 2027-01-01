@@ -15,6 +15,7 @@ import { Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { SHARE_IN_PATH } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { Group, SettingsPage, StateChip } from "../shell/settings-page";
 import { useSwitchAccount } from "./use-switch-account";
@@ -24,7 +25,12 @@ import { useSwitchAccount } from "./use-switch-account";
  * switching between them. Each keeps its own sign-in: removing one here signs
  * only that one out of this browser, and none of them can see the others.
  */
-export function AccountsSection() {
+export function AccountsSection({
+  sharing,
+}: {
+  /** Something another app shared waits for the account switched to. */
+  sharing?: boolean;
+}) {
   const newest = useNewest();
   const { t } = useTranslation("accounts");
   const queryClient = useQueryClient();
@@ -33,7 +39,7 @@ export function AccountsSection() {
   const [removing, setRemoving] = useState<identity.DeviceAccount | null>(null);
   const removed = useHeldAccount(removing?.user);
 
-  const { switchTo, isSwitching, question } = useSwitchAccount();
+  const { switchTo, isSwitching, question } = useSwitchAccount(sharing ? SHARE_IN_PATH : undefined);
   const remove = useMutation({
     mutationFn: (sessionId: string) => authClient().removeDeviceAccount({ sessionId }),
     onSuccess: () => {

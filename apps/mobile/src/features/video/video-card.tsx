@@ -89,12 +89,12 @@ export function Thumbnail({
         </View>
       )}
       {summary.origin === VideoOrigin.LIVE_ARCHIVE && (
-        <Text className="absolute top-1.5 left-1.5 rounded-md bg-live px-1.5 text-[10px] leading-5 font-black text-white">
+        <Text className="absolute top-1.5 left-1.5 rounded-md bg-live px-1.5 text-[10px] leading-5 font-black text-[#17122b]">
           {t("card.liveArchive")}
         </Text>
       )}
       {summary.adultsOnly && (
-        <Text className="absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 text-[11px] leading-5 font-black text-white">
+        <Text className="absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 text-[11px] leading-5 font-black text-[#17122b]">
           18+
         </Text>
       )}

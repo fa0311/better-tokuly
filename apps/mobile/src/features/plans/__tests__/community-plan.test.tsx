@@ -267,7 +267,7 @@ describe("a community's plans", () => {
       .mockRejectedValueOnce(
         new ConnectError("", Code.InvalidArgument, { "x-tokuly-error": "CODE_INVALID" }),
       )
-      .mockResolvedValue({ plan: now });
+      .mockResolvedValue({ plan: { ...now, myCheckedInAt: fromDate(new Date()) } });
     plansOf(now, { checkIn });
     await show(<PlanScreen planId="e1" />);
     await fireEvent.changeText(await screen.findByTestId("check-in-code"), "12a3456");
@@ -277,5 +277,23 @@ describe("a community's plans", () => {
     await fireEvent.changeText(screen.getByTestId("check-in-code"), "654321");
     await fireEvent.press(screen.getByTestId("check-in-send"));
     await waitFor(() => expect(said).toHaveBeenCalledWith("チェックインしたよ！たのしんでね"));
+    // The card stays, so that what is under it does, and takes no second code.
+    expect(screen.getByTestId("check-in-code")).toHaveProp("editable", false);
+    expect(screen.getByTestId("check-in-send")).toBeDisabled();
+  });
+
+  it("keeps the check-in's place before the answer that opens it", async () => {
+    plansOf(
+      create(plans.PlanSchema, {
+        ...facts,
+        time: {
+          start: { case: "startAt", value: fromDate(new Date(Date.now() - 60_000)) },
+          timeZone: "Asia/Tokyo",
+        },
+      }),
+    );
+    await show(<PlanScreen planId="e1" />);
+    expect(await screen.findByTestId("check-in-code")).toHaveProp("editable", false);
+    expect(screen.getByText(/^「行く！」と答えたら/)).toBeOnTheScreen();
   });
 });

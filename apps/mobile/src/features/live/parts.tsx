@@ -11,6 +11,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { pictureUrl } from "#/lib/picture";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 
 const { StreamStatus } = live;
 
@@ -58,8 +59,8 @@ export function LiveMark() {
   const { t } = useTranslation("live");
   return (
     <View className="flex-row items-center gap-1 rounded-md bg-live px-1.5 py-0.5">
-      <Radio size={11} color="#ffffff" />
-      <Text className="text-[11px] font-black text-white">{t("player.live")}</Text>
+      <Radio size={11} color={INK_ON_BRIGHT} />
+      <Text className="text-[11px] font-black text-[#17122b]">{t("player.live")}</Text>
     </View>
   );
 }

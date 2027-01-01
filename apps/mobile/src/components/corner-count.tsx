@@ -24,7 +24,7 @@ export function CornerCount({ count, ...props }: { count: number } & ViewProps) 
     >
       <Text
         allowFontScaling={false}
-        className="text-[10px] leading-4 font-black text-white"
+        className="text-[10px] leading-4 font-black text-[#17122b]"
         style={{ fontVariant: ["tabular-nums"], includeFontPadding: false }}
       >
         {count}

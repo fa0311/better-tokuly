@@ -300,7 +300,7 @@ export function LocationCard({
   const placeholder = (
     <span className="relative block h-24 bg-[linear-gradient(135deg,var(--mint)_0%,var(--sky)_100%)]">
       <span className="absolute inset-0 opacity-30 [background-image:linear-gradient(var(--surface)_2px,transparent_2px),linear-gradient(90deg,var(--surface)_2px,transparent_2px)] [background-size:28px_28px]" />
-      <span className="sticker-sm absolute top-1/2 left-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-pink text-white">
+      <span className="sticker-sm absolute top-1/2 left-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-pink text-[#17122b]">
         <MapPin className="size-6" />
       </span>
     </span>

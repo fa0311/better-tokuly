@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { rangeMark } from "@tokuly/core/format";
+import { formatClock, rangeMark } from "@tokuly/core/format";
 import {
   addDays,
   combine,
@@ -291,6 +291,7 @@ function TimeButton({
   value: string;
   onPress(): void;
 }) {
+  const { i18n } = useTranslation("plans");
   return (
     <Pressable
       testID={testID}
@@ -300,7 +301,7 @@ function TimeButton({
       className="min-w-20 items-center rounded-xl bg-surface-2 px-3 py-2"
     >
       <Text className={`text-base font-black ${value ? "text-ink" : "text-ink-faint"}`}>
-        {value || "--:--"}
+        {formatClock(i18n.language, value) || "--:--"}
       </Text>
     </Pressable>
   );

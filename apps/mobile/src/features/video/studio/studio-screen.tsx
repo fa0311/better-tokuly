@@ -209,7 +209,7 @@ function Shortcut({
         <View
           className={`size-10 items-center justify-center rounded-2xl border-2 border-ink ${TINT_CLASS[tint]}`}
         >
-          <Icon size={22} color={tint === "pink" ? "#ffffff" : INK_ON_BRIGHT} />
+          <Icon size={22} color={INK_ON_BRIGHT} />
         </View>
         {badge > 0 && <CountBadge count={badge} />}
       </View>

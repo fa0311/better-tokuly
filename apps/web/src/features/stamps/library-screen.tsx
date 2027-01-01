@@ -440,7 +440,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
                   type="button"
                   aria-label={t("library.forget", { name: item.stampRef?.name ?? "" })}
                   onClick={() => item.stampRef && forget.mutate(item.stampRef.id)}
-                  className="absolute -top-0.5 -left-0.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-danger text-white"
+                  className="absolute -top-0.5 -left-0.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-danger text-[#17122b]"
                 >
                   <X className="size-3.5" strokeWidth={3} />
                 </button>

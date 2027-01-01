@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { plans } from "@tokuly/api";
+import { type community, plans } from "@tokuly/api";
 import { typedDigits } from "@tokuly/core/format";
-import { checkInOpen, planQueries, runsPlan } from "@tokuly/core/plans";
+import { checkInOpen, planOffers, planQueries, runsPlan } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/plans/rules";
 import { QrCode } from "lucide-react";
@@ -11,13 +11,24 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
+import { SteadyText } from "#/components/ui/steady-text";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { answerPlan, planClient } from "../api";
 import { planTimeZone } from "../dates";
 
-/** Check-in: whoever runs the plan shows a code that changes every minute; whoever is going types it in. */
-export function CheckIn({ plan }: { plan: plans.Plan }) {
+/**
+ * Check-in: whoever runs the plan shows a code that changes every minute; whoever is going types
+ * it in. It stands for everybody who can answer, before they say they are going and after they
+ * checked in too: what is under it stays where it is.
+ */
+export function CheckIn({
+  plan,
+  community: c,
+}: {
+  plan: plans.Plan;
+  community: community.Community | undefined;
+}) {
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const [showing, setShowing] = useState(false);
@@ -37,12 +48,16 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
       }
     },
   });
-  const waits = plan.myRsvp === plans.Rsvp.GOING && !plan.myCheckedInAt;
-  if (!checkInOpen(plan, planTimeZone()) || !(runsPlan(plan) || waits)) return null;
+  const [slot] = planOffers(plan, c, { surface: "page", client: "web" }).own;
+  const answers = !c || (slot !== undefined && slot.id !== "joinCommunity");
+  if (!checkInOpen(plan, planTimeZone()) || !(runsPlan(plan) || answers)) return null;
+  const done = Boolean(plan.myCheckedInAt);
+  const waits = plan.myRsvp === plans.Rsvp.GOING && !done;
+  const hints = [t("checkIn.codeHint"), t("checkIn.codeWaits"), t("checkIn.done")];
   return (
     <section className="rounded-card bg-surface p-4" data-testid="plan-check-in">
       <Heading level={3}>{t("checkIn.title")}</Heading>
-      {waits && (
+      {answers && (
         <form.AppForm>
           <form.Form className="mt-2">
             <div className="flex items-end gap-2">
@@ -53,7 +68,14 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
                     className="min-w-0 flex-1"
                     namespace="plans"
                     label={t("checkIn.code")}
-                    hint={t("checkIn.codeHint")}
+                    hint={
+                      <SteadyText others={hints}>
+                        {t(
+                          done ? "checkIn.done" : waits ? "checkIn.codeHint" : "checkIn.codeWaits",
+                        )}
+                      </SteadyText>
+                    }
+                    disabled={!waits}
                     maxLength={CHECK_IN_DIGITS}
                     input={typedDigits}
                   />
@@ -61,7 +83,7 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
               </form.AppField>
               <form.Subscribe selector={(state) => state.values.code.length < CHECK_IN_DIGITS}>
                 {(short) => (
-                  <form.SubmitButton className="mb-6" disabled={short}>
+                  <form.SubmitButton className="mb-6" disabled={short || !waits}>
                     {t("checkIn.action")}
                   </form.SubmitButton>
                 )}

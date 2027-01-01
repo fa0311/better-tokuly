@@ -90,12 +90,27 @@ function inPlaceOf(place: Place): HTMLElement | undefined {
   return behind && inPlaceOf(behind);
 }
 
+/** Looks whenever the focus came somewhere or the page changed, in these `attributes` too, until it is told to stop. */
+function onChange(look: () => void, attributes: string[]) {
+  const changes = new MutationObserver(look);
+  changes.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: attributes,
+  });
+  document.addEventListener("focusin", look);
+  return () => {
+    changes.disconnect();
+    document.removeEventListener("focusin", look);
+  };
+}
+
 /** Once what was opened from there is over: waits until the focus is somewhere, or has to be put there. */
 function keep(place: Place) {
   const { control } = place;
   const over = () => {
-    changes.disconnect();
-    document.removeEventListener("focusin", look);
+    stop();
     document.removeEventListener("pointerdown", pressed, true);
   };
   const pressed = (event: Event) => {
@@ -112,14 +127,7 @@ function keep(place: Place) {
       inPlaceOf(place)?.focus({ preventScroll: true });
     }
   };
-  const changes = new MutationObserver(look);
-  changes.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["disabled"],
-  });
-  document.addEventListener("focusin", look);
+  const stop = onChange(look, ["disabled"]);
   document.addEventListener("pointerdown", pressed, true);
   return look;
 }
@@ -190,37 +198,43 @@ export function useDecidedPlace(decided: boolean) {
   };
 }
 
-/** A page was left because its thing is gone, and the list it was in is not drawn yet. */
-let owed = false;
+/**
+ * A page was left because its thing is gone, and the person has not gone on by themselves since: over (`aborted`)
+ * once they do.
+ */
+let owed: AbortSignal | undefined;
 
 /**
  * Says that a page is left because its thing is gone: the focus goes to the first thing of the list that comes, or
  * to the action of its `EmptyState` (`takesFocus`), unless the person goes on by themselves first.
  */
 export function oweFocus() {
-  owed = true;
   const over = new AbortController();
-  const goneOn = () => {
-    owed = false;
-    over.abort();
-  };
+  owed = over.signal;
   for (const type of ["pointerdown", "keydown"])
-    document.addEventListener(type, goneOn, { capture: true, signal: over.signal });
+    document.addEventListener(type, () => over.abort(), { capture: true, signal: over.signal });
 }
+
+/** What puts a question away, or brings out words that were not there yet. */
+const SHOWS = ["class", "disabled", "hidden", "inert", "style"];
 
 /**
  * The `ref` of a list, or of what stands in its place: it takes the focus that is owed (`oweFocus`), once the
- * question is gone and its words are there (what cannot be seen yet takes no focus).
+ * question is gone and its words are there (what cannot be seen yet takes no focus). The page that is left may say
+ * for a moment that its thing is gone: what takes the focus there goes with it, and the list still gets it.
  */
 export function takesFocus(list: HTMLElement | null) {
-  const take = () => {
-    const to = owed && list?.isConnected && list.querySelector<HTMLElement>(CONTROL);
-    if (!to) return;
+  if (!list || !owed || owed.aborted) return;
+  const look = () => {
     const at = document.activeElement;
-    if (!at || at === document.body) to.focus({ preventScroll: true });
-    else if (!overlayOf(at)) owed = false;
-    if (document.activeElement === to) owed = false;
-    else if (owed) requestAnimationFrame(take);
+    if (at && at !== document.body) {
+      // In a question it is on its way out; anywhere else it has been taken.
+      if (!overlayOf(at)) stop();
+    } else list.querySelector<HTMLElement>(CONTROL)?.focus({ preventScroll: true });
   };
-  if (owed) requestAnimationFrame(take);
+  const stop = onChange(look, SHOWS);
+  owed.addEventListener("abort", stop, { once: true });
+  look();
+  // Gone with the list.
+  return stop;
 }

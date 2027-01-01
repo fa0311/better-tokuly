@@ -86,7 +86,11 @@ export function BatteryBadge({
       data-testid="battery"
       className={cn(
         "sticker-sm flex h-6 items-center gap-0.5 rounded-full px-1.5 text-[10px] leading-none font-black",
-        low ? "bg-danger text-white" : charging ? "bg-mint text-[#17122b]" : "bg-surface text-ink",
+        low
+          ? "bg-danger text-[#17122b]"
+          : charging
+            ? "bg-mint text-[#17122b]"
+            : "bg-surface text-ink",
         className,
       )}
     >
@@ -240,7 +244,7 @@ export function FriendMarker({
           </span>
           {picked && <PickedMark />}
           {sos ? (
-            <span className="sticker-sm absolute -top-3 -left-3 grid h-7 place-items-center rounded-full bg-danger px-1.5 text-[10px] font-black text-white">
+            <span className="sticker-sm absolute -top-3 -left-3 grid h-7 place-items-center rounded-full bg-danger px-1.5 text-[10px] font-black text-[#17122b]">
               <Siren className="size-3.5" aria-hidden />
               <span className="sr-only">SOS</span>
             </span>
@@ -436,7 +440,7 @@ export function GatheringMarker({
           </span>
           {picked && <PickedMark />}
           <span
-            className="sticker-sm absolute -top-3 -right-3 grid h-7 min-w-7 place-items-center rounded-full bg-coral px-1.5 text-xs font-black text-white"
+            className="sticker-sm absolute -top-3 -right-3 grid h-7 min-w-7 place-items-center rounded-full bg-coral px-1.5 text-xs font-black text-[#17122b]"
             aria-hidden
           >
             {party ? "🔥" : members.length}
