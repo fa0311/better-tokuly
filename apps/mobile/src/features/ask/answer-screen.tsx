@@ -19,8 +19,11 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
+import { FillsDown } from "#/components/held";
+import { KeyboardFormWithBar } from "#/components/keyboard";
 import { useUnsavedGuard } from "#/components/leave-guard";
-import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
+import { Gone, NotRead, notRead, Section } from "#/components/page";
+import { SafeAreaView } from "#/components/safe-area";
 import { TextInput } from "#/components/sheet-text";
 import { Attached } from "#/features/media/attached";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
@@ -124,66 +127,82 @@ function AnswerForm({ question }: { question: ask.Question }) {
   };
 
   return (
-    <Page testID="ask-answer-screen">
-      {/* Drawn by hand: the question that is being answered, in its own bubble. */}
-      <View className="gap-1 rounded-2xl bg-brand-soft px-4 py-3">
-        <Sender anonymous={question.anonymous} user={question.asker} />
-        <Text className="text-base leading-6 font-black text-ink">{question.text}</Text>
-        <Picture image={question.image} />
-      </View>
-      <View className="rounded-control border-2 border-line bg-surface px-4 pt-3 pb-2">
-        <TextInput
-          testID="ask-answer-input"
-          value={text}
-          onChangeText={(next) => {
-            setText(next);
-            draft.save(next);
-          }}
-          placeholder={t("answer.placeholder")}
-          accessibilityLabel={t("answer.placeholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          multiline
-          autoFocus
-          textAlignVertical="top"
-          className="min-h-28 text-base leading-6 text-ink"
-        />
-        <View className="items-end">
-          <Counter text={text.trim()} max={ANSWER_MAX} />
-        </View>
-      </View>
-      <Attached
-        testID="ask-answer"
-        photos={photos}
-        addPhoto={t("answer.image")}
-        stamp={{
-          value: stamp,
-          onChange: setStamp,
-          add: t("answer.stamp"),
-          remove: t("answer.removeAttachment"),
-          instead: true,
-        }}
-      />
-      <Section>
-        <AudienceField
-          testID="ask-audience"
-          offer={ANSWER_FOR}
-          value={audience}
-          onChange={setAudience}
-          note={audience === ask.AnswerAudience.PUBLIC ? t("answer.publicNote") : undefined}
-        />
-      </Section>
-      {/* Where it was given is where it is first given: an edit moves nothing. */}
-      {!existing && <OnTheMapSwitch place={map} disabled={sending} />}
-      <Button
-        testID="ask-answer-submit"
-        block
-        size="lg"
-        loading={sending}
-        disabled={!ready}
-        onPress={() => void submit()}
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      {/* What goes with the words and what sends them ride on the keyboard, however high the question is. */}
+      <KeyboardFormWithBar
+        testID="ask-answer-screen"
+        contentContainerClassName="gap-4 px-4 pt-4 pb-6"
+        bar={
+          // Drawn by hand: the tools of what is written and its button, on the keyboard.
+          <View className="flex-row items-center gap-3 border-t border-line bg-surface px-4 py-2">
+            <View className="w-[176px]">
+              <Attached
+                testID="ask-answer"
+                photos={photos}
+                addPhoto={t("answer.image")}
+                stamp={{
+                  value: stamp,
+                  onChange: setStamp,
+                  add: t("answer.stamp"),
+                  remove: t("answer.removeAttachment"),
+                  instead: true,
+                }}
+              />
+            </View>
+            <View className="flex-1">
+              <Button
+                testID="ask-answer-submit"
+                block
+                loading={sending}
+                disabled={!ready}
+                onPress={() => void submit()}
+              >
+                {existing ? t("answer.save") : t("answer.submit")}
+              </Button>
+            </View>
+          </View>
+        }
       >
-        {existing ? t("answer.save") : t("answer.submit")}
-      </Button>
-    </Page>
+        <FillsDown>
+          {/* Drawn by hand: the question that is being answered, in its own bubble. */}
+          <View className="gap-1 rounded-2xl bg-brand-soft px-4 py-3">
+            <Sender anonymous={question.anonymous} user={question.asker} />
+            <Text className="text-base leading-6 font-black text-ink">{question.text}</Text>
+            <Picture image={question.image} small />
+          </View>
+          <View className="rounded-control border-2 border-line bg-surface px-4 pt-3 pb-2">
+            <TextInput
+              testID="ask-answer-input"
+              value={text}
+              onChangeText={(next) => {
+                setText(next);
+                draft.save(next);
+              }}
+              placeholder={t("answer.placeholder")}
+              accessibilityLabel={t("answer.placeholder")}
+              placeholderTextColor={colors["ink-faint"]}
+              multiline
+              autoFocus
+              textAlignVertical="top"
+              className="min-h-28 text-base leading-6 text-ink"
+            />
+            <View className="items-end">
+              <Counter text={text.trim()} max={ANSWER_MAX} />
+            </View>
+          </View>
+          <Section>
+            <AudienceField
+              testID="ask-audience"
+              offer={ANSWER_FOR}
+              value={audience}
+              onChange={setAudience}
+              note={audience === ask.AnswerAudience.PUBLIC ? t("answer.publicNote") : undefined}
+            />
+          </Section>
+          {/* Where it was given is where it is first given: an edit moves nothing. */}
+          {!existing && <OnTheMapSwitch place={map} disabled={sending} />}
+        </FillsDown>
+      </KeyboardFormWithBar>
+    </SafeAreaView>
   );
 }
