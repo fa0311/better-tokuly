@@ -287,8 +287,8 @@ function PlainTabs<T extends string>({ items, value, onChange, testID }: TabsPro
       {/* Over the platform's control, which draws words only: a cell for each segment. */}
       <View
         pointerEvents="none"
-        className="absolute inset-x-0 bottom-0 flex-row"
-        style={{ height: CONTROL_HEIGHT }}
+        className="absolute bottom-0 left-0 flex-row"
+        style={{ width, height: CONTROL_HEIGHT }}
       >
         {items.map((item) => (
           <View key={item.value} className="flex-1">
