@@ -138,8 +138,9 @@ export function UnderTalkHead({
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();
   // One that runs says by itself that there are calls here.
-  const call = callToJoin(conversation, useLiveCall(conversation.activeCallId), useActiveCallId());
-  useJoinAsked(call?.id ?? "", call !== undefined, () => {
+  const running = useLiveCall(conversation.activeCallId);
+  const call = callToJoin(conversation, running, useActiveCallId());
+  useJoinAsked(running?.id ?? "", call !== undefined, () => {
     if (call) void joinCall(queryClient, call);
   });
   const asked = useLive((state) => state.openPov[conversation.id]);

@@ -227,14 +227,18 @@ function RoomMenu({ conversation, muted }: { conversation: chat.Conversation; mu
 export function GroupRoomFoot({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("spaces");
   const { id } = conversation;
-  const room = useVoiceRoom(id).data;
+  const { data: room, isFetching } = useVoiceRoom(id);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const active = useVoice(({ active }) =>
     active?.kind === "hangout" && active.id === id ? active : null,
   );
   const { entering, go } = useEnter(conversation);
   const opens = Boolean(room && !room.closed) && !audioOff;
-  useJoinAsked(id, opens && !active, () => void go());
+  useJoinAsked(
+    id,
+    active ? false : opens || (room && !isFetching ? false : undefined),
+    () => void go(),
+  );
   if (active) return <VoiceBar active={active} />;
   return (
     <VoiceEntrance hint={t(audioOff ? "audioOff" : "hangout.joinHint")}>

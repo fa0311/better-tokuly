@@ -1,11 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, chat, create, groupInvites, spaces } from "@tokuly/api";
+import { askToJoin } from "@tokuly/core/spaces/joining";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useCreate } from "#/features/create/store";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { lateAnswer } from "#/testing/late";
 import { testQueryClient } from "#/testing/query";
 import { ConversationInfoScreen } from "../info-screen";
 
@@ -252,4 +254,21 @@ it("whoever is asked in sees who asks, answers there, and is then on the group's
   await fireEvent.press(screen.getByTestId("hangout-accept"));
   await waitFor(() => expect(sent).toEqual([["respond", { conversationId: "g1", accept: true }]]));
   expect(await screen.findByTestId("hangout-join")).toBeTruthy();
+});
+
+it("goes into the voice room that was pressed on however late it is read", async () => {
+  const { service } = group();
+  const late = lateAnswer(service.getGroupRoom);
+  const joinGroupRoom = jest.fn(async () => Promise.reject(new Error("no room here")));
+  askToJoin("g1", "/chat/g1/info");
+  await show({
+    ...service,
+    getGroupRoom: late.read,
+    joinGroupRoom,
+    leaveGroupRoom: async () => ({}),
+  });
+  await screen.findByTestId("hangout-join");
+  expect(joinGroupRoom).not.toHaveBeenCalled();
+  await late.comes();
+  await waitFor(() => expect(joinGroupRoom).toHaveBeenCalledTimes(1));
 });

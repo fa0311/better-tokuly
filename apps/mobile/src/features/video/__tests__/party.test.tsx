@@ -1,10 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, fromDate, video } from "@tokuly/api";
+import { askToJoin } from "@tokuly/core/spaces/joining";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { lateAnswer } from "#/testing/late";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PartyScreen } from "../party/party-screen";
@@ -402,4 +404,16 @@ describe("a watch party's room", () => {
     });
     expect(await screen.findByTestId("party-farewell")).toBeOnTheScreen();
   });
+});
+
+it("takes a seat in the party that was pressed on however late it is read", async () => {
+  const calls = account();
+  const client = api().service({} as never) as unknown as { previewParty(): Promise<object> };
+  const late = lateAnswer(client.previewParty);
+  client.previewParty = late.read;
+  askToJoin("p1", "/party/CODE1");
+  await open();
+  expect(calls.join).toBe(0);
+  await late.comes();
+  await waitFor(() => expect(calls.join).toBe(1));
 });

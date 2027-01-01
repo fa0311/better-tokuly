@@ -83,7 +83,8 @@ export function TogetherCard({ entry }: { entry: TogetherEntry }) {
   const { place, kind, emoji, people } = entry;
   const inside = insideWords(entry);
   const title = place.title || t(`together.kinds.${kind}`);
-  const open = () => router.push(hrefOf(place.path) as Href);
+  const href = hrefOf(place.path);
+  const open = () => router.push(href as Href);
   return (
     <Pressable
       testID={`together-${kind}`}
@@ -116,7 +117,7 @@ export function TogetherCard({ entry }: { entry: TogetherEntry }) {
           variant={place.joined ? "secondary" : "primary"}
           icon={<LogIn size={14} color={place.joined ? colors.ink : colors["on-brand"]} />}
           onPress={() => {
-            if (!place.joined) askToJoin(place.id);
+            if (!place.joined) askToJoin(place.id, href.replace(/[?#].*$/, ""));
             open();
           }}
         >
