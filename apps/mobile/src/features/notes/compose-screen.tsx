@@ -442,7 +442,7 @@ function Composer({
                 }}
                 className="rounded-full p-2.5"
               >
-                <ImagePlus color={colors.brand} size={22} />
+                <ImagePlus color={colors["word-brand"]} size={22} />
               </Pressable>
               {photos.node}
               <Pressable
@@ -452,7 +452,7 @@ function Composer({
                 onPress={() => setPickingEmoji(true)}
                 className="rounded-full p-2.5"
               >
-                <Smile color={colors.brand} size={22} />
+                <Smile color={colors["word-brand"]} size={22} />
               </Pressable>
               <Pressable
                 testID="note-add-stamp"
@@ -461,7 +461,7 @@ function Composer({
                 onPress={() => setPickingStamp(true)}
                 className="rounded-full p-2.5"
               >
-                <Sticker color={colors.brand} size={22} />
+                <Sticker color={colors["word-brand"]} size={22} />
               </Pressable>
               <NoteTools
                 options={options}

@@ -413,7 +413,7 @@ function StatusCard({
         <IconButton
           testID="editor-delete"
           label={t("studio.deleteVideo")}
-          icon={<Trash2 size={20} color={colors.danger} />}
+          icon={<Trash2 size={20} color={colors["word-danger"]} />}
           onPress={remove}
         />
       </View>

@@ -244,7 +244,7 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
                 <IconButton
                   testID={`free-answer-plan-${user.handle}`}
                   label={t("free.friend.plan")}
-                  icon={<CalendarPlus size={20} color={colors.brand} />}
+                  icon={<CalendarPlus size={20} color={colors["word-brand"]} />}
                   onPress={() => planWith(user)}
                 />
               </UserRow>

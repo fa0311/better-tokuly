@@ -1,10 +1,12 @@
-import { type ColorName, type Colors, colors } from "../tokens";
+import { type ColorName, type Colors, colors, type Palette, palettes } from "../tokens";
 import { accentTokens } from "./accent";
-import { type AccountColors, DEFAULT_ACCENT, type ThemeName } from "./account";
+import { type AccountColors, DEFAULT_ACCENT, isDefaultColors, type ThemeName } from "./account";
 import { contrastRatio as colorContrast, luminance as colorLuminance } from "./color";
+import { wordShades } from "./words";
 
 export { ACCENTS, type AccentTokens, accentTokens } from "./accent";
 export * from "./account";
+export { wordShades } from "./words";
 
 /** A theme as the app shows it before the theme editor: the shipped colours with the accent's brand. */
 export function baseColors(accent: string, theme: ThemeName): Colors {
@@ -19,9 +21,11 @@ export function baseColors(accent: string, theme: ThemeName): Colors {
   };
 }
 
-/** Every token of a theme as the account sees it. */
-export function themeColors({ accent, custom }: AccountColors, theme: ThemeName): Colors {
-  return { ...baseColors(accent, theme), ...custom[theme] };
+/** Every token of a theme as the account sees it, and the shades its colours have as words. */
+export function themeColors(look: AccountColors, theme: ThemeName): Palette {
+  if (isDefaultColors(look)) return palettes[theme];
+  const seen = { ...baseColors(look.accent, theme), ...look.custom[theme] };
+  return { ...seen, ...wordShades(seen) };
 }
 
 // ── Contrast ────────────────────────────────────────────────────────
@@ -41,9 +45,9 @@ export const AA_TEXT = 4.5;
  * `ink` and `ink-soft` everywhere; `ink-faint` (times, counts, hints,
  * placeholders) on the page, cards and fields, while on `surface-3` it is
  * only icons; `on-brand` on `brand` in buttons, badges and the selected
- * navigation label; `brand` on `surface` in links, chips and 10–14px
- * labels. AA's 3:1 is for text at 18.66px bold / 24px and for icons only,
- * and no pair here is used only that way.
+ * navigation label. A coloured word needs no check: its shade is made to
+ * read (`wordShades`). AA's 3:1 is for text at 18.66px bold / 24px and for
+ * icons only, and no pair here is used only that way.
  */
 export const CONTRAST_CHECKS = [
   ...(["ink", "ink-soft"] as const).flatMap((text) =>
@@ -59,7 +63,6 @@ export const CONTRAST_CHECKS = [
     min: AA_TEXT,
   })),
   { text: "on-brand", on: "brand", min: AA_TEXT },
-  { text: "brand", on: "surface", min: AA_TEXT },
 ] as const satisfies readonly { text: ColorName; on: ColorName; min: number }[];
 
 export interface ContrastProblem {

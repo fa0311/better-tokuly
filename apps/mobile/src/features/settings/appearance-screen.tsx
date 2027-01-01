@@ -208,7 +208,7 @@ function ThemePicker({
                 </FitText>
               </View>
               {/* Its place is kept: the word has the same size chosen or not. */}
-              <Check size={16} color={selected ? colors.brand : "transparent"} />
+              <Check size={16} color={selected ? colors["word-brand"] : "transparent"} />
             </View>
           </Pressable>
         );

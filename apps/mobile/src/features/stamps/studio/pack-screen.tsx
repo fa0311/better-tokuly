@@ -155,7 +155,7 @@ function PackPage({ pack, summary, openAs, leave }: PackProps & { leave(go: () =
           {
             key: "delete",
             label: t("studio.pack.delete"),
-            icon: <Trash2 size={22} color={colors.danger} />,
+            icon: <Trash2 size={22} color={colors["word-danger"]} />,
             destructive: true,
             disabled: remove.isPending,
             onPress: () =>

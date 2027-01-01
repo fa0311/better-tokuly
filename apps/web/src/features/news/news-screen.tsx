@@ -221,7 +221,7 @@ function Filters({
               >
                 {interest && (
                   <Heart
-                    className={cn("size-3.5", active ? "fill-current" : "fill-pink text-pink")}
+                    className={cn("size-3.5 fill-current", !active && "text-pink")}
                     aria-label={t("filters.interest")}
                   />
                 )}

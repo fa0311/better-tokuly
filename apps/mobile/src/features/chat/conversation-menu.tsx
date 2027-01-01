@@ -61,7 +61,7 @@ export function useConversationMenu(
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
   const icon = (Icon: typeof Archive, danger = false) => (
-    <Icon size={20} color={danger ? colors.danger : colors.ink} />
+    <Icon size={20} color={danger ? colors["word-danger"] : colors.ink} />
   );
   const ofRequest: SheetAction[] = requestSteps(conversation).map(({ key, label, leaves }) => ({
     key,

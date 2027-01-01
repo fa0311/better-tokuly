@@ -121,7 +121,7 @@ function LoadedCountdown({
             </Text>
           ) : null}
         </View>
-        <View className="mt-4 flex-row items-center gap-1.5 opacity-80">
+        <View className="mt-4 flex-row items-center gap-1.5">
           <Text className="font-bold" style={{ color: ink }}>
             {formatDay(day, i18n.language, todayYmd(zone))}
           </Text>
@@ -184,7 +184,7 @@ function LoadedCountdown({
                 testID="countdown-delete"
                 variant="secondary"
                 block
-                icon={<Trash2 size={18} color={colors.danger} />}
+                icon={<Trash2 size={18} color={colors["word-danger"]} />}
                 loading={remove.isPending}
                 onPress={() =>
                   void confirm({

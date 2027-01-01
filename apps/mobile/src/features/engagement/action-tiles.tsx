@@ -74,7 +74,7 @@ export function useSlotActions(slots: readonly Slot[], runs: ActionRuns): SheetA
       {
         key: slot.id,
         label: t(slot.label),
-        icon: <Icon size={20} color={destructive ? colors.danger : colors.ink} />,
+        icon: <Icon size={20} color={destructive ? colors["word-danger"] : colors.ink} />,
         destructive,
         refused,
         checked: slot.on,
@@ -130,7 +130,10 @@ export function ActionButtons({
         className={`size-11 items-center justify-center rounded-full active:opacity-70 ${look === "raised" ? "bg-surface" : ""} ${hidden ? "opacity-0" : reason ? "opacity-55" : ""}`}
         style={look === "raised" ? sticker(colors, "sm") : undefined}
       >
-        <Icon size={look === "raised" ? 20 : 22} color={joining ? colors.success : colors.ink} />
+        <Icon
+          size={look === "raised" ? 20 : 22}
+          color={joining ? colors["word-success"] : colors.ink}
+        />
       </Pressable>
     );
   });

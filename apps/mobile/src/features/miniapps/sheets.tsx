@@ -159,7 +159,7 @@ export function ConsentSheet({
               scope.sensitive ? "border-2 border-ink bg-sun/25" : "bg-surface-2"
             }`}
           >
-            <Check size={16} strokeWidth={3} color={colors.brand} />
+            <Check size={16} strokeWidth={3} color={colors["word-brand"]} />
             <Text className="flex-1 text-sm font-bold leading-5 text-ink">
               {localized(scope.description)}
             </Text>

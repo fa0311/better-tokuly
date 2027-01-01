@@ -163,7 +163,7 @@ export function PlaceChip({ name, onRemove }: { name: string; onRemove(): void }
       testID="note-place"
       className="max-w-full flex-row items-center gap-1 self-start rounded-full bg-surface-2 pl-3"
     >
-      <MapPin color={colors.coral} size={16} />
+      <MapPin color={colors["word-coral"]} size={16} />
       <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
         {name}
       </Text>

@@ -86,7 +86,7 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
                     <IconButton
                       testID={`approve-${id}`}
                       label={t("invite.approve", { name })}
-                      icon={<Check size={22} color={colors.success} />}
+                      icon={<Check size={22} color={colors["word-success"]} />}
                       disabled={respond.isPending}
                       onPress={() => respond.mutate({ request, approve: true })}
                     />

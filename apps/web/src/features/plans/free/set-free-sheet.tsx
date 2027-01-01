@@ -379,7 +379,7 @@ function WindowButton({
           {label}
         </FitText>
       </span>
-      <span className="text-xs font-bold opacity-75">{hint}</span>
+      <span className="text-xs font-bold">{hint}</span>
     </button>
   );
 }

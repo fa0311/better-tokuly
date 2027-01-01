@@ -40,8 +40,8 @@ function AudienceMark({ note }: { note: notes.Note }) {
   return (
     <View accessibilityRole="image" accessibilityLabel={t(`audience:who.${key}.label`)}>
       <Icon
-        color={key === "closeFriends" ? colors.success : colors["ink-faint"]}
-        fill={key === "closeFriends" ? colors.success : "transparent"}
+        color={key === "closeFriends" ? colors["word-success"] : colors["ink-faint"]}
+        fill={key === "closeFriends" ? colors["word-success"] : "transparent"}
         size={13}
       />
     </View>
@@ -93,7 +93,7 @@ export const NoteCard = memo(function NoteCard({
     >
       {renote?.user && (
         <View className="ml-12 flex-row items-center gap-1.5">
-          <Repeat2 color={colors.success} size={14} />
+          <Repeat2 color={colors["word-success"]} size={14} />
           <Text className="text-xs font-bold text-ink-soft" numberOfLines={1}>
             {t("card.renotedBy", { name: nameOf({ user: renote.user }) })}
           </Text>

@@ -115,7 +115,7 @@ export function CollectionChooser({
                 variant="ghost"
                 block
                 tint="danger"
-                icon={<BookmarkX size={16} color={colors.danger} />}
+                icon={<BookmarkX size={16} color={colors["word-danger"]} />}
                 onPress={() => void stopSaving()}
               >
                 {t("bookmarks.remove")}

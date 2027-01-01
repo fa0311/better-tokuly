@@ -78,7 +78,7 @@ export function FootprintsBar({
             onPress={retry}
             className="h-11 justify-center rounded-full px-3 active:bg-surface-2"
           >
-            <TryingOver trying={trying} color={colors.brand}>
+            <TryingOver trying={trying} color={colors["word-brand"]}>
               <Text className="text-xs font-black text-brand">{t("common:actions.retry")}</Text>
             </TryingOver>
           </Pressable>

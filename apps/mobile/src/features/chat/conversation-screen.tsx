@@ -298,7 +298,7 @@ function Header({
             </Text>
           ) : present.length > 0 ? (
             <View testID="conversation-present" className="flex-row items-center gap-1">
-              <Eye size={12} color={colors.success} />
+              <Eye size={12} color={colors["word-success"]} />
               <Text numberOfLines={1} className="shrink text-xs font-bold text-success">
                 {isGroup(conversation)
                   ? t("presence.group", { names: namesOf(present) })

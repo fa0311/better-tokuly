@@ -151,7 +151,7 @@ export function useAssistant({
         actions={REWRITE_TONES.map(({ tone, key }) => ({
           key: `tone-${key}`,
           label: t(`assist.tone.${key}`),
-          icon: <Sparkles size={20} color={colors.brand} />,
+          icon: <Sparkles size={20} color={colors["word-brand"]} />,
           onPress: () => rewrite(tone),
         }))}
       />
@@ -193,7 +193,7 @@ function Ideas({
   return (
     <View testID="assist-ideas" className="gap-1">
       <View className="flex-row items-center gap-2">
-        <Sparkles size={18} color={colors.brand} />
+        <Sparkles size={18} color={colors["word-brand"]} />
         {!asked.data ? (
           asked.status === "error" ? (
             said(errorMessage(asked.error, { namespace: "chat" }), true)
@@ -315,7 +315,7 @@ export function TranslationBlock({ message, onHide }: { message: chat.Message; o
       className="max-w-full gap-1 rounded-2xl border-2 border-dashed border-line bg-surface px-3 py-2"
     >
       <View className="flex-row items-center gap-1.5">
-        <Languages size={14} color={colors.brand} />
+        <Languages size={14} color={colors["word-brand"]} />
         <Text className="shrink text-xs font-black text-brand">
           {from ? t("assist.translatedFrom", { language: from }) : t("assist.translation")}
         </Text>

@@ -127,7 +127,7 @@ export function LinksPart({ extras }: PartProps) {
                 </form.AppField>
                 {verified(link.url) && (
                   <View className="flex-row items-center gap-1 px-1">
-                    <BadgeCheck size={16} color={colors.success} />
+                    <BadgeCheck size={16} color={colors["word-success"]} />
                     <Text className="text-xs font-bold text-success">{t("links.verified")}</Text>
                   </View>
                 )}

@@ -104,7 +104,7 @@ export function HighlightsScreen() {
                 <IconButton
                   testID={`highlight-delete-${highlight.id}`}
                   label={t("highlights.deleteNamed", { title: highlight.title })}
-                  icon={<Trash2 size={18} color={colors.danger} />}
+                  icon={<Trash2 size={18} color={colors["word-danger"]} />}
                   onPress={() =>
                     void confirm({
                       title: t("highlights.deleteTitle", { title: highlight.title }),

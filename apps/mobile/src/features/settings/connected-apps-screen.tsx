@@ -207,7 +207,7 @@ function Disclosure({
         className="min-h-8 flex-row items-center gap-1 active:opacity-70"
       >
         <Text className="text-sm font-bold text-brand">{label}</Text>
-        <Arrow size={16} color={colors.brand} />
+        <Arrow size={16} color={colors["word-brand"]} />
       </Pressable>
       {open && children}
     </View>

@@ -13,7 +13,7 @@ export function RemoveButton(
       variant="ghost"
       block
       tint="danger"
-      icon={<Trash2 size={16} color={colors.danger} />}
+      icon={<Trash2 size={16} color={colors["word-danger"]} />}
     />
   );
 }

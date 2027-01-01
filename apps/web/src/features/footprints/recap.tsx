@@ -153,9 +153,7 @@ function RecapCard({ recap }: { recap: geo.GetRecapResponse }) {
   return (
     <div className="sticker overflow-hidden rounded-card bg-brand text-on-brand">
       <div className="px-5 pt-5">
-        <p className="text-sm font-black opacity-80">
-          {footprintsSince(i18n, recap, accountTimeZone())}
-        </p>
+        <p className="text-sm font-black">{footprintsSince(i18n, recap, accountTimeZone())}</p>
         <p className="mt-1 text-3xl font-black leading-tight">
           {t("recap.cardHeadline", { count })}
         </p>

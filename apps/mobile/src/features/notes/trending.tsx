@@ -42,7 +42,7 @@ function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID" | "ref">) 
           notes: trending.data,
           heading: (
             <View className="flex-row items-center gap-2 px-4 pt-1 pb-2">
-              <TrendingUp size={16} color={colors.coral} />
+              <TrendingUp size={16} color={colors["word-coral"]} />
               <Heading level={4}>{t("trending.notes")}</Heading>
             </View>
           ),
@@ -53,7 +53,7 @@ function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID" | "ref">) 
         hashtags.data && hashtags.data.length > 0 ? (
           <View className="flex-row items-center pb-1" testID="trending-hashtags">
             <View className="flex-row items-center gap-1 pl-4">
-              <TrendingUp size={16} color={colors.coral} />
+              <TrendingUp size={16} color={colors["word-coral"]} />
               <Text className="text-xs font-black text-coral">{t("trending.short")}</Text>
             </View>
             <ScrollView

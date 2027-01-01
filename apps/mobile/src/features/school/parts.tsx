@@ -164,7 +164,7 @@ export function ClassNowCard() {
           onPress={() => router.push("/school/timetable")}
           className="min-h-12 flex-row items-center gap-2 border-t-2 border-line px-4 active:bg-surface-2"
         >
-          <CalendarDays size={16} color={colors.brand} />
+          <CalendarDays size={16} color={colors["word-brand"]} />
           <Text className="text-sm font-bold text-brand">{t("now.openTimetable")}</Text>
         </Pressable>
       )}

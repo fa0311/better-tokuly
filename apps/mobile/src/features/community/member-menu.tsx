@@ -195,7 +195,7 @@ export function MemberMenu({
         return {
           key: "remove",
           label: t("common:people.remove"),
-          icon: <UserMinus size={20} color={colors.danger} />,
+          icon: <UserMinus size={20} color={colors["word-danger"]} />,
           destructive: true,
           onPress: () => ask("remove", 0),
         };
@@ -203,7 +203,7 @@ export function MemberMenu({
         return {
           key: "ban",
           label: t("members.ban"),
-          icon: <Ban size={20} color={colors.danger} />,
+          icon: <Ban size={20} color={colors["word-danger"]} />,
           destructive: true,
           onPress: () => ask("ban", BAN_DEFAULT),
         };

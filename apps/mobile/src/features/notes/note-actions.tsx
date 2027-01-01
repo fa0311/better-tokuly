@@ -231,7 +231,7 @@ export function MoreSheet({
   const copyLink = useCopyNoteLink();
   const mine = Boolean(me?.user && note.author?.id === me.user.id);
   const icon = (Icon: LucideIcon, danger = false) => (
-    <Icon size={20} color={danger ? colors.danger : colors.ink} />
+    <Icon size={20} color={danger ? colors["word-danger"] : colors.ink} />
   );
 
   const actions: SheetAction[] = [...useShowOnMap(noteSubject(note.id))];

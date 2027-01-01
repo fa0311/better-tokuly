@@ -157,7 +157,7 @@ export function PartyRoomView({
           {
             key: "end",
             label: t("party.end"),
-            icon: <Power size={20} color={colors.danger} />,
+            icon: <Power size={20} color={colors["word-danger"]} />,
             destructive: true,
             onPress: () =>
               void confirm({

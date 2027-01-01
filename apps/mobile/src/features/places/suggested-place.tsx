@@ -85,7 +85,7 @@ export function SuggestedPlace({
             {title}
           </Text>
           {detail ? (
-            <Text className="text-sm font-bold opacity-75" style={{ color: ink }}>
+            <Text className="text-sm font-bold" style={{ color: ink }}>
               {detail}
             </Text>
           ) : null}

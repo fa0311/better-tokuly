@@ -192,7 +192,7 @@ function ContrastReport({ problems }: { problems: ContrastProblem[] }) {
         {wrong ? (
           <TriangleAlert size={16} color={ink} />
         ) : (
-          <CircleCheck size={16} color={colors.success} />
+          <CircleCheck size={16} color={colors["word-success"]} />
         )}
         <Text className="flex-1 text-sm font-black" style={{ color: ink }}>
           {wrong ? t("contrast.problems", { count: problems.length }) : t("contrast.ok")}

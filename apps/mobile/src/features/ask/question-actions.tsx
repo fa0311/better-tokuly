@@ -96,7 +96,7 @@ export function useQuestionActions(
     return {
       key: `ask-${key}`,
       label: t(`inbox.actions.${key}`),
-      icon: <Icon size={20} color={destructive ? colors.danger : colors.ink} />,
+      icon: <Icon size={20} color={destructive ? colors["word-danger"] : colors.ink} />,
       destructive,
       onPress: act[key],
     };

@@ -107,7 +107,7 @@ export function CaptionsButton({
   const [open, setOpen] = useState(false);
   if (subtitles.length === 0) return null;
   const tick = (on: boolean) =>
-    on ? <Check size={18} color={colors.brand} /> : <View className="size-[18px]" />;
+    on ? <Check size={18} color={colors["word-brand"]} /> : <View className="size-[18px]" />;
   return (
     <>
       <IconButton

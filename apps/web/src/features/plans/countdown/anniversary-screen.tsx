@@ -164,7 +164,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 })}
               </span>
             </p>
-            <p className="mt-3 font-bold opacity-80">
+            <p className="mt-3 font-bold">
               {t("anniv.since", { date: formatDay(anniversary.startDate, i18n.language) })}
             </p>
             {today && (

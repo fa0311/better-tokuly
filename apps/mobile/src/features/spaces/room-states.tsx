@@ -142,7 +142,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
                 {
                   key: "call-off",
                   label: t("mine.cancel"),
-                  icon: <CalendarX size={20} color={colors.danger} />,
+                  icon: <CalendarX size={20} color={colors["word-danger"]} />,
                   destructive: true,
                   onPress: mine.callOff,
                 },

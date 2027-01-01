@@ -112,7 +112,9 @@ export function ActionButton({
   const { layout, onMedia } = use(Look);
   const { colors } = useTheme();
   const { i18n } = useTranslation();
-  const toneColor = tone === "like" ? colors.pink : tone === "save" ? colors.brand : colors.success;
+  const toneName = tone === "like" ? "pink" : tone === "save" ? "brand" : "success";
+  // Over a picture the colour itself: the shade a word has is made for the page.
+  const toneColor = onMedia ? colors[toneName] : colors[`word-${toneName}`];
   const on = Boolean(pressed && tone);
   const base = onMedia ? "#ffffff" : layout === "rail" ? colors.ink : colors["ink-soft"];
   const color = on ? toneColor : base;

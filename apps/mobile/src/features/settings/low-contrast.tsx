@@ -9,7 +9,7 @@ export function LowContrast() {
   const { colors } = useTheme();
   return (
     <View className="flex-row items-center gap-0.5">
-      <TriangleAlert size={12} color={colors.danger} />
+      <TriangleAlert size={12} color={colors["word-danger"]} />
       <Text className="text-xs font-bold text-danger">{t("contrast.low")}</Text>
     </View>
   );

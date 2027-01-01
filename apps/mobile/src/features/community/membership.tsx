@@ -271,7 +271,7 @@ export function MembershipButton({
                 {
                   key: "leave",
                   label: t("common:people.leave"),
-                  icon: <DoorOpen size={20} color={colors.danger} />,
+                  icon: <DoorOpen size={20} color={colors["word-danger"]} />,
                   destructive: true,
                   onPress: leave,
                 },

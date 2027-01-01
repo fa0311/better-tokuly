@@ -110,7 +110,7 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
           {
             key: "delete",
             label: t("antennas.delete"),
-            icon: <Trash2 size={18} color={colors.danger} />,
+            icon: <Trash2 size={18} color={colors["word-danger"]} />,
             destructive: true,
             onPress: askFirst,
           },

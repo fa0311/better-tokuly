@@ -1020,7 +1020,7 @@ function Player({
                         {
                           key: "delete-highlight",
                           label: t("viewer.deleteHighlight"),
-                          icon: <Trash2 size={20} color={colors.danger} />,
+                          icon: <Trash2 size={20} color={colors["word-danger"]} />,
                           destructive: true,
                           onPress: async () => {
                             const gone = await askToTake(
@@ -1047,7 +1047,7 @@ function Player({
                   {
                     key: "delete",
                     label: t("viewer.delete"),
-                    icon: <Trash2 size={20} color={colors.danger} />,
+                    icon: <Trash2 size={20} color={colors["word-danger"]} />,
                     destructive: true,
                     onPress: async () => {
                       if (!story) return;
@@ -1072,7 +1072,7 @@ function Player({
                   {
                     key: "report",
                     label: t("viewer.report"),
-                    icon: <Flag size={20} color={colors.danger} />,
+                    icon: <Flag size={20} color={colors["word-danger"]} />,
                     destructive: true,
                     onPress: () => setSheet("report"),
                   },

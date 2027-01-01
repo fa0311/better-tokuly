@@ -220,7 +220,7 @@ export function VoicePlayer({
   const progress = duration > 0 ? Math.min(1, position / duration) : 0;
   const problem = opened?.problem;
   const waiting = toggled > 0 && opened?.busy;
-  const tint = mine ? colors["on-brand"] : colors.brand;
+  const tint = mine ? colors["on-brand"] : colors["word-brand"];
   const seek = (seconds: number) => {
     const at = Math.min(duration, Math.max(0, seconds));
     setSought({ at });
@@ -245,20 +245,20 @@ export function VoicePlayer({
         className={`size-10 items-center justify-center rounded-full ${mine ? "bg-on-brand" : "bg-brand"}`}
       >
         {problem ? (
-          <CircleAlert size={18} color={mine ? colors.brand : colors["on-brand"]} />
+          <CircleAlert size={18} color={mine ? colors["word-brand"] : colors["on-brand"]} />
         ) : waiting ? (
           <ActivityIndicator size="small" color={mine ? colors.brand : colors["on-brand"]} />
         ) : playing ? (
           <Pause
             size={18}
-            color={mine ? colors.brand : colors["on-brand"]}
-            fill={mine ? colors.brand : colors["on-brand"]}
+            color={mine ? colors["word-brand"] : colors["on-brand"]}
+            fill={mine ? colors["word-brand"] : colors["on-brand"]}
           />
         ) : (
           <Play
             size={18}
-            color={mine ? colors.brand : colors["on-brand"]}
-            fill={mine ? colors.brand : colors["on-brand"]}
+            color={mine ? colors["word-brand"] : colors["on-brand"]}
+            fill={mine ? colors["word-brand"] : colors["on-brand"]}
           />
         )}
       </Pressable>

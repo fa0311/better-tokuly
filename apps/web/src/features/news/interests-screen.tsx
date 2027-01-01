@@ -64,7 +64,7 @@ export function InterestsScreen() {
         <div className="flex flex-col gap-6">
           <Group
             title={t("interests.liked")}
-            icon={<Heart className="size-5 fill-pink text-pink" />}
+            icon={<Heart className="size-5 fill-current text-pink" />}
             empty={t("interests.likedEmpty")}
           >
             {interests.map((interest) => (

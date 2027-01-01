@@ -76,7 +76,7 @@ export function VoiceTile({
       <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-bold">
         {mic === "off" && (
           <MicOff
-            className="size-3.5 shrink-0 text-live"
+            className="on-media size-3.5 shrink-0 text-live"
             role="img"
             aria-label={t("screen.muted")}
           />

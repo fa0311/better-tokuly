@@ -69,7 +69,7 @@ export function SuggestedPlace({
         </span>
         <div className="min-w-0 flex-1">
           <p className="leading-snug font-black break-words">{title}</p>
-          {detail && <p className="text-sm font-bold break-words opacity-75">{detail}</p>}
+          {detail && <p className="text-sm font-bold break-words">{detail}</p>}
         </div>
       </div>
       <DecisionPlace said={said} className="mt-3 text-sm *:data-[testid=decided]:text-inherit">

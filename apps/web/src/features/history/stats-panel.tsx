@@ -63,12 +63,12 @@ export function StatsPanel({
             className="sticker rounded-card bg-brand p-5 text-on-brand"
             aria-label={t("stats.distance")}
           >
-            <p className="text-sm font-black opacity-80">{t("stats.distance")}</p>
+            <p className="text-sm font-black">{t("stats.distance")}</p>
             <p className="text-4xl font-black tabular-nums" data-testid="stats-distance">
               {formatDistance(data.distanceMeters)}
             </p>
             {data.maxSpeedMps > 0.5 && (
-              <p className="mt-1 text-sm font-bold opacity-80">
+              <p className="mt-1 text-sm font-bold">
                 {t("stats.maxSpeed", { speed: kmh(data.maxSpeedMps) })}
               </p>
             )}

@@ -24,6 +24,17 @@
   --danger: #f0425f;
   --success: #1fb57a;
   --live: #ff2d55;
+  --word-brand: #664cd2;
+  --word-lime: #576a22;
+  --word-pink: #a63c66;
+  --word-sky: #2b698a;
+  --word-sun: #75611d;
+  --word-coral: #9e4c37;
+  --word-mint: #1f704d;
+  --word-cobalt: #2957c5;
+  --word-danger: #af3045;
+  --word-success: #14724d;
+  --word-live: #b5203c;
   --overlay: rgb(23 18 43 / 0.45);
 }
 
@@ -41,6 +52,17 @@
   --brand-strong: #b7a5ff;
   --brand-soft: #2a2152;
   --on-brand: #120c2b;
+  --word-brand: #9a82ff;
+  --word-lime: #c6f24e;
+  --word-pink: #ff5c9d;
+  --word-sky: #4fc3ff;
+  --word-sun: #ffd23f;
+  --word-coral: #ff7a59;
+  --word-mint: #3ddc97;
+  --word-cobalt: #6b90e9;
+  --word-danger: #f3647c;
+  --word-success: #1fb57a;
+  --word-live: #ff5575;
   --overlay: rgb(0 0 0 / 0.6);
 }
 
@@ -68,6 +90,17 @@
   --color-success: var(--success);
   --color-live: var(--live);
   --color-overlay: var(--overlay);
+  --text-color-brand: var(--word-brand);
+  --text-color-lime: var(--word-lime);
+  --text-color-pink: var(--word-pink);
+  --text-color-sky: var(--word-sky);
+  --text-color-sun: var(--word-sun);
+  --text-color-coral: var(--word-coral);
+  --text-color-mint: var(--word-mint);
+  --text-color-cobalt: var(--word-cobalt);
+  --text-color-danger: var(--word-danger);
+  --text-color-success: var(--word-success);
+  --text-color-live: var(--word-live);
 
   --radius-card: 1.5rem;
   --radius-control: 1rem;
@@ -75,4 +108,18 @@
   --shadow-pop-sm: 0 2px 0 0 var(--shadow);
   --shadow-pop: 0 4px 0 0 var(--shadow);
   --shadow-pop-lg: 0 6px 0 0 var(--shadow);
+}
+
+@utility on-media {
+  --word-brand: var(--brand);
+  --word-lime: var(--lime);
+  --word-pink: var(--pink);
+  --word-sky: var(--sky);
+  --word-sun: var(--sun);
+  --word-coral: var(--coral);
+  --word-mint: var(--mint);
+  --word-cobalt: var(--cobalt);
+  --word-danger: var(--danger);
+  --word-success: var(--success);
+  --word-live: var(--live);
 }

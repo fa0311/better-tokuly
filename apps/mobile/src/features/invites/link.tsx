@@ -362,7 +362,7 @@ export function LinkDetail({
           )}
           <Row
             testID="invite-revoke"
-            leading={<Trash2 size={20} color={colors.danger} />}
+            leading={<Trash2 size={20} color={colors["word-danger"]} />}
             title={t("link.revoke")}
             danger
             onPress={() =>

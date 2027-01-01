@@ -117,7 +117,7 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
     calls: !live && call.canCallAgain,
     video: call.video,
   });
-  const tint = missed ? colors.danger : colors["ink-soft"];
+  const tint = missed ? colors["word-danger"] : colors["ink-soft"];
   return (
     <Row
       testID="call-row"
