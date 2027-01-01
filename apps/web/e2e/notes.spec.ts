@@ -4,6 +4,7 @@ import { keepAsIs } from "./media";
 import { pushes } from "./races";
 import {
   type Account,
+  atRest,
   befriend,
   createAccount,
   dragDown,
@@ -170,6 +171,7 @@ test("a friend's notes arrive in an open home timeline", async ({
   await expect(word).toBeVisible({ timeout: 30_000 });
   await expect(card(page, live)).toHaveCount(0);
   expect(await top()).toBe(before);
+  await atRest(word);
   const at = await word.boundingBox();
   expect((at?.y ?? 0) + (at?.height ?? 0)).toBeLessThanOrEqual(before ?? 0);
   await word.click();
