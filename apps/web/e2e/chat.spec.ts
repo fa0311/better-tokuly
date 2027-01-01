@@ -286,6 +286,17 @@ async function holdAnswer(
   return { asked: wasAsked, release };
 }
 
+/** How many messages `account` has not read, as its badge says. */
+const unreadOf = async (request: APIRequestContext, account: Account): Promise<number> =>
+  (
+    await rpc<{ unread?: { badge?: number } }>(
+      request,
+      `${CONVERSATIONS}/GetUnreadCounts`,
+      {},
+      account,
+    )
+  ).unread?.badge ?? 0;
+
 // ───────────────────────────── Messages ─────────────────────────────
 
 test("a profile's message link opens the direct conversation, and text goes both ways live", async ({
@@ -1980,6 +1991,7 @@ test("the voice messages and files of a conversation play and download in its li
     friend,
   );
   // Both are above what the conversation shows when it opens: at its end, with nothing of it unread.
+  await expect.poll(() => unreadOf(request, me)).toBe(0);
   for (let line = 1; line <= 30; line++)
     await sendText(request, me, conversationId, `つぶやき ${line}`);
   await openConversation(page, conversationId);
@@ -2871,15 +2883,7 @@ test("only what was on screen counts as read", async ({ page, request, me }) => 
   const { friend, conversationId } = await withFriend(request, me);
   for (let index = 1; index <= 40; index++)
     await sendText(request, friend, conversationId, `おしらせ ${index}`);
-  const unread = async () =>
-    (
-      await rpc<{ unread?: { badge?: number } }>(
-        request,
-        `${CONVERSATIONS}/GetUnreadCounts`,
-        {},
-        me,
-      )
-    ).unread?.badge ?? 0;
+  const unread = () => unreadOf(request, me);
   expect(await unread()).toBe(40);
 
   await openConversation(page, conversationId);
