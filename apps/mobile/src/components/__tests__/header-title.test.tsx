@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { useCatalogStore } from "#/features/emoji/catalog";
 import { fittingSize } from "../fit-text";
 import { HeaderTitle } from "../header-title";
 
@@ -34,5 +35,19 @@ describe("the title of a header", () => {
     const long = await drawn("とても長い名前のページ", 400, 100);
     expect(long.props.numberOfLines).toBe(2);
     expect(StyleSheet.flatten(long.props.style).fontSize).toBeCloseTo(full * 0.7);
+  });
+
+  it("draws the emoji of a name, and leaves what is none as it was typed", async () => {
+    const before = useCatalogStore.getState();
+    const neko = { name: "neko", sensitive: false, url: "/media/neko.webp", stills: [] };
+    useCatalogStore.setState({
+      catalog: { ...before.catalog, byName: new Map([["neko", neko as never]]) },
+    });
+    const name = "写真部 :neko: 12:30:00";
+    await render(<HeaderTitle>{name}</HeaderTitle>);
+    const title = within(screen.getByRole("header"));
+    expect(title.getByLabelText(":neko:")).toBeOnTheScreen();
+    expect(screen.getByRole("header")).toHaveTextContent("写真部  12:30:00");
+    await act(() => useCatalogStore.setState(before));
   });
 });
