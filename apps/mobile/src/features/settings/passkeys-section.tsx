@@ -229,6 +229,7 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
               {(field) => (
                 <field.TextField
                   kind="password"
+                  reveals
                   namespace="settings"
                   testID="passkey-password"
                   label={t("settings:account.password.current")}

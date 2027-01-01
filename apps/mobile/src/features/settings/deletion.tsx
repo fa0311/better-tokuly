@@ -187,6 +187,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
             {(field) => (
               <field.TextField
                 kind="password"
+                reveals
                 namespace="settings"
                 testID="deletion-password"
                 label={t("account.password.current")}

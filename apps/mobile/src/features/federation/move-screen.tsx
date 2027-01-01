@@ -443,6 +443,7 @@ function OwnerSheet({
             {(field) => (
               <field.TextField
                 kind="password"
+                reveals
                 namespace="settings"
                 testID="move-password"
                 label={t("federation:move.confirm.password")}
