@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { refuseLater } from "./answers";
 import type { Server } from "./server";
-import { expect } from "./support";
+import { expect, tabKey } from "./support";
 
 /** The refusal, by its words: what was earned a moment before (XP, a mission) is said beside it. */
 export const refusal = (page: Page) =>
@@ -12,7 +12,7 @@ export async function tabTo(page: Page, control: Locator) {
   await expect(control).toBeVisible();
   for (let i = 0; i < 60; i++) {
     if (await control.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
   }
   await expect(control).toBeFocused();
 }
@@ -39,7 +39,7 @@ export async function refusedKeepsFocus(
   await expect(refusal(page)).toHaveCount(1);
   await expect(control).not.toHaveAttribute("aria-disabled");
   await expect(control).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await page.keyboard.press(tabKey(page));
   await expect(control).toBeFocused();
 }

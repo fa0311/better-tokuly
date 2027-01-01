@@ -14,6 +14,7 @@ import {
   backOnline,
   expect as baseExpect,
   befriend,
+  chooseSpeaker,
   createAccount,
   failToLoad,
   failToLoadPart,
@@ -22,6 +23,7 @@ import {
   pressInToast,
   rpc,
   signInAs,
+  tabKey,
   test,
   withDevices,
   withoutWebGl,
@@ -779,7 +781,7 @@ test("by keyboard, a message has its menu, and the list goes on where a talk lef
 
   // One stop for each message, on the way back from the box.
   await composer(page).focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+Tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press(`Shift+${tabKey(page)}`);
   await expect(page.getByRole("button", { name: "その他" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "❤️ でリアクション" })).toBeVisible();
@@ -2190,7 +2192,7 @@ for (const late of ["call-screen", "permission-dialog"]) {
         .toBe(true);
     await holdsFocus(question);
     for (let press = 0; press < 6; press++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       await holdsFocus(question);
     }
     await expect(hangUp).toHaveCount(0);
@@ -2438,15 +2440,10 @@ test("an answered call connects both sides and ends for both when one hangs up",
 
   // Another speaker, from inside the call: its dialog is over the call, and the choice stays.
   const devices = page.getByRole("button", { name: "マイクとスピーカー" });
-  const speaker = page.getByRole("combobox", { name: "スピーカー" });
   await devices.click();
-  await speaker.click();
-  const other = page.getByRole("option").last();
-  const chosen = (await other.textContent()) ?? "";
-  await other.click();
-  await expect(speaker).toContainText(chosen);
+  await chooseSpeaker(page);
   await page.keyboard.press("Escape");
-  await expect(speaker).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "マイクとスピーカー" })).toHaveCount(0);
   await expect(page.getByTestId("call-screen")).toBeVisible();
 
   // Muting is a tap, and the call can be put aside while using the app.
@@ -2630,7 +2627,7 @@ async function withTwoCameras(page: Page): Promise<void> {
     const getUserMedia = devices.getUserMedia.bind(devices);
     const requests: { facingMode?: unknown; deviceId?: unknown }[] = [];
     Object.assign(window, { __cameraRequests: requests });
-    devices.enumerateDevices = async () => {
+    MediaDevices.prototype.enumerateDevices = async () => {
       const found = await enumerate();
       const cameras = found.filter((device) => device.kind === "videoinput");
       return [
@@ -2650,7 +2647,7 @@ async function withTwoCameras(page: Page): Promise<void> {
           : []),
       ];
     };
-    devices.getUserMedia = (constraints) => {
+    MediaDevices.prototype.getUserMedia = (constraints) => {
       const video = constraints?.video;
       if (video && typeof video === "object") {
         const { facingMode, deviceId, ...rest } = video;
@@ -2793,7 +2790,7 @@ test("the microphone is let go when recording is abandoned before it began", asy
     const original = devices.getUserMedia.bind(devices);
     const handed: MediaStream[] = [];
     Object.assign(window, { __microphones: handed });
-    devices.getUserMedia = async (constraints) => {
+    MediaDevices.prototype.getUserMedia = async (constraints) => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       const stream = await original(constraints);
       handed.push(stream);

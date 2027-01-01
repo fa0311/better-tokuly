@@ -358,6 +358,9 @@ const CHROME_ALONE = {
   watchedUpload: {
     webkit: "Playwright's WebKit loses the bytes of a large upload whose request a test looks at",
   },
+  push: {
+    webkit: "Playwright's WebKit refuses notifications, also where a test has allowed them",
+  },
   offlineWorker: {
     firefox: "Playwright takes the connection from a page of Firefox, not from its service worker",
   },
@@ -371,7 +374,6 @@ const LACKING_ON_LINUX = {
     firefox: "Playwright's Firefox has no H.264 encoder: what it puts on air has sound alone",
   },
   recorder: { webkit: "WebKit's Linux build has no MediaRecorder" },
-  push: { webkit: "WebKit's Linux build neither asks for notifications nor takes a push" },
 } satisfies Record<string, Record<string, string>>;
 
 const LACKING: Record<string, Record<string, string>> = {
@@ -1143,6 +1145,36 @@ function positionsOnTime(context: BrowserContext): void {
       return watchPosition.call(this, onTime(success), ...rest);
     };
   }, engine === "webkit");
+}
+
+/** WebKit on macOS, which goes about the keyboard's focus as Safari does. */
+const likeSafari = (page: Page): boolean =>
+  process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
+
+/** The key that goes from control to control. In Safari Tab alone stops at fields, and with Option at buttons and links too. */
+export const tabKey = (page: Page): string => (likeSafari(page) ? "Alt+Tab" : "Tab");
+
+/** What has the focus once `button` was pressed with the mouse: in Safari not the button, but the dialog it is in. */
+export const focusOfPress = (button: Locator, dialog: Locator): Locator =>
+  likeSafari(button.page()) ? dialog : button;
+
+/**
+ * Another speaker, chosen in the open dialog of a call's devices: its name. WebKit plays a call on the device's own
+ * speaker alone; there that is said and no choice is offered, and the answer is `undefined`.
+ */
+export async function chooseSpeaker(page: Page): Promise<string | undefined> {
+  const speaker = page.getByRole("combobox", { name: "スピーカー" });
+  if (page.context().browser()?.browserType().name() === "webkit") {
+    await expect(page.getByText("音はデバイスで決めたスピーカーから出るよ")).toBeVisible();
+    await expect(speaker).toHaveCount(0);
+    return undefined;
+  }
+  await speaker.click();
+  const other = page.getByRole("option").last();
+  const chosen = (await other.textContent()) ?? "";
+  await other.click();
+  await expect(speaker).toContainText(chosen);
+  return chosen;
 }
 
 /**

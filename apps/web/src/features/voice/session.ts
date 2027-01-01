@@ -110,12 +110,17 @@ export async function unblockAudio(): Promise<void> {
   voice.soundAsked();
 }
 
-/** The microphones and speakers this browser offers, and the ones in use. */
+/**
+ * The microphones and speakers this browser offers, and the ones in use. One that names its speakers and cannot
+ * play a call on another offers none.
+ */
 export async function listAudioDevices(): Promise<AudioDevices> {
-  const { Room } = await loadLiveKit();
+  const { Room, supportsAudioOutputSelection } = await loadLiveKit();
   const [microphones, speakers] = await Promise.all([
     Room.getLocalDevices("audioinput", false).catch(() => []),
-    Room.getLocalDevices("audiooutput", false).catch(() => []),
+    supportsAudioOutputSelection()
+      ? Room.getLocalDevices("audiooutput", false).catch(() => [])
+      : ([] as MediaDeviceInfo[]),
   ]);
   const used = (kind: "audioinput" | "audiooutput") =>
     voice.connection()?.getActiveDevice(kind) ?? storedDevice(kind) ?? "default";

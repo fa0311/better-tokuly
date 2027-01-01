@@ -607,7 +607,7 @@ test("the small player's microphone and way out stay where they are once the sou
     const devices = navigator.mediaDevices;
     const ask = devices.getUserMedia.bind(devices);
     const allowed = new Promise<void>((resolve) => Object.assign(window, { allow: resolve }));
-    devices.getUserMedia = (wanted) => allowed.then(() => ask(wanted));
+    MediaDevices.prototype.getUserMedia = (wanted) => allowed.then(() => ask(wanted));
   });
   const friend = await createAccount(request, "aoi");
   await befriend(request, me, friend);
