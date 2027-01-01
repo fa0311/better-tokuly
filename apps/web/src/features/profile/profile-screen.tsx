@@ -272,7 +272,8 @@ function PersonProfile({
       }
       links={
         // On じぶん the hub below holds the way into each area.
-        !hub && (
+        !hub &&
+        !blocked && (
           <ProfileLinks>
             <ProfileSlotView slot="link" {...section} />
           </ProfileLinks>
