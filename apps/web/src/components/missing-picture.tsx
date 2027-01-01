@@ -18,6 +18,7 @@ export function MissingPicture({
 }) {
   return (
     <span
+      data-testid="missing-picture"
       {...(label && { role: "img", "aria-label": label })}
       title={label}
       className={cn("grid place-items-center text-ink-faint", className)}

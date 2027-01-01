@@ -382,8 +382,8 @@ export function PostImages({ images, mine }: { images: common.Image[]; mine: boo
             aria-label={t("post.openImage", { index: index + 1 })}
             className={cn(
               "relative overflow-hidden rounded-2xl border-2 border-line bg-surface-2",
-              // A withheld picture leaves the box nothing to be as high as.
-              images.length === 1 && "min-h-32",
+              // What stands in for a picture leaves the box nothing to be as high as.
+              images.length === 1 ? "min-h-32" : "aspect-square",
             )}
             style={image.dominantColor ? { background: image.dominantColor } : undefined}
           >
@@ -393,10 +393,7 @@ export function PostImages({ images, mine }: { images: common.Image[]; mine: boo
               src={imageUrl(image, 320)}
               alt=""
               loading="lazy"
-              className={cn(
-                "w-full object-cover",
-                images.length > 1 ? "aspect-square" : "max-h-96",
-              )}
+              className={cn("w-full object-cover", images.length > 1 ? "h-full" : "max-h-96")}
             />
           </button>
         ))}
