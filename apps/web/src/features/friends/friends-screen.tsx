@@ -28,6 +28,7 @@ import { SearchField } from "#/components/ui/search-field";
 import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { EmojiText } from "#/features/emoji";
 import { reportFreshFix } from "#/features/map/own-location";
 import { requestAnswered } from "#/lib/announced";
 import { api, profileClient } from "#/lib/api";
@@ -139,9 +140,11 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
                       user={friend.user}
                       nickname={friend.nickname}
                       note={
-                        friend.status?.text
-                          ? `${friend.status.emoji} ${friend.status.text}`
-                          : undefined
+                        friend.status?.text && (
+                          <span className="line-clamp-2 text-xs text-ink-soft">
+                            {friend.status.emoji} <EmojiText text={friend.status.text} />
+                          </span>
+                        )
                       }
                       className="rounded-2xl px-3 py-2.5"
                     >

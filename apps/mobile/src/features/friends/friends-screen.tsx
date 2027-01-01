@@ -12,6 +12,7 @@ import { EmptyState, NotRead, notRead, Skeleton, Spinner } from "#/components/pa
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { useEmojiText } from "#/features/emoji/emoji-text";
 import { FriendRowActions } from "./actions";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
 import { FollowRequests, useFollowRequestCount } from "./follow-requests";
@@ -56,6 +57,7 @@ export function FriendsScreen({ tab: asked }: { tab?: string }) {
 
 function FriendList() {
   const { t } = useTranslation(["friends", "profile"]);
+  const emojiText = useEmojiText();
   const [filter, setFilter] = useState("");
   const friends = useFriends(filter.trim());
   const { data, isLoadingError } = friends;
@@ -98,7 +100,13 @@ function FriendList() {
               user={item.user}
               online={item.online}
               nickname={item.nickname}
-              note={item.status?.text ? `${item.status.emoji} ${item.status.text}` : undefined}
+              note={
+                item.status?.text ? (
+                  <Text numberOfLines={2} className="text-xs text-ink-soft">
+                    {item.status.emoji} {emojiText(item.status.text, 16)}
+                  </Text>
+                ) : undefined
+              }
             >
               {item.bestFriendRank > 0 && (
                 <Text accessibilityLabel={t("profile:bestFriend")} className="text-lg">
