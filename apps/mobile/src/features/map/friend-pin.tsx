@@ -335,7 +335,8 @@ export function OwnPin({
       <View className={`mt-1 rounded-full px-2 py-0.5 ${box}`} style={sticker(colors, "sm")}>
         <Text
           numberOfLines={1}
-          className={`text-[11px] font-black ${sos ? "text-white" : "text-on-brand"}`}
+          className="text-[11px] font-black"
+          style={{ color: sos ? INK_ON_BRIGHT : colors["on-brand"] }}
         >
           {label}
         </Text>

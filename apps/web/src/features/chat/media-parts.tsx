@@ -236,7 +236,7 @@ export function VoicePlayer({
         <p
           className={cn(
             "truncate text-[11px] font-bold tabular-nums",
-            own ? "text-on-brand/80" : "text-ink-soft",
+            own ? "text-on-brand" : "text-ink-soft",
           )}
         >
           {problem ?? playTime(isPlaying || position > 0 ? position : duration)}
@@ -298,7 +298,7 @@ export function FileRow({
       </IconTile>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">{name}</span>
-        <span className={cn("block truncate text-xs", own ? "text-on-brand/75" : "text-ink-soft")}>
+        <span className={cn("block truncate text-xs", own ? "text-on-brand" : "text-ink-soft")}>
           {problem ?? byteSize(Number(attachment.sizeBytes))}
         </span>
         {note && <span className="block truncate text-xs text-ink-soft">{note}</span>}
@@ -309,7 +309,7 @@ export function FileRow({
         <CircleAlert className="size-5 shrink-0" aria-hidden />
       ) : (
         <Download
-          className={cn("size-5 shrink-0", own ? "text-on-brand/80" : "text-ink-faint")}
+          className={cn("size-5 shrink-0", own ? "text-on-brand" : "text-ink-faint")}
           aria-label={t("media.download")}
         />
       )}

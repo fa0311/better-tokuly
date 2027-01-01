@@ -95,7 +95,7 @@ export function OnceCard({ message, own }: { message: chat.Message; own: boolean
         <span
           className={cn(
             "block truncate text-xs font-bold",
-            own ? "text-on-brand/80" : spent ? "text-ink-soft" : "text-brand",
+            own ? "text-on-brand" : spent ? "text-ink-soft" : "text-brand",
           )}
         >
           {line}

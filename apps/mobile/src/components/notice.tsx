@@ -8,7 +8,7 @@ const TONES = {
   info: { box: "bg-surface-2", ink: "ink-soft", icon: Info },
   good: { box: "bg-brand-soft", ink: "ink", icon: Info },
   warn: { box: "bg-sun", ink: undefined, icon: TriangleAlert },
-  danger: { box: "bg-danger/10", ink: "danger", icon: CircleAlert },
+  danger: { box: "bg-danger/10", ink: "word-danger", icon: CircleAlert },
 } as const;
 
 /**

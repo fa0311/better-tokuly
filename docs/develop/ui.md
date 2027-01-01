@@ -883,6 +883,8 @@ nobody can see is not worth work.
   `bg-pink` and `fill-pink` stay the colour. The shades are `WORD_COLORS` of `@tokuly/core/tokens`, made by `wordShades`,
   which also makes those of a recoloured theme. Over a picture or a dark stage the web takes the colour itself
   (`on-media`); the app's stages have the dark theme. Words on a coloured card are not faded with an opacity.
+  On the brand (one's own message, a chosen chip) that leaves no room at all: every word is the full `on-brand`, and what
+  stands apart there, such as a quoted message or a card, has `brand-strong` under it, which moves away from it in both themes.
 - **Words over the map are read over its own names and roads too**: the place's name and its region have a ground of the
   theme as wide as the words are, `bg-surface/90`, the same in the app and on the web. That is 5.39 to 1 or more over
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.

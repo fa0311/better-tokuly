@@ -298,7 +298,7 @@ export function VoicePlayer({
         </Pressable>
         <Text
           numberOfLines={1}
-          className={`text-[11px] font-bold ${mine ? "text-on-brand/80" : "text-ink-soft"}`}
+          className={`text-[11px] font-bold ${mine ? "text-on-brand" : "text-ink-soft"}`}
         >
           {problem ?? playTime(playing || position > 0 ? position : duration)}
         </Text>
@@ -364,10 +364,7 @@ export function FileRow({
           {name}
         </Text>
         {(size > 0 || problem) && (
-          <Text
-            numberOfLines={1}
-            className={`text-xs ${mine ? "text-on-brand/75" : "text-ink-soft"}`}
-          >
+          <Text numberOfLines={1} className={`text-xs ${mine ? "text-on-brand" : "text-ink-soft"}`}>
             {problem ?? byteSize(size)}
           </Text>
         )}

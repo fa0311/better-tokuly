@@ -50,7 +50,7 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
   const tokens = tokenizeMessage(message, who);
   const mark =
     tone === "own"
-      ? "rounded bg-on-brand/20 px-0.5 font-bold"
+      ? "rounded bg-brand-strong px-0.5 font-bold"
       : "rounded bg-brand-soft px-0.5 font-bold text-brand-strong";
   return (
     <p dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
@@ -117,7 +117,7 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
       onClick={() => jumpTo(reply.messageId)}
       className={cn(
         "mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-xl border-l-4 py-1 pr-2 pl-2 text-left text-xs",
-        tone === "own" ? "border-on-brand/60 bg-on-brand/15" : "border-brand bg-surface-2",
+        tone === "own" ? "border-on-brand/60 bg-brand-strong" : "border-brand bg-surface-2",
         // The bubble does not grow when the link's name arrives.
         link && "w-64 max-w-full",
       )}
@@ -126,9 +126,7 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
         <span className="block truncate font-black">
           {reply.unavailable ? t("reply.unavailableTitle") : nameOf({ user: who(reply.sender) })}
         </span>
-        <span
-          className={cn("block truncate", tone === "own" ? "text-on-brand/80" : "text-ink-soft")}
-        >
+        <span className={cn("block truncate", tone === "own" ? "text-on-brand" : "text-ink-soft")}>
           {replyText(reply, reader, link)}
         </span>
       </span>
@@ -150,7 +148,7 @@ export function ForwardedLabel({ tone }: { tone: Tone }) {
     <p
       className={cn(
         "mb-1 flex items-center gap-1 text-[11px] font-bold",
-        tone === "own" ? "text-on-brand/75" : "text-ink-faint",
+        tone === "own" ? "text-on-brand" : "text-ink-faint",
       )}
     >
       <CornerUpRight className="size-3" />
@@ -164,7 +162,7 @@ export function PostedAsGroupLabel() {
   const { t } = useTranslation("chat");
   return (
     <p
-      className="mb-1 flex items-center gap-1 text-[11px] font-bold text-on-brand/75"
+      className="mb-1 flex items-center gap-1 text-[11px] font-bold text-on-brand"
       data-testid="posted-as-group"
     >
       <Megaphone className="size-3" />

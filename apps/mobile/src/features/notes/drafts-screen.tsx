@@ -117,7 +117,7 @@ function DraftRow({ draft }: { draft: notes.Draft }) {
         )}
         {draft.scheduledAt && (
           <View className="flex-row items-center gap-1.5">
-            <CalendarClock size={16} color={colors.brand} />
+            <CalendarClock size={16} color={colors["word-brand"]} />
             <Text className="text-sm font-black text-brand">
               {t("drafts.scheduledAt", { time: when(toMillis(draft.scheduledAt)) })}
             </Text>

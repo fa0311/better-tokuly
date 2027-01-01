@@ -43,7 +43,7 @@ export function CardFace({
       testID="mini-app-posted-card"
       pointerEvents={onOpen ? "auto" : "none"}
       className={`w-80 max-w-full gap-2.5 rounded-2xl border-2 p-2.5 ${
-        mine ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-surface"
+        mine ? "border-on-brand/30 bg-brand-strong" : "border-line bg-surface"
       }`}
     >
       <Pressable

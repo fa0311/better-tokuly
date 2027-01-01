@@ -1,3 +1,4 @@
+import type { WordColor } from "@tokuly/core/tokens";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -43,7 +44,7 @@ export interface ButtonProps {
   /** After the words: a chevron when the button opens more. */
   trailing?: ReactNode;
   /** The words in another colour than the variant's (a quiet button in the brand colour, or on a bright card). */
-  tint?: ColorName | "on-bright";
+  tint?: WordColor | "on-bright";
   /**
    * Every text the button may carry while it is on screen (フォロー, フォロー中): it is as wide as the
    * widest of them from the start, so a press moves nothing beside it (`docs/develop/ui.md`).
@@ -121,7 +122,7 @@ export function Button({
   const ink = tint
     ? tint === "on-bright"
       ? INK_ON_BRIGHT
-      : colors[tint]
+      : colors[`word-${tint}`]
     : look.ink
       ? colors[look.ink]
       : FIXED_INK[variant as keyof typeof FIXED_INK];

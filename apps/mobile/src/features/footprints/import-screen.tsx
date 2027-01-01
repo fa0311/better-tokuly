@@ -31,6 +31,7 @@ import { asAccount, placeClient, useSuggestions } from "#/features/places/data";
 import { SuggestedPlace, useSuggestedPlaces } from "#/features/places/suggested-place";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { importClient, NS, useImports } from "./data";
 
 /** Suggestions shown per import before "show more". */
@@ -91,6 +92,7 @@ function Bullets({ title, lines }: { title: string; lines: string[] }) {
 /** The share switch (off by default), the file, the upload with its progress. */
 function NewImport({ running }: { running: boolean }) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [shared, setShared] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -142,7 +144,7 @@ function NewImport({ running }: { running: boolean }) {
         {progress === null ? (
           <>
             <Button
-              icon={<FileUp size={20} color="#ffffff" />}
+              icon={<FileUp size={20} color={colors["on-brand"]} />}
               disabled={running}
               onPress={() => void pick()}
               testID="import-choose"

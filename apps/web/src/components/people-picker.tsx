@@ -308,7 +308,7 @@ export function PeoplePickerDialog({
           >
             {confirmLabel ?? t("picker.confirm")}
             {picked.length > 0 && (
-              <span className="rounded-full bg-on-brand/25 px-2 text-sm">{picked.length}</span>
+              <span className="rounded-full bg-brand-strong px-2 text-sm">{picked.length}</span>
             )}
           </Button>
         )
