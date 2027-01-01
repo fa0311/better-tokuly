@@ -1,5 +1,5 @@
-import { errorReason, school, toMillis } from "@tokuly/api";
-import { isBreak, replacesSession } from "@tokuly/core/school";
+import { errorReason, school } from "@tokuly/api";
+import { isBreak, replacesSession, sessionWithTimer } from "@tokuly/core/school";
 import { create } from "zustand";
 import { type Account, isActive } from "#/features/session/account";
 import i18n from "#/lib/i18n";
@@ -123,9 +123,10 @@ export function takeRoomTimer(roomId: string, timer: school.TimerSnapshot): void
   const state = useStudyTimer.getState();
   const kept = state.session;
   if (!kept || kept.roomId !== roomId) return;
-  if (toMillis(timer.serverTime) < toMillis(kept.timer?.serverTime)) return;
+  const session = sessionWithTimer(kept, timer);
+  if (session === kept) return;
   syncClock(timer);
-  useStudyTimer.setState({ session: { ...kept, timer }, revision: state.revision + 1 });
+  useStudyTimer.setState({ session, revision: state.revision + 1 });
 }
 
 export function seenAutoStop(): void {

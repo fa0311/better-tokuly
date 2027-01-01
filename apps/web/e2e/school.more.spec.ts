@@ -86,6 +86,71 @@ test("a slot holds one class for week A and another for week B, with a private m
   await expect(page.getByText("授業はないよ。ゆっくりしよう！")).toBeVisible();
 });
 
+test("a pause takes nothing off the time studied, and from a closed room a link opens the next one", async ({
+  page,
+  request,
+  me,
+}) => {
+  const host = await createAccount(request, "opener");
+  await befriend(request, me, host);
+  const open = async (title: string) => {
+    const { room } = await rpc<{ room: { id: string } }>(
+      request,
+      `${ROOMS}/CreateStudyRoom`,
+      { title, mode: "STUDY_MODE_STOPWATCH", inviteUserIds: [me.userId] },
+      host,
+    );
+    return room.id;
+  };
+  const roomId = await open("ひとつめの部屋");
+  await page.goto(`/school/rooms/${roomId}`);
+  await page.getByRole("button", { name: "入る", exact: true }).click();
+  const face = page.getByRole("timer");
+  await expect(face).toHaveText("00:00");
+
+  // Everything the face shows from here on, in seconds: a dip of a moment is one too.
+  const shown = await face.evaluateHandle((timer) => {
+    const seconds = () =>
+      (timer.textContent ?? "").split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+    const all = [seconds()];
+    new MutationObserver(() => all.push(seconds())).observe(timer, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    return all;
+  });
+  const control = (action: string) =>
+    rpc(request, `${ROOMS}/ControlStudyRoomTimer`, { roomId, action }, host);
+  await control("TIMER_ACTION_START");
+  await expect(face).toHaveText(/^00:0[4-9]$/);
+  await control("TIMER_ACTION_PAUSE");
+  const timer = page.getByRole("region", { name: "みんなのタイマー" });
+  await expect(timer).toContainText("一時停止中");
+  await control("TIMER_ACTION_RESUME");
+  await expect(timer).not.toContainText("一時停止中");
+  await expect(face).toHaveText(/^00:(0[7-9]|1\d)$/);
+  const all = await shown.jsonValue();
+  // A second at most, where the browser's clock ran ahead of the pause.
+  const dips = all.flatMap((now, at) => Math.max(0, (all[at - 1] ?? 0) - now));
+  expect.soft(Math.max(...dips), `shown: ${all.join(" ")}`).toBeLessThanOrEqual(1);
+
+  // The host closes the room and opens another: its invitation leads there from the closed one.
+  await rpc(request, `${ROOMS}/CloseStudyRoom`, { roomId }, host);
+  await expect(page.getByText("この部屋は閉じたよ")).toBeVisible();
+  const nextId = await open("ふたつめの部屋");
+  await pressInToast(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "「ふたつめの部屋」に招待してくれたよ" })
+      .getByRole("button")
+      .first(),
+  );
+  await expect(page).toHaveURL(new RegExp(`/school/rooms/${nextId}$`));
+  await expect(page.getByRole("heading", { name: "ふたつめの部屋", level: 1 })).toBeVisible();
+  await expect(page.getByText("この部屋は閉じたよ")).toHaveCount(0);
+});
+
 test("the host of a study room invites, renames, removes someone and closes the room", async ({
   page,
   request,

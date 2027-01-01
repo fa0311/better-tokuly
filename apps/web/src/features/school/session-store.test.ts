@@ -94,6 +94,8 @@ describe("the active study session", () => {
     expect(stored()?.timer?.state).toBe(school.TimerState.RUNNING);
     setActiveTimer("room", timer(T0 + 20_000));
     expect(stored()?.timer?.state).toBe(school.TimerState.PAUSED);
+    // The ten seconds studied until the pause stay counted.
+    expect(stored()?.studiedSeconds).toBe(10);
   });
 
   it("restores the session from the server, and says so when the server cannot be asked", async () => {

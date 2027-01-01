@@ -10,6 +10,7 @@ import {
   ROOM_REACTIONS,
   refreshSchool,
   roomReaction,
+  roomWithTimer,
   schoolKeys,
   schoolQueries,
   studyTime,
@@ -118,10 +119,9 @@ export function RoomScreen({ roomId }: { roomId: string }) {
       if (event.case === "roomTimer") {
         syncClock(event.value);
         const timer = event.value;
-        pushTo<school.StudyRoom>(queryClient, schoolKeys.room(roomId), (current) => ({
-          ...current,
-          timer,
-        }));
+        pushTo<school.StudyRoom>(queryClient, schoolKeys.room(roomId), (current) =>
+          roomWithTimer(current, timer),
+        );
       }
       if (event.case === "roomReaction") {
         const reaction = roomReaction(event.value.reaction);
@@ -195,10 +195,10 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     mutationFn: (action: school.TimerAction) =>
       roomClient().controlStudyRoomTimer({ roomId, action }),
     onSuccess: (response) => {
-      syncClock(response.timer);
-      queryClient.setQueryData<school.StudyRoom>(key, (current) =>
-        current && response.timer ? { ...current, timer: response.timer } : current,
-      );
+      const timer = response.timer;
+      if (!timer) return;
+      syncClock(timer);
+      pushTo<school.StudyRoom>(queryClient, key, (current) => roomWithTimer(current, timer));
     },
     onError: toastError,
   });
