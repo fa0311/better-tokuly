@@ -165,6 +165,15 @@ const thread = (page: Page): Locator => page.getByTestId("comment-thread");
 const commentWith = (page: Page, text: string): Locator =>
   thread(page).getByTestId("comment").filter({ hasText: text });
 
+/**
+ * Counts what the server says of `subject`'s own topic, first that it is followed. The connection's first frame
+ * says less: a comment written between the two comes with the next read of the thread, as if it had been there.
+ */
+const followed = (page: Page, { type, id }: { type: number; id: string }) =>
+  pushes(page, `subject:${type}:${id}`);
+/** `SubjectType` on the wire. */
+const [VIDEO, SHORT] = [5, 6];
+
 /** Opens the watch page and stops the video, so nothing moves while the thread is used. */
 async function openThread(page: Page, shortId: string): Promise<void> {
   await page.goto(`/watch/${shortId}`);
@@ -272,7 +281,7 @@ test("people in a block each see the number of the comments they are shown, also
   await writeComment(request, blocked, video.id, "みえない返信", { parentId: seen.id });
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: blocked.userId }, me);
 
-  const connected = await pushes(page);
+  const connected = await followed(page, { type: VIDEO, id: video.id });
   await openThread(page, video.shortId);
   const count = thread(page).getByTestId("comment-count");
   await expect(commentWith(page, "みえるコメント")).toBeVisible();
@@ -309,7 +318,7 @@ test("somebody else's comment and reply wait beside what is read, and move none 
     await writeComment(request, fan, video.id, `へえ ${i}`, { parentId: asked.id });
   await writeComment(request, fan, video.id, "うみだよ", { parentId: asked.id });
   await signInAs(page, me);
-  const connected = await pushes(page);
+  const connected = await followed(page, { type: VIDEO, id: video.id });
   await openThread(page, video.shortId);
   const row = (text: string) => commentWith(page, text).last();
   const toggle = (text: string) => row(text).getByRole("button", { name: /^返信 \d+件$/ });
@@ -372,7 +381,7 @@ test("somebody else's pin, the creator's heart and the first like move nothing t
     written[text] = (await writeComment(request, fan, video.id, text)).id;
   await writeComment(request, fan, video.id, "うみだよ", { parentId: written.にばんめ });
   await signInAs(page, me);
-  const connected = await pushes(page);
+  const connected = await followed(page, { type: VIDEO, id: video.id });
   await openThread(page, video.shortId);
   const row = (text: string) => commentWith(page, text).last();
   await expect(row("さんばんめ")).toBeVisible();
@@ -465,7 +474,7 @@ for (const where of ["page", "sheet"] as const) {
       rpc(request, `${COMMENTS}/DeleteComment`, { commentId }, fan);
 
     await signInAs(page, me);
-    const connected = await pushes(page);
+    const connected = await followed(page, { type: short ? SHORT : VIDEO, id });
     await page.goto(short ? `/shorts/${shortId}` : `/watch/${shortId}`);
     if (short) await page.getByTestId("short-comments").first().click();
     const row = (commentId: string) => page.locator(`[data-comment-id="${commentId}"]`);
