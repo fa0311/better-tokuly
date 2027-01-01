@@ -351,6 +351,12 @@ const CHROME_ALONE = {
     webkit: "only Chrome is told by an argument to send nothing over UDP",
     firefox: "only Chrome is told by an argument to send nothing over UDP",
   },
+  heldCache: {
+    webkit: "Playwright's WebKit forgets what a page put in the cache once the next page is opened",
+  },
+  watchedUpload: {
+    webkit: "Playwright's WebKit loses the bytes of a large upload whose request a test looks at",
+  },
   offlineWorker: {
     firefox: "Playwright takes the connection from a page of Firefox, not from its service worker",
   },
