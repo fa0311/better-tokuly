@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
+import { DELETION_POINTS, type Deletion } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
@@ -23,20 +24,42 @@ import { adoptMe } from "./data";
 
 const DAY_MS = 24 * 3600 * 1000;
 
-/** When the account will be erased, and the way to keep it after all. */
-export function DeletionScheduled({ me }: { me: identity.Me }) {
-  const { t, i18n } = useTranslation("settings");
-  const cancel = useMutation({
-    mutationFn: () =>
+/** The signed-in account's deletion. */
+export function useDeletion(me: identity.Me): Deletion {
+  const { t } = useTranslation("settings");
+  return {
+    handle: me.user?.handle ?? "",
+    hasPassword: me.hasPassword,
+    scheduledAt: me.deletionScheduledAt,
+    word: (key, values = {}) => t(`data.deletion.${key}`, values),
+    errors: "settings",
+    ask: (given) =>
+      asAccount(async (account) => {
+        const { deletionScheduledAt } = await account.api
+          .service(identity.AccountService)
+          .requestAccountDeletion(given);
+        return adoptMe(account, { ...me, deletionScheduledAt });
+      }),
+    keep: () =>
       asAccount(async (account) => {
         await account.api.service(identity.AccountService).cancelAccountDeletion({});
         return adoptMe(account, { ...me, deletionScheduledAt: undefined });
       }),
+    say: (done) => say(SETTINGS_ANSWERS, `data.deletion.${done}`),
+  };
+}
+
+/** When the account will be erased, and the way to keep it after all. */
+export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
+  const { i18n } = useTranslation("settings");
+  const { word, keep, errors } = deletion;
+  const cancel = useMutation({
+    mutationFn: keep,
     onSuccess: (kept) => {
-      if (kept) say(SETTINGS_ANSWERS, "data.deletion.cancelled");
+      if (kept) deletion.say?.("cancelled");
     },
   });
-  const scheduled = toDate(me.deletionScheduledAt);
+  const scheduled = toDate(deletion.scheduledAt);
   if (!scheduled) return null;
   const daysLeft = Math.max(0, Math.ceil((scheduled.getTime() - Date.now()) / DAY_MS));
   return (
@@ -45,17 +68,17 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         <CalendarClock size={24} color={INK_ON_BRIGHT} />
         <View className="min-w-0 flex-1 gap-1">
           <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
-            {t("data.deletion.scheduled", {
+            {word("scheduled", {
               date: formatDate(i18n.language, scheduled, "dateLong"),
             })}
           </Text>
           <Text className="text-sm leading-relaxed" style={{ color: INK_ON_BRIGHT }}>
-            {t("data.deletion.scheduledBody", { count: daysLeft })}
+            {word("scheduledBody", { count: daysLeft })}
           </Text>
         </View>
       </View>
       <FormError>
-        {cancel.error ? errorMessage(cancel.error, { namespace: "settings" }) : undefined}
+        {cancel.error ? errorMessage(cancel.error, { namespace: errors }) : undefined}
       </FormError>
       <Button
         testID="deletion-cancel"
@@ -64,7 +87,7 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         loading={cancel.isPending}
         onPress={() => cancel.mutate()}
       >
-        {t("data.deletion.cancel")}
+        {word("cancel")}
       </Button>
     </View>
   );
@@ -74,54 +97,53 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
  * Deleting the account. A request only schedules it: the account is erased after the grace
  * period, and can be kept by cancelling before that.
  */
-export function DeletionSection({ me }: { me: identity.Me }) {
-  const { t } = useTranslation("settings");
+export function DeletionSection({ deletion }: { deletion: Deletion }) {
+  const { word } = deletion;
   const [asking, setAsking] = useState(false);
-  const scheduled = me.deletionScheduledAt !== undefined;
+  const scheduled = deletion.scheduledAt !== undefined;
   return (
-    <Section
-      title={t("data.deletion.title")}
-      lead={scheduled ? undefined : t("data.deletion.lead")}
-    >
+    <Section title={word("title")} lead={scheduled ? undefined : word("lead")}>
       <View className="p-4">
         {scheduled ? (
-          <DeletionScheduled me={me} />
+          <DeletionScheduled deletion={deletion} />
         ) : (
           <Button testID="deletion-start" variant="danger" onPress={() => setAsking(true)}>
-            {t("data.deletion.start")}
+            {word("start")}
           </Button>
         )}
       </View>
       {/* Mounted anew each time: a password typed and thought better of does not stay. */}
-      {asking && !scheduled && <DeletionSheet me={me} onClose={() => setAsking(false)} />}
+      {asking && !scheduled && (
+        <DeletionSheet deletion={deletion} onClose={() => setAsking(false)} />
+      )}
     </Section>
   );
 }
 
+/** The signed-in account's. */
+export function OwnDeletionSection({ me }: { me: identity.Me }) {
+  return <DeletionSection deletion={useDeletion(me)} />;
+}
+
 /** Asks for the reason, the password and the handle, then schedules the deletion. */
-function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
+function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): void }) {
   const { t } = useTranslation("settings");
-  const handle = me.user?.handle ?? "";
+  const { handle, word, errors } = deletion;
   const [refused, setRefused] = useState<string>();
   const form = useAppForm({
     defaultValues: { reason: "", password: "", typedHandle: "" },
     onSubmit: async ({ value, formApi }) => {
       setRefused(undefined);
       try {
-        const done = await asAccount(async (account) => {
-          const response = await account.api
-            .service(identity.AccountService)
-            .requestAccountDeletion({
-              currentPassword: value.password,
-              reason: value.reason.trim(),
-            });
-          return adoptMe(account, { ...me, deletionScheduledAt: response.deletionScheduledAt });
+        const asked = await deletion.ask({
+          currentPassword: value.password,
+          reason: value.reason.trim(),
         });
-        if (!done) return;
+        if (!asked) return;
         onClose();
-        say(SETTINGS_ANSWERS, "data.deletion.requested");
+        deletion.say?.("requested");
       } catch (error) {
-        setRefused(refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings"));
+        setRefused(refuseFields(formApi, error, DELETION_FIELD_OF_REASON, errors));
       }
     },
   });
@@ -145,7 +167,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
                 block
                 disabled={!confirmed}
               >
-                {t("data.deletion.confirm")}
+                {word("confirm")}
               </form.SubmitButton>
             </form.AppForm>
             <Button
@@ -155,18 +177,18 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
               disabled={submitting}
               onPress={onClose}
             >
-              {t("data.deletion.keep")}
+              {word("keep")}
             </Button>
           </>
         }
       >
         <View className="gap-1">
-          <Heading lead={t("data.deletion.dialogLead")}>{t("data.deletion.dialogTitle")}</Heading>
+          <Heading lead={word("dialogLead")}>{word("dialogTitle")}</Heading>
         </View>
         <View className="gap-1 rounded-2xl bg-surface-2 p-4">
-          {(["grace", "everything", "handle", "elsewhere"] as const).map((point) => (
+          {DELETION_POINTS.map((point) => (
             <Text key={point} className="text-sm leading-relaxed text-ink">
-              ・{t(`data.deletion.points.${point}`)}
+              ・{word(`points.${point}`)}
             </Text>
           ))}
         </View>
@@ -174,21 +196,21 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
           {(field) => (
             <field.TextField
               testID="deletion-reason"
-              label={t("data.deletion.reason")}
-              placeholder={t("data.deletion.reasonPlaceholder")}
+              label={word("reason")}
+              placeholder={word("reasonPlaceholder")}
               // The server keeps the first 500 characters.
               maxLength={500}
               multiline
             />
           )}
         </form.AppField>
-        {me.hasPassword && (
+        {deletion.hasPassword && (
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
               <field.TextField
                 kind="password"
                 reveals
-                namespace="settings"
+                namespace={errors}
                 testID="deletion-password"
                 label={t("account.password.current")}
               />
@@ -200,7 +222,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
             <field.TextField
               kind="handle"
               testID="deletion-handle"
-              label={t("data.deletion.typeHandle", { handle })}
+              label={word("typeHandle", { handle })}
             />
           )}
         </form.AppField>

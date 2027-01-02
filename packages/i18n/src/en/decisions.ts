@@ -61,10 +61,34 @@ export default {
   },
   suspended: {
     title: "Your account is suspended",
-    lead: "You cannot use Tokuly while it is suspended. You can see why here, and appeal.",
+    lead: "You cannot use Tokuly while it is suspended. You can see why here, appeal, and delete your account.",
     none: "There is no record of this suspension to show here.",
     others: "Other decisions",
     back: "Back to sign-in",
+  },
+  deletion: {
+    title: "Delete account",
+    lead: "You can delete your account and all of its data while it is suspended. You can cancel for 30 days.",
+    start: "Delete my account",
+    scheduled: "Will be deleted on {{date}}",
+    scheduledBody: "Days left: {{count}}. Cancel before then and nothing is deleted.",
+    cancel: "Cancel the deletion",
+    dialogTitle: "Delete your account?",
+    dialogLead: "Please check these first.",
+    points: {
+      grace:
+        "It is deleted for good after 30 days. Until then you can sign in again to reach this page and cancel",
+      everything:
+        "Your profile, friends, messages, posts, coins and appeals are all erased, and so are coins nobody has found yet in drops you left",
+      handle: "Once deleted, it cannot be brought back",
+      elsewhere:
+        "If you were connected to other servers, they are told that the account is gone, for up to about two days",
+    },
+    reason: "Tell us why, if you like (optional)",
+    reasonPlaceholder: "It helps us make Tokuly better",
+    typeHandle: "To confirm, type your handle “{{handle}}”",
+    keep: "Keep my account",
+    confirm: "Schedule deletion",
   },
   errors: {
     APPEAL_TOKEN_INVALID: "Too much time has passed. Please sign in again",
@@ -73,6 +97,7 @@ export default {
     APPEAL_TOO_LATE: "The time to appeal is over",
     DECISION_FINAL: "This decision cannot be appealed",
     DECISION_NOT_FOUND: "This decision could not be found",
-    RATE_LIMITED: "You have sent too many appeals. Please try again later",
+    RATE_LIMITED: "You have tried too many times. Please try again later",
+    INVALID_CREDENTIALS: "That password is wrong",
   },
 };

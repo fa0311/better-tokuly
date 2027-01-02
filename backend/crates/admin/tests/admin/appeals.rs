@@ -470,9 +470,8 @@ async fn refused_sign_in(s: &Scene) -> String {
     assert_eq!(detail["type"], "tokuly.identity.v1.AccountSuspended");
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD_NO_PAD.decode(detail["value"].as_str().unwrap()).unwrap();
-    // The only field: its tag, its length, the token.
-    let start = if bytes[1] & 0x80 == 0 { 2 } else { 3 };
-    String::from_utf8(bytes[start..].to_vec()).unwrap()
+    use buffa::Message as _;
+    tokuly_proto::identity::AccountSuspended::decode_from_slice(&bytes).unwrap().appeal_token
 }
 
 #[tokio::test]

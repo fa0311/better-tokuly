@@ -173,3 +173,66 @@ test("a suspended account appeals from the sign-in screen, without a session", a
   await fireEvent.press(screen.getByTestId("suspended-back"));
   expect(screen.getByTestId("sign-in-screen")).toBeOnTheScreen();
 });
+
+test("a suspended account has itself deleted from the sign-in screen, and takes it back", async () => {
+  const listed = { listMyDecisions: async () => create(admin.ListMyDecisionsResponseSchema, {}) };
+  const requestAccountDeletion = jest.fn();
+  const cancelAccountDeletion = jest.fn(async () => ({}));
+  jest.mocked(api).mockReturnValue({
+    service: () => ({ ...listed, requestAccountDeletion, cancelAccountDeletion }),
+  } as never);
+  const account = { appealToken: "sealed", handle: "haru", hasPassword: true };
+  mockSignIn.mockRejectedValue(
+    new ConnectError("suspended", Code.PermissionDenied, undefined, [
+      { desc: identity.AccountSuspendedSchema, value: account },
+    ]),
+  );
+  await show(<SignInScreen />);
+  await fireEvent.changeText(screen.getByTestId("sign-in-identifier"), "haru@example.com");
+  await fireEvent.changeText(screen.getByTestId("sign-in-password"), "correct horse battery");
+  await fireEvent.press(screen.getByTestId("sign-in-submit"));
+
+  await fireEvent.press(await screen.findByTestId("deletion-start"));
+  expect(screen.getByText("アカウントを削除しますか？")).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByTestId("deletion-password"), "wrong");
+  expect(screen.getByTestId("deletion-confirm")).toBeDisabled();
+  await fireEvent.changeText(screen.getByTestId("deletion-handle"), "@Haru");
+  requestAccountDeletion.mockRejectedValueOnce(
+    new ConnectError("no", Code.Unauthenticated, { "x-tokuly-error": "INVALID_CREDENTIALS" }),
+  );
+  await fireEvent.press(screen.getByTestId("deletion-confirm"));
+  expect(await screen.findByText("パスワードが違います")).toBeOnTheScreen();
+
+  requestAccountDeletion.mockResolvedValueOnce({ deletionScheduledAt: at(30) });
+  await fireEvent.changeText(screen.getByTestId("deletion-password"), "correct horse battery");
+  await fireEvent.press(screen.getByTestId("deletion-confirm"));
+  expect(await screen.findByTestId("deletion-scheduled")).toBeOnTheScreen();
+  expect(screen.getByText(/に削除されます$/)).toBeOnTheScreen();
+  expect(requestAccountDeletion).toHaveBeenLastCalledWith({
+    appealToken: "sealed",
+    currentPassword: "correct horse battery",
+    reason: "",
+  });
+
+  await fireEvent.press(screen.getByTestId("deletion-cancel"));
+  expect(await screen.findByTestId("deletion-start")).toBeOnTheScreen();
+  expect(cancelAccountDeletion).toHaveBeenCalledWith({ appealToken: "sealed" });
+});
+
+test("a suspended account whose deletion was asked for finds its date", async () => {
+  serviceOf([]);
+  mockSignIn.mockRejectedValue(
+    new ConnectError("suspended", Code.PermissionDenied, undefined, [
+      {
+        desc: identity.AccountSuspendedSchema,
+        value: { appealToken: "sealed", handle: "haru", deletionScheduledAt: at(12) },
+      },
+    ]),
+  );
+  await show(<SignInScreen />);
+  await fireEvent.changeText(screen.getByTestId("sign-in-identifier"), "haru");
+  await fireEvent.changeText(screen.getByTestId("sign-in-password"), "correct horse battery");
+  await fireEvent.press(screen.getByTestId("sign-in-submit"));
+  expect(await screen.findByTestId("deletion-scheduled")).toBeOnTheScreen();
+  expect(screen.queryByTestId("deletion-start")).toBeNull();
+});

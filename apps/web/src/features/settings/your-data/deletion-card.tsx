@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { type identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
+import { DELETION_POINTS, type Deletion } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
@@ -18,44 +19,70 @@ import { FormPasswordField } from "../account/password-field";
 import { adoptMe } from "../data";
 import { Group } from "../shell/settings-page";
 
+/** The signed-in account's deletion. */
+export function useDeletion(me: identity.Me): Deletion {
+  const { t } = useTranslation("settings");
+  return {
+    handle: me.user?.handle ?? "",
+    hasPassword: me.hasPassword,
+    scheduledAt: me.deletionScheduledAt,
+    word: (key, values = {}) => t(`data.deletion.${key}`, values),
+    errors: "settings",
+    ask: async (given) => {
+      const { deletionScheduledAt } = await accountClient().requestAccountDeletion(given);
+      adoptMe({ ...me, deletionScheduledAt });
+      return true;
+    },
+    keep: async () => {
+      await accountClient().cancelAccountDeletion({});
+      adoptMe({ ...me, deletionScheduledAt: undefined });
+      return true;
+    },
+    say: (done) => say(SETTINGS_ANSWERS, `data.deletion.${done}`),
+  };
+}
+
 /**
  * Deleting the account. A request only schedules it: the account is erased
  * after the grace period, and can be kept by cancelling before that.
  */
-export function DeletionCard({ me }: { me: identity.Me }) {
-  const { t } = useTranslation("settings");
+export function DeletionCard({ deletion, className }: { deletion: Deletion; className?: string }) {
+  const { word, scheduledAt } = deletion;
   const [asking, setAsking] = useState(false);
 
-  if (me.deletionScheduledAt) {
+  if (scheduledAt) {
     return (
-      <Group title={t("data.deletion.title")}>
-        <DeletionScheduled me={me} />
+      <Group title={word("title")} className={className}>
+        <DeletionScheduled deletion={deletion} />
       </Group>
     );
   }
 
   return (
-    <Group title={t("data.deletion.title")} lead={t("data.deletion.lead")}>
+    <Group title={word("title")} lead={word("lead")} className={className}>
       <Button variant="danger" size="sm" onClick={() => setAsking(true)}>
-        {t("data.deletion.start")}
+        {word("start")}
       </Button>
-      {asking && <DeletionDialog me={me} onClose={() => setAsking(false)} />}
+      {asking && <DeletionDialog deletion={deletion} onClose={() => setAsking(false)} />}
     </Group>
   );
 }
 
+/** The signed-in account's. */
+export function OwnDeletionCard({ me }: { me: identity.Me }) {
+  return <DeletionCard deletion={useDeletion(me)} />;
+}
+
 /** When the scheduled deletion happens, and the way to keep the account. */
-export function DeletionScheduled({ me }: { me: identity.Me }) {
-  const { t, i18n } = useTranslation("settings");
-  const scheduled = toDate(me.deletionScheduledAt);
+export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
+  const { i18n } = useTranslation("settings");
+  const { word, keep, errors } = deletion;
+  const scheduled = toDate(deletion.scheduledAt);
 
   const cancel = useMutation({
-    mutationFn: () => accountClient().cancelAccountDeletion({}),
-    onSuccess: () => {
-      adoptMe({ ...me, deletionScheduledAt: undefined });
-      say(SETTINGS_ANSWERS, "data.deletion.cancelled");
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
+    mutationFn: keep,
+    onSuccess: (kept) => kept && deletion.say?.("cancelled"),
+    onError: (error) => toast.error(errorMessage(error, { namespace: errors })),
   });
 
   if (!scheduled) return null;
@@ -70,12 +97,12 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         <CalendarClock className="mt-0.5 size-6 shrink-0" />
         <div className="min-w-0">
           <p className="font-black">
-            {t("data.deletion.scheduled", {
+            {word("scheduled", {
               date: formatDate(i18n.language, scheduled, "dateLong"),
             })}
           </p>
           <p className="mt-1 text-sm leading-relaxed">
-            {t("data.deletion.scheduledBody", { count: daysLeft })}
+            {word("scheduledBody", { count: daysLeft })}
           </p>
         </div>
       </div>
@@ -85,29 +112,29 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         loading={cancel.isPending}
         onClick={() => cancel.mutate()}
       >
-        {t("data.deletion.cancel")}
+        {word("cancel")}
       </Button>
     </>
   );
 }
 
 /** Asks for the reason, the password and the handle, then schedules the deletion. */
-export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): void }) {
-  const { t } = useTranslation(["settings", "common"]);
-  const handle = me.user?.handle ?? "";
+export function DeletionDialog({ deletion, onClose }: { deletion: Deletion; onClose(): void }) {
+  const { t } = useTranslation("settings");
+  const { handle, word, errors } = deletion;
   const form = useAppForm({
     defaultValues: { reason: "", password: "", typedHandle: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const response = await accountClient().requestAccountDeletion({
+        const asked = await deletion.ask({
           currentPassword: value.password,
           reason: value.reason.trim(),
         });
-        adoptMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
-        say(SETTINGS_ANSWERS, "data.deletion.requested");
+        if (!asked) return;
+        deletion.say?.("requested");
         onClose();
       } catch (error) {
-        const text = refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings");
+        const text = refuseFields(formApi, error, DELETION_FIELD_OF_REASON, errors);
         if (text) toast.error(text);
       }
     },
@@ -122,33 +149,32 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
     <Dialog
       open
       onOpenChange={(open) => !open && !sending && onClose()}
-      title={t("settings:data.deletion.dialogTitle")}
-      description={t("settings:data.deletion.dialogLead")}
+      title={word("dialogTitle")}
+      description={word("dialogLead")}
     >
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
           <ul className="flex list-disc flex-col gap-1 rounded-2xl bg-surface-2 py-3 pr-4 pl-8 text-sm leading-relaxed">
-            <li>{t("settings:data.deletion.points.grace")}</li>
-            <li>{t("settings:data.deletion.points.everything")}</li>
-            <li>{t("settings:data.deletion.points.handle")}</li>
-            <li>{t("settings:data.deletion.points.elsewhere")}</li>
+            {DELETION_POINTS.map((point) => (
+              <li key={point}>{word(`points.${point}`)}</li>
+            ))}
           </ul>
           {/* The server keeps the first 500 characters of the reason; it refuses none. */}
           <form.AppField name="reason">
             {(field) => (
               <field.TextArea
-                label={t("settings:data.deletion.reason")}
-                placeholder={t("settings:data.deletion.reasonPlaceholder")}
+                label={word("reason")}
+                placeholder={word("reasonPlaceholder")}
                 rows={2}
               />
             )}
           </form.AppField>
-          {me.hasPassword && (
+          {deletion.hasPassword && (
             <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
               {() => (
                 <FormPasswordField
-                  namespace="settings"
-                  label={t("settings:account.password.current")}
+                  namespace={errors}
+                  label={t("account.password.current")}
                   autoComplete="current-password"
                 />
               )}
@@ -158,17 +184,17 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
             {(field) => (
               <field.TextField
                 kind="handle"
-                label={t("settings:data.deletion.typeHandle", { handle })}
+                label={word("typeHandle", { handle })}
                 placeholder={handle}
               />
             )}
           </form.AppField>
           <DialogActions>
             <Button variant="ghost" onClick={onClose} disabled={sending}>
-              {t("settings:data.deletion.keep")}
+              {word("keep")}
             </Button>
             <form.SubmitButton variant="danger" disabled={!confirmed}>
-              {t("settings:data.deletion.confirm")}
+              {word("confirm")}
             </form.SubmitButton>
           </DialogActions>
         </form.Form>

@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { decisionQueries, isSuspension } from "@tokuly/core/decisions";
+import { identity } from "@tokuly/api";
+import { decisionQueries, openDecision, suspendedDeletion } from "@tokuly/core/decisions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
@@ -7,15 +8,24 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Page } from "#/components/page";
+import { DeletionSection } from "#/features/settings/deletion";
+import { api } from "#/lib/api";
 import { decisionClient, NS } from "./data";
 import { DecisionList } from "./decision-list";
 import { DecisionView } from "./decision-view";
 
 /**
- * In place of the sign-in form for a suspended account: why, and the appeal. The account is not
- * signed in: `appealToken` is what the refused sign-in answered, and reaches nothing else.
+ * In place of the sign-in form for a suspended account: why, the appeal, and its deletion. The account is not
+ * signed in: `account` is what the refused sign-in answered, and its token reaches nothing else.
  */
-export function SuspendedAccount({ appealToken, onBack }: { appealToken: string; onBack(): void }) {
+export function SuspendedAccount({
+  account,
+  onBack,
+}: {
+  account: identity.AccountSuspended;
+  onBack(): void;
+}) {
+  const { appealToken } = account;
   const { t } = useTranslation(NS);
   const list = useInfiniteQuery({
     ...decisionQueries.list(decisionClient, appealToken),
@@ -24,11 +34,7 @@ export function SuspendedAccount({ appealToken, onBack }: { appealToken: string;
   });
   const decisions = list.data?.pages.flatMap((page) => page.decisions) ?? [];
   const [openId, setOpenId] = useState<string>();
-  const open =
-    decisions.find((decision) => decision.id === openId) ??
-    decisions.find((decision) => isSuspension(decision) && !decision.undone) ??
-    decisions[0];
-  const others = decisions.filter((decision) => decision !== open);
+  const { open, others } = openDecision(decisions, openId);
 
   return (
     <Page testID="suspended-account">
@@ -52,6 +58,23 @@ export function SuspendedAccount({ appealToken, onBack }: { appealToken: string;
       <Button testID="suspended-back" variant="secondary" block onPress={onBack}>
         {t("suspended.back")}
       </Button>
+      <SuspendedDeletion account={account} />
     </Page>
+  );
+}
+
+/** The account's deletion, at the end of the page, where its date moves nothing. */
+function SuspendedDeletion({ account }: { account: identity.AccountSuspended }) {
+  const { t } = useTranslation(NS);
+  const scheduled = useState(account.deletionScheduledAt);
+  return (
+    <DeletionSection
+      deletion={suspendedDeletion(
+        () => api().service(identity.AccountService),
+        account,
+        scheduled,
+        (key, values = {}) => t(`deletion.${key}`, values),
+      )}
+    />
   );
 }
