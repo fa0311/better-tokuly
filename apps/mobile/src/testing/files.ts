@@ -78,6 +78,22 @@ class File {
   writeSync(text: string) {
     files.set(this.path, text);
   }
+  /** In the steps of the real one: what is in the way goes first. */
+  moveSync(to: File, { overwrite = false } = {}) {
+    if (to.exists) {
+      if (!overwrite) throw new Error(`${to.path} exists`);
+      to.delete();
+    }
+    this.renameTo(to);
+  }
+  /** The system's own rename, in one step; the object follows its file. */
+  renameTo(to: File) {
+    const text = files.get(this.path);
+    if (text === undefined) throw new Error(`${this.path} is not there`);
+    files.set(to.path, text);
+    files.delete(this.path);
+    (this as { path: string }).path = to.path;
+  }
   write(text: string) {
     files.set(this.path, text);
   }

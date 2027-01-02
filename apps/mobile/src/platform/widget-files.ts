@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from "expo-file-system";
+import { wholeOf, writeWhole } from "./whole-file";
 
 /**
  * The files of the home-screen widget (`#/features/widget`), in the app's own storage: what it shows
@@ -13,8 +14,7 @@ const drawn = () => new Directory(Paths.document, "widget_images");
 /** Read at once: what is drawn is what is kept at that moment, never what was a moment ago. */
 export function readWidget(): string | null {
   try {
-    const file = shown();
-    return file.exists ? file.textSync() : null;
+    return wholeOf(shown())?.textSync() ?? null;
   } catch {
     return null;
   }
@@ -25,7 +25,7 @@ export function writeWidget(text: string, held: ReadonlySet<string>): void {
   try {
     const directory = faces();
     if (!directory.exists) directory.create({ idempotent: true, intermediates: true });
-    shown().writeSync(text);
+    writeWhole(shown(), text);
     for (const entry of directory.list())
       if (entry instanceof File && !held.has(entry.name)) entry.delete();
   } catch {

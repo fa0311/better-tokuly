@@ -3,6 +3,7 @@ import { listOf, parseJson } from "@tokuly/core/stored";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as v from "valibot";
+import { wholeOf, writeWhole } from "./whole-file";
 
 /**
  * Moving the bytes of an upload: the device side of the media flow. Files to
@@ -107,8 +108,8 @@ const QUEUE = "queue.json";
 export async function readQueue<const Post extends v.GenericSchema>(
   post: Post,
 ): Promise<v.InferOutput<Post>[]> {
-  const file = new File(ROOT, QUEUE);
-  if (!file.exists) return [];
+  const file = wholeOf(new File(ROOT, QUEUE));
+  if (!file) return [];
   let text: string;
   try {
     text = await file.text();
@@ -120,7 +121,7 @@ export async function readQueue<const Post extends v.GenericSchema>(
 
 export function writeQueue<T>(posts: T[]): void {
   if (!ROOT.exists) ROOT.create({ idempotent: true });
-  new File(ROOT, QUEUE).writeSync(JSON.stringify(posts));
+  writeWhole(new File(ROOT, QUEUE), JSON.stringify(posts));
 }
 
 /** Copied at once: a part is as large as the server says, and Android gives the app as little as 192 MB. */
