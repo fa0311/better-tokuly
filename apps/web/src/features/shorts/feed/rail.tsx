@@ -31,10 +31,13 @@ function LiveCounts({ short }: { short: shorts.Short }) {
  */
 export function ActionRail({
   short,
+  slide,
   active,
   className,
 }: {
   short: shorts.Short;
+  /** The slide it is on (`FeedSlide.key`): a short comes round again in a feed of few. */
+  slide: string;
   /** The short is the one on screen. */
   active: boolean;
   className?: string;
@@ -101,6 +104,7 @@ export function ActionRail({
       <LikeAction subject={subject} data-testid="short-like" />
       <CommentAction
         subject={subject}
+        copy={slide}
         off={!short.commentsEnabled}
         subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
         defaultChannelId={own ? channel?.id : undefined}

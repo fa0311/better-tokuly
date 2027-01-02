@@ -69,8 +69,11 @@ export interface SheetPlace {
   top: number;
 }
 
-/** Who opened a sheet again: what it is about can be in a list twice, and one of the two does. */
-const reopened = new WeakMap<object, string>();
+/**
+ * Whose each kept sheet is: what it is about can be in a list twice, and one of the two shows it. It is free once
+ * that one is gone, for whoever is there when the page is come back to.
+ */
+const holders = new WeakMap<object, string>();
 
 /**
  * `useState` for a sheet or a dialog that leads to other pages (a list of people, the comments): `shown` is what
@@ -81,8 +84,8 @@ export function useVisitSheet<T>(of: string) {
   const id = useId();
   const { left, keep } = useVisitMemory<{ shown: T; place: SheetPlace }>(`sheet ${of}`);
   const [held, setHeld] = useState(() => {
-    if (!left || (reopened.get(left) ?? id) !== id) return undefined;
-    reopened.set(left, id);
+    if (!left || (holders.get(left) ?? id) !== id) return undefined;
+    holders.set(left, id);
     return { shown: left.shown, place: { ...left.place } };
   });
   const show = (shown: T | undefined) => {
@@ -90,7 +93,11 @@ export function useVisitSheet<T>(of: string) {
     setHeld(shown === undefined ? undefined : { shown, place: { top: 0 } });
   };
   useEffect(() => {
-    if (held) keep({ ...held });
+    if (!held) return;
+    const now = { ...held };
+    holders.set(now, id);
+    keep(now);
+    return () => void holders.delete(now);
   });
   return { shown: held?.shown, place: held?.place, show };
 }

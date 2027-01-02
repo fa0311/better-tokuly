@@ -306,6 +306,7 @@ const CommentsSheet = onDemand(
  */
 export function CommentAction({
   subject,
+  copy = "",
   onOpen,
   off,
   subjectAuthor,
@@ -313,6 +314,8 @@ export function CommentAction({
   ...props
 }: {
   subject: Subject;
+  /** Which one this is, in a list that can hold the subject more than once: come back to, the sheet is over that one. */
+  copy?: string;
   onOpen?(): void;
   /** The content takes no comments now: the icon says so; the sheet still lists what is there. */
   off?: boolean;
@@ -322,7 +325,7 @@ export function CommentAction({
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const { t } = useTranslation("engagement");
   const { data } = useEngagement(subject);
-  const sheet = useVisitSheet<true>(`comments ${subject.type} ${subject.id}`);
+  const sheet = useVisitSheet<true>(`comments ${subject.type} ${subject.id} ${copy}`);
   const open = sheet.shown === true;
   const [used, setUsed] = useState(open);
   // The sheet opens by itself at a comment the address leads to.

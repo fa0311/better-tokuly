@@ -231,7 +231,9 @@ export function ShortPager({
           const load = slideLoad(index, current);
           return (
             <div key={key} data-index={index} className="h-full w-full snap-start snap-always">
-              {load !== "empty" && <ShortSlide entry={entry} load={load} source={source} />}
+              {load !== "empty" && (
+                <ShortSlide slide={key} entry={entry} load={load} source={source} />
+              )}
             </div>
           );
         })}
