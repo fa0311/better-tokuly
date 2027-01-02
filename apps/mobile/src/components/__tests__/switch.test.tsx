@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
+import { contrastRatio } from "@tokuly/core/theme";
 import { MapPin } from "lucide-react-native";
 import { PostSwitch } from "#/components/post-switch";
 import { Switch } from "#/components/switch";
 import { TextField } from "#/components/text-field";
-import { type Theme, useTheme } from "#/lib/theme";
+import { forgetAccountLook, type Theme, useAccountLook, useTheme } from "#/lib/theme";
+
+afterEach(() => act(async () => forgetAccountLook()));
 
 /** How often what is drawn is faded, by itself and by what it stands in. */
 const fades = (element: ReturnType<typeof screen.getByText>) => {
@@ -18,31 +21,39 @@ test("a switch is in the theme's colour, not the platform's", async () => {
   expect(screen.getByTestId("terms").props).toMatchObject({ onTintColor: expect.any(String) });
 });
 
-test("one that cannot be turned is faded, and its thumb and both its tracks can be told from what is under it", async () => {
-  let colors: Theme["colors"] | undefined;
-  function Colors() {
-    colors = useTheme().colors;
+test("its thumb and both its tracks can be told from the card in both themes, and it is faded when it cannot be turned", async () => {
+  let theme: Theme | undefined;
+  function Drawn() {
+    theme = useTheme();
     return null;
   }
   const at = (value: boolean, disabled: boolean) => (
     <>
-      <Colors />
+      <Drawn />
       <Switch accessibilityLabel="terms" value={value} disabled={disabled} testID="terms" />
     </>
   );
-  await render(at(false, true));
-  for (const value of [false, true]) {
-    await screen.rerender(at(value, true));
-    expect(fades(screen.getByTestId("terms"))).toBe(1);
-    expect(screen.getByTestId("terms").props).toMatchObject({
-      thumbTintColor: colors?.ink,
-      tintColor: colors?.["ink-faint"],
-      onTintColor: colors?.brand,
-    });
+  await render(at(false, false));
+  for (const scheme of ["light", "dark"] as const) {
+    await act(async () => useAccountLook.setState({ scheme }));
+    for (const [value, disabled] of [
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ] as const) {
+      await screen.rerender(at(value, disabled));
+      expect(theme?.dark).toBe(scheme === "dark");
+      const { thumbTintColor, tintColor, onTintColor } = screen.getByTestId("terms").props;
+      const card = theme?.colors.surface ?? "";
+      for (const drawn of [thumbTintColor, tintColor, onTintColor])
+        expect(contrastRatio(drawn, card)).toBeGreaterThan(3);
+      expect(contrastRatio(thumbTintColor, tintColor)).toBeGreaterThan(2.5);
+      expect(contrastRatio(thumbTintColor, onTintColor)).toBeGreaterThan(2.5);
+      expect(tintColor).not.toBe(onTintColor);
+      expect(fades(screen.getByTestId("terms"))).toBe(disabled ? 1 : 0);
+    }
   }
-  await screen.rerender(at(true, false));
-  expect(fades(screen.getByTestId("terms"))).toBe(0);
-  expect(screen.getByTestId("terms")).toHaveProp("thumbTintColor", "#ffffff");
 });
 
 test("over a composer's button too only the switch is faded, once, and not the words that say why", async () => {
