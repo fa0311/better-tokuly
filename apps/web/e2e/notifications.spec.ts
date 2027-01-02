@@ -1325,28 +1325,33 @@ test("a tap on a system notification while the app was closed lands on its targe
   await expect(page.getByRole("heading", { name: "通知設定" })).toBeVisible();
 });
 
+/** The button that copies the invitation stands where a phone's toasts do, with none over it: its middle. */
+async function buttonWhereToastsStand(page: Page): Promise<{ x: number; y: number }> {
+  await copiesOf(page);
+  await page.goto("/friends");
+  await page.getByRole("tab", { name: "招待" }).click();
+  await live(page);
+
+  // As high as it takes for the button to stand just above the tab bar.
+  const button = page.getByRole("button", { name: "リンクをコピー" });
+  const at = await button.boundingBox();
+  if (!at) throw new Error("no button");
+  await page.setViewportSize({ width: 390, height: Math.round(at.y + at.height / 2) + 84 + 28 });
+  const now = await button.boundingBox();
+  await keepTheMouse(page);
+  await expect(toasts(page)).toHaveCount(0);
+  return { x: at.x + at.width / 2, y: (now?.y ?? 0) + (now?.height ?? 0) / 2 };
+}
+
 test("a toast that rises over a button while it is pressed does not take the press", async ({
   page,
   request,
   me,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens toasts are at the top");
-  await copiesOf(page);
-  await page.goto("/friends");
-  await page.getByRole("tab", { name: "招待" }).click();
-  await live(page);
-
-  // As high as it takes for the button to stand where toasts do, just above the tab bar.
-  const button = page.getByRole("button", { name: "リンクをコピー" });
-  const at = await button.boundingBox();
-  if (!at) throw new Error("no button");
-  await page.setViewportSize({ width: 390, height: Math.round(at.y + at.height / 2) + 84 + 28 });
-  const now = await button.boundingBox();
-  const middle = { x: at.x + at.width / 2, y: (now?.y ?? 0) + (now?.height ?? 0) / 2 };
+  const middle = await buttonWhereToastsStand(page);
 
   // The press begins on the button, with no toast over it.
-  await keepTheMouse(page);
-  await expect(toasts(page)).toHaveCount(0);
   await page.mouse.move(middle.x, middle.y);
   await page.mouse.down();
   const ren = await createAccount(request, "Ren");
@@ -1373,6 +1378,35 @@ test("a toast that rises over a button while it is pressed does not take the pre
     .toBe(true);
   await page.mouse.up();
   await expect(toasts(page).filter({ hasText: "コピーしたよ！" })).toBeVisible();
+});
+
+test("a press that begins as a toast leaves is the button's under it, not the toast's that will be gone", async ({
+  page,
+  me: _me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens toasts are at the top");
+  const middle = await buttonWhereToastsStand(page);
+  // What a press would meet there, in the moment the toast over it begins to leave.
+  const met = page.evaluate(
+    ({ x, y }) =>
+      new Promise<string | undefined>((resolve) => {
+        new MutationObserver((changes, watch) => {
+          for (const { target } of changes) {
+            if (!(target instanceof HTMLElement) || target.dataset.removed !== "true") continue;
+            const { top, bottom } = target.getBoundingClientRect();
+            if (y < top || bottom < y) continue;
+            watch.disconnect();
+            resolve(document.elementFromPoint(x, y)?.closest("button, li")?.textContent?.trim());
+          }
+        }).observe(document.body, { subtree: true, attributeFilter: ["data-removed"] });
+      }),
+    middle,
+  );
+  await page.mouse.click(middle.x, middle.y);
+  await expect(toasts(page).filter({ hasText: "コピーしたよ！" })).toBeVisible();
+  // A toast stays for as long as the mouse rests on it.
+  await page.mouse.move(0, 0);
+  expect(await met).toBe("リンクをコピー");
 });
 
 /** A request's toast, and its button. */

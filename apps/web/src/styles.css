@@ -247,3 +247,13 @@
 :root[data-pressing] [data-sonner-toast] {
   pointer-events: none;
 }
+/*
+ * Nor does one that leaves: it is gone before the finger is up, and a press whose beginning is gone is no click.
+ * Only its own button is still there to press.
+ */
+:root [data-sonner-toast][data-removed="true"] {
+  pointer-events: none;
+}
+:root:not([data-pressing]) [data-sonner-toast][data-removed="true"] :is(button, a) {
+  pointer-events: auto;
+}
