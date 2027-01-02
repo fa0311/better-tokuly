@@ -1,20 +1,25 @@
-//! What a suspended account can still do: appeal.
+//! What a suspended account can still do: appeal, and have itself deleted.
 //!
 //! It has no session and gets none. Whoever has shown that the account is
 //! theirs is refused with `ACCOUNT_BANNED` and handed an appeal token in the
 //! error's detail (`AccountSuspended`). The token names the account to the
-//! admin domain's `DecisionService` and to nothing else: it is no access
-//! token, and no other RPC looks for one. It ends after an hour, and at once
-//! when the suspension does.
+//! admin domain's `DecisionService` and to the deletion of the account and its
+//! taking back, and to nothing else: it is no access token, and no other RPC
+//! looks for one. It ends after an hour, and at once when the suspension does.
 use chrono::{DateTime, Duration, Utc};
+use connectrpc::RequestContext;
 use serde::{Deserialize, Serialize};
-use tokuly_core::{keys, prelude::*};
+use tokuly_core::{keys, limits, prelude::*};
 use tokuly_proto::identity::AccountSuspended;
 
 use crate::{Identity, users::UserRow};
 
 const LABEL: &str = "appeal-token";
 const TTL_MINUTES: i64 = 60;
+
+/// Calls with an appeal token one address makes in [`TOKEN_WINDOW`].
+const TOKEN_CALLS: u32 = 120;
+const TOKEN_WINDOW: std::time::Duration = std::time::Duration::from_secs(300);
 
 #[derive(Serialize, Deserialize)]
 struct Claims {
@@ -38,12 +43,29 @@ impl Identity {
         let expires_at = Utc::now() + Duration::minutes(TTL_MINUTES);
         let claims = serde_json::to_vec(&Claims { user_id: user.id, banned_at, expires_at })?;
         let appeal_token = keys::b64url(&self.core.keys.seal(LABEL, &claims));
-        Err(suspended().with_detail(&AccountSuspended { appeal_token, ..Default::default() }))
+        Err(suspended().with_detail(&AccountSuspended {
+            appeal_token,
+            handle: user.handle.clone(),
+            has_password: user.password_hash.is_some(),
+            deletion_scheduled_at: opt_ts(user.deletion_scheduled_at),
+            ..Default::default()
+        }))
+    }
+
+    /// Who calls an RPC that is open to suspended accounts: the session's
+    /// account, or the one `appeal_token` stands for.
+    pub async fn caller_or_suspended(&self, ctx: &RequestContext, appeal_token: &str) -> AppResult<Uuid> {
+        if appeal_token.is_empty() {
+            return ctx.user_id();
+        }
+        let ip = ctx.client().ip;
+        self.core.cache.rate_limit(limits::APPEAL_TOKEN_IP, ip, TOKEN_CALLS, TOKEN_WINDOW).await?;
+        self.suspended_account(appeal_token).await
     }
 
     /// The suspended account an appeal token stands for, or
     /// `APPEAL_TOKEN_INVALID` once either of them is over.
-    pub async fn suspended_account(&self, token: &str) -> AppResult<Uuid> {
+    async fn suspended_account(&self, token: &str) -> AppResult<Uuid> {
         let invalid = || AppError::unauthenticated("APPEAL_TOKEN_INVALID", "sign in again to appeal");
         let claims: Claims = keys::b64url_decode(token)
             .and_then(|sealed| self.core.keys.open(LABEL, &sealed))

@@ -645,22 +645,31 @@ W=$T/starts; mkdir -p "$W/run" "$W/logs"
   echo '. "$here/machine.sh"; . "$here/own-server.sh"; . "$here/own-start.sh"; take_forwards() { :; }'
   sed -n '/^started_at() {/p; /^record_pid() {/,/^}/p; /^start_own() {/,/^}/p; /^end_start() {/,/^}/p; /^stop_one() {/,/^}/p; /^stop_here() {/,/^}/p; /^claim() {/,/^}/p' "$here/dev.sh"
   echo 'case $3 in stop) stop_here web-mine ;; *) claim web mine; stop_one web-mine; echo "$$" >"$W/$3.builds"; bash -c "until [ -e \"$W/$3.built\" ]; do sleep 0.1; done"; [ "$3" != fails ] || exit 1; start_own web-mine sleep "$4" ;; esac'; } >"$T/starts.sh"
-starts() { rm -f "$W/$1.builds"; bash "$T/starts.sh" "$W" "$here/../../.." "$1" "300.$$" >>"$W/out" 2>&1; }
-is_building() { within 5 test -s "$W/$1.builds"; }
+starts() { bash "$T/starts.sh" "$W" "$here/../../.." "$1" "300.$$" >>"$W/out" 2>&1; }
+runs() { kill -0 "$1" 2>/dev/null; }
+# A start in the background, `start` its process, until it builds or has ended without. What the one before it wrote
+# goes first: read as this one's, it would have the stop come before this start has begun. No clock: on a busy
+# machine a start takes seconds to get there.
+start_building() {
+  rm -f "$W/$1.built" "$W/$1.builds"; starts "$1" & start=$!; made+=("$start"); disown
+  until [ -s "$W/$1.builds" ] || ! runs "$start"; do sleep 0.1; done
+}
+start_over() { while runs "$start"; do sleep 0.1; done; } # all that start does is done
 serving() { "$real_ps" -ax -o args= | grep -cx "sleep 300.$$"; } # the servers of these starts, by a number no other has
-serves_one() { [ "$(serving)" = 1 ]; }
-touch "$W/first.built"; starts first; within 5 serves_one
+server() { cat "$W/run/web-mine.pid" 2>/dev/null; }
+is_up() { until [ "$(serving)" != 0 ] || ! runs "$(server)"; do sleep 0.1; done; } # the server that was started, or it has ended
+touch "$W/first.built"; starts first; is_up
 is "a start leaves one server, and no start under way" "$(serving) $(ls "$W/run" | grep -c starting)" "1 0"
 starts stop
 is "which its stop ends" "$(serving)" 0
-rm "$W/first.built"; starts first & made+=($!); disown; is_building first; building=$(cat "$W/first.builds"); inner=$("$real_pgrep" -P "$building")
+start_building first; building=$(cat "$W/first.builds"); inner=$("$real_pgrep" -P "$building")
 starts stop
-is "a stop while it builds ends the build, with what it runs" "$(kill -0 "$building" 2>/dev/null && echo builds; kill -0 "$inner" 2>/dev/null && echo runs)" ""
-touch "$W/first.built"; sleep 0.5
-is "so that no server comes up after it" "$(serving)" 0
-rm "$W/first.built"; starts first & made+=($!); disown; is_building first
-touch "$W/second.built"; starts second; touch "$W/first.built"; within 5 serves_one; sleep 0.5
-is "a later start takes the place of one that builds" "$(serving)" 1
+is "a stop while it builds ends the build, with what it runs" "${building:+built} ${inner:+ran}$(runs "$building" && echo ", builds"; runs "$inner" && echo ", runs")" "built ran"
+touch "$W/first.built"; start_over
+is "so that no server comes up after it" "$(serving) $(server)" "0 "
+start_building first
+touch "$W/second.built"; starts second; second=$(server); touch "$W/first.built"; start_over; is_up
+is "a later start takes the place of one that builds" "$(serving) $(server)" "1 $second"
 touch "$W/fails.built"; starts fails
 is "one whose build fails leaves none" "$(serving)" 0
 starts second; starts stop
@@ -870,6 +879,9 @@ if [ "$(uname)" = Darwin ]; then
   eval "$(grep '^MAC_GPU=' "$here/../android.sh")"
   is "and draws without the GPU where the desktop session has ended" \
     "$("$T/logged-out" bash -c "$MAC_GPU" mac-gpu echo -avd 'a b' -gpu swiftshader_indirect)" "-avd a b -gpu swiftshader_indirect"
+  certificates() { (unset SSL_CERT_FILE; [ -z "${1:-}" ] || export SSL_CERT_FILE="$1"; "$T/logged-out" "$here/../../dev/detached" sh -c 'echo "$SSL_CERT_FILE"'); }
+  is "a server started there finds the root certificates" "$(grep -q 'BEGIN CERTIFICATE' "$(certificates)" && echo found)" found
+  is "in the file it was told, if it was" "$(certificates /own.pem)" /own.pem
 fi
 # Killed alone, as `--start` ends the one before: what it started runs on and does not hold its lock.
 helpers=$(pgrep -P "$door"); kill -9 "$door" $helpers

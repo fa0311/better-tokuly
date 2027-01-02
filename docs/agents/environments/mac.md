@@ -74,7 +74,9 @@ may restart it.
 It also outlasts a logout, and goes on starting servers, but what it starts then has no desktop session: an emulator draws
 with the software renderer, and a Metro with `--watch` ends with `EMFILE`, since macOS tells of changed files only inside a
 session. A new one that it hands over to has none either. So after a logout, in a terminal of your own:
-`keepalive.sh --stop`, then `--start`; the servers stay meanwhile.
+`keepalive.sh --stop`, then `--start`; the servers stay meanwhile. Where there is no session `tools/dev/detached` gives
+what it starts the system's public root certificates (`SSL_CERT_FILE=/etc/ssl/cert.pem`): the API finds no others there and would
+not start without.
 
 `keepalive.sh --at-login` also starts it at every login, as the launchd agent `app.tokuly.keepalive`; `--no-login` takes
 that back. It is for a Mac that is there for development: on one that someone also uses for other things, all of this

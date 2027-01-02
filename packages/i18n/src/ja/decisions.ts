@@ -66,10 +66,35 @@ export default {
   },
   suspended: {
     title: "アカウントは停止されています",
-    lead: "停止中はTokulyを利用できません。理由の確認と、異議の申し立てはここでできます。",
+    lead: "停止中はTokulyを利用できません。理由の確認、異議の申し立て、アカウントの削除はここでできます。",
     none: "この停止について、ここに表示できる記録はありません。",
     others: "ほかの判断",
     back: "ログインにもどる",
+  },
+  /** The deletion of a suspended account: as `settings:data.deletion`, in this voice. */
+  deletion: {
+    title: "アカウントの削除",
+    lead: "停止中でも、アカウントとすべてのデータを削除できます。30日間は取り消せます。",
+    start: "アカウントを削除する",
+    scheduled: "{{date}} に削除されます",
+    scheduledBody: "あと{{count}}日です。それまでに取り消せば、何も削除されません。",
+    cancel: "削除を取り消す",
+    dialogTitle: "アカウントを削除しますか？",
+    dialogLead: "削除の前に、次のことを確認してください。",
+    points: {
+      grace:
+        "30日後に完全に削除されます。それまでは、もう一度ログインの操作をすると、この画面から取り消せます",
+      everything:
+        "プロフィール、ともだち、メッセージ、投稿、コイン、異議の申し立てがすべて削除されます。置いたドロップの中で、まだだれも見つけていないコインも削除されます",
+      handle: "削除されたあと、もとに戻すことはできません",
+      elsewhere:
+        "ほかのサーバーとつながっていた場合は、そこにも削除を知らせます。知らせ終わるまで、2日ほどかかることがあります",
+    },
+    reason: "よろしければ理由をお聞かせください（任意）",
+    reasonPlaceholder: "Tokulyの改善のために使います",
+    typeHandle: "確認のため、ハンドル「{{handle}}」を入力してください",
+    keep: "やめる",
+    confirm: "削除を予約する",
   },
   /** What the server refuses with, in this voice. */
   errors: {
@@ -79,6 +104,7 @@ export default {
     APPEAL_TOO_LATE: "異議を申し立てる期限が過ぎました",
     DECISION_FINAL: "この判断には異議を申し立てられません",
     DECISION_NOT_FOUND: "この判断は見つかりませんでした",
-    RATE_LIMITED: "申し立ての回数が多すぎます。時間をおいてもう一度お試しください",
+    RATE_LIMITED: "操作の回数が多すぎます。時間をおいてもう一度お試しください",
+    INVALID_CREDENTIALS: "パスワードが違います",
   },
 };

@@ -1008,6 +1008,131 @@ async fn a_suspended_account_gets_its_way_to_appeal_only_after_the_second_factor
     assert!(refused.contains("tokuly.identity.v1.AccountSuspended"), "{refused}");
 }
 
+/// A suspended account with a password.
+async fn suspended_user(app: &TestApp, prefix: &str) -> TestUser {
+    let user = app.user(prefix).await;
+    let hash = tokuly_identity::password::hash_new("correct horse battery", Default::default()).await.unwrap();
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(user.id)
+        .bind(hash)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    app.identity.set_banned(user.id, Some("テスト")).await.unwrap();
+    user
+}
+
+/// The detail of the refused sign-in of a suspended account.
+async fn refused_as_suspended(app: &TestApp, handle: &str) -> AccountSuspended {
+    use base64::Engine as _;
+    use buffa::Message as _;
+    let body = serde_json::json!({ "identifier": handle, "password": "correct horse battery" });
+    let (status, _, body) = app.raw("tokuly.identity.v1.AuthService/SignIn", None, &body).await;
+    assert_eq!(status, 403, "{body}");
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let detail = body["details"][0]["value"].as_str().expect("the refusal's detail");
+    let detail = base64::engine::general_purpose::STANDARD_NO_PAD.decode(detail).unwrap();
+    AccountSuspended::decode_from_slice(&detail).unwrap()
+}
+
+#[tokio::test]
+async fn a_suspended_account_asks_for_its_deletion_takes_it_back_and_is_erased_on_its_date() {
+    let app = app().await;
+    let user = suspended_user(&app, "leaves").await;
+
+    let suspended = refused_as_suspended(&app, &user.handle).await;
+    assert_eq!((suspended.handle.as_str(), suspended.has_password), (user.handle.as_str(), true));
+    assert!(suspended.deletion_scheduled_at.is_unset());
+    let ask = async |appeal_token: &str, current_password: &str| {
+        app.call::<_, RequestAccountDeletionResponse>(
+            "tokuly.identity.v1.AccountService/RequestAccountDeletion",
+            None,
+            &RequestAccountDeletionRequest {
+                appeal_token: appeal_token.into(),
+                current_password: current_password.into(),
+                ..Default::default()
+            },
+        )
+        .await
+    };
+    let keep = async |appeal_token: &str| {
+        app.call::<_, CancelAccountDeletionResponse>(
+            "tokuly.identity.v1.AccountService/CancelAccountDeletion",
+            None,
+            &CancelAccountDeletionRequest { appeal_token: appeal_token.into(), ..Default::default() },
+        )
+        .await
+    };
+    let token = suspended.appeal_token;
+
+    // By everybody's rules: the password, and the grace period.
+    assert_eq!(ask(&token, "wrong password!").await.unwrap_err().reason, "INVALID_CREDENTIALS");
+    assert_eq!(ask(&format!("{token}x"), "correct horse battery").await.unwrap_err().reason, "APPEAL_TOKEN_INVALID");
+    assert_eq!(ask("", "correct horse battery").await.unwrap_err().code, "unauthenticated");
+    let date = ask(&token, "correct horse battery").await.unwrap().deletion_scheduled_at;
+    let days = (date.seconds - chrono::Utc::now().timestamp()) as f64 / 86_400.0;
+    assert!((29.9..=30.0).contains(&days), "{days}");
+    // Whoever comes back is told, and can take it back.
+    let again = refused_as_suspended(&app, &user.handle).await;
+    assert_eq!(again.deletion_scheduled_at.seconds, date.seconds);
+    assert_eq!(keep(&format!("{token}x")).await.unwrap_err().reason, "APPEAL_TOKEN_INVALID");
+    keep(&again.appeal_token).await.unwrap();
+    assert!(refused_as_suspended(&app, &user.handle).await.deletion_scheduled_at.is_unset());
+
+    // Beside another account on the same device it is the suspended one's all the same.
+    let other = app.user("beside").await;
+    let request = RequestAccountDeletionRequest {
+        appeal_token: token.clone(),
+        current_password: "correct horse battery".into(),
+        ..Default::default()
+    };
+    let _: RequestAccountDeletionResponse =
+        app.call("tokuly.identity.v1.AccountService/RequestAccountDeletion", Some(&other), &request).await.unwrap();
+    assert!(me(&app, &other).await.deletion_scheduled_at.is_unset());
+    assert!(refused_as_suspended(&app, &user.handle).await.deletion_scheduled_at.is_set());
+    app.identity.purge_deleted_accounts().await.unwrap();
+    assert!(!tokuly_identity::summary(&app.core, user.id).await.unwrap().deleted, "not before its date");
+    sqlx::query("UPDATE users SET deletion_scheduled_at = now() - interval '1 minute' WHERE id = $1")
+        .bind(user.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    app.identity.purge_deleted_accounts().await.unwrap();
+    assert!(tokuly_identity::summary(&app.core, user.id).await.unwrap().deleted);
+    assert_eq!(app.events_by("identity.user.deleted", user.id).await.len(), 1);
+    assert_eq!(keep(&token).await.unwrap_err().reason, "APPEAL_TOKEN_INVALID", "the token is over with the account");
+}
+
+#[tokio::test]
+async fn a_deletion_asked_for_while_suspended_stands_once_the_suspension_is_lifted() {
+    let app = app().await;
+    let user = suspended_user(&app, "lifted").await;
+    let token = refused_as_suspended(&app, &user.handle).await.appeal_token;
+    let request = RequestAccountDeletionRequest {
+        appeal_token: token.clone(),
+        current_password: "correct horse battery".into(),
+        ..Default::default()
+    };
+    let path = "tokuly.identity.v1.AccountService/RequestAccountDeletion";
+    app.call::<_, RequestAccountDeletionResponse>(path, None, &request).await.unwrap();
+
+    app.identity.set_banned(user.id, None).await.unwrap();
+    // The token is over; the account has its session again, which says so and takes it back.
+    let over = app.call::<_, RequestAccountDeletionResponse>(path, None, &request).await.unwrap_err();
+    assert_eq!(over.reason, "APPEAL_TOKEN_INVALID");
+    let signed_in = app.sign_in(user.id).await;
+    assert!(me(&app, &signed_in).await.deletion_scheduled_at.is_set());
+    let _: CancelAccountDeletionResponse = app
+        .call(
+            "tokuly.identity.v1.AccountService/CancelAccountDeletion",
+            Some(&signed_in),
+            &CancelAccountDeletionRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert!(me(&app, &signed_in).await.deletion_scheduled_at.is_unset());
+}
+
 #[tokio::test]
 async fn a_totp_code_is_accepted_only_once() {
     let app = app().await;

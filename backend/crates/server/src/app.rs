@@ -908,11 +908,11 @@ mod tests {
     }
 
     /// Everything a suspended account can call with the token its refused
-    /// sign-in hands out, over every RPC of the API: `DecisionService`, and
-    /// nothing else. The token goes both ways a caller could try it, as the
+    /// sign-in hands out, over every RPC of the API: `DecisionService`, the
+    /// deletion of the account and its taking back, and nothing else. The token goes both ways a caller could try it, as the
     /// session's and in the request.
     #[tokio::test]
-    async fn a_suspended_account_reaches_its_decisions_and_no_other_rpc() {
+    async fn a_suspended_account_reaches_its_decisions_its_deletion_and_no_other_rpc() {
         use tokuly_core::api_access::{Caller, caller_for, classified, open_to_suspended};
 
         let mut slot = None;
@@ -946,11 +946,19 @@ mod tests {
         let open: Vec<String> = open_to_suspended().collect();
         assert_eq!(
             open,
-            ["ListMyDecisions", "GetMyDecision", "AppealDecision"]
-                .map(|method| format!("/tokuly.admin.v1.DecisionService/{method}"))
+            [
+                "/tokuly.admin.v1.DecisionService/ListMyDecisions",
+                "/tokuly.admin.v1.DecisionService/GetMyDecision",
+                "/tokuly.admin.v1.DecisionService/AppealDecision",
+                "/tokuly.identity.v1.AccountService/RequestAccountDeletion",
+                "/tokuly.identity.v1.AccountService/CancelAccountDeletion",
+            ]
         );
         let bearer = |token: &str| TestUser { token: token.to_owned(), ..user.clone() };
         let in_request = serde_json::json!({ "appealToken": token });
+        // The deletion asks for the password too, as it does of everybody; nothing else is given for it.
+        let with_password = serde_json::json!({ "appealToken": token, "currentPassword": "correct horse battery" });
+        let as_session_only = serde_json::json!({ "currentPassword": "correct horse battery" });
         let needs_account = |caller: Caller| caller == Caller::SignedIn || caller.is_staff();
         let mut paths = 0;
         for (path, _) in classified() {
@@ -958,21 +966,25 @@ mod tests {
             let procedure = path.trim_start_matches('/');
             // As a session it is worth what any made-up one is, everywhere.
             for as_session in [&token, &old_session] {
+                if open.contains(&path) {
+                    let refused = refusal(&app, procedure, Some(&bearer(as_session)), &as_session_only).await;
+                    assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}");
+                    continue;
+                }
                 let refused = refusal(&app, procedure, Some(&bearer(as_session)), &in_request).await;
                 match caller_for(&path) {
                     Some(caller) if needs_account(caller) => {
                         assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}")
                     }
                     // Read by anybody: without the account, as made up.
-                    _ if !open.contains(&path) => {
+                    _ => {
                         let made_up = refusal(&app, procedure, Some(&bearer("made-up")), &in_request).await;
                         assert_eq!(refused, made_up, "{path}");
                     }
-                    _ => {}
                 }
             }
-            // In the request it opens the three, and nothing that wants an account.
-            let refused = refusal(&app, procedure, None, &in_request).await;
+            // In the request it opens the five, and nothing that wants an account.
+            let refused = refusal(&app, procedure, None, &with_password).await;
             if open.contains(&path) {
                 assert_ne!(refused.as_deref(), Some("unauthenticated"), "{path}");
             } else if caller_for(&path).is_some_and(needs_account) {

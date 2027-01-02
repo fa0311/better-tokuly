@@ -1,7 +1,8 @@
 import { startAuthentication } from "@simplewebauthn/browser";
 import { useStore } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { appealTokenOf } from "@tokuly/core/decisions";
+import type { identity } from "@tokuly/api";
+import { suspendedAccountOf } from "@tokuly/core/decisions";
 import { withChallenge } from "@tokuly/core/session/challenge";
 import { SIGN_IN_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { KeyRound } from "lucide-react";
@@ -51,7 +52,7 @@ function Login() {
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string>();
   /** The account is suspended: what the refusal lets it do, kept in memory only. */
-  const [appealToken, setAppealToken] = useState<string>();
+  const [suspended, setSuspended] = useState<identity.AccountSuspended>();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const passkeys = usePasskeysAvailable();
   // Unread is quiet: the form is whole without what this server also offers.
@@ -80,8 +81,8 @@ function Login() {
         await api().session.adopt(response);
         await finish();
       } catch (refusal) {
-        const token = appealTokenOf(refusal);
-        if (token) return setAppealToken(token);
+        const account = suspendedAccountOf(refusal);
+        if (account) return setSuspended(account);
         setError(refuseFields(formApi, refusal, SIGN_IN_FIELD_OF_REASON));
       }
     },
@@ -106,20 +107,20 @@ function Login() {
     } catch (e) {
       // Dismissing the browser's passkey sheet is not an error worth showing.
       if (e instanceof Error && e.name === "NotAllowedError") return;
-      const token = appealTokenOf(e);
-      if (token) return setAppealToken(token);
+      const account = suspendedAccountOf(e);
+      if (account) return setSuspended(account);
       setError(errorMessage(e));
     } finally {
       setPasskeyBusy(false);
     }
   }
 
-  if (appealToken) {
+  if (suspended) {
     return (
       <SuspendedAccount
-        appealToken={appealToken}
+        account={suspended}
         onBack={() => {
-          setAppealToken(undefined);
+          setSuspended(undefined);
           setNeedsTotp(false);
           form.reset();
         }}

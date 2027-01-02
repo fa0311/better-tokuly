@@ -482,8 +482,9 @@ enum ContentReturn {
 // A suspended account has no session. Signing in to one with the right
 // credentials is refused with ACCOUNT_BANNED and hands out an appeal token
 // (`tokuly.identity.v1.AccountSuspended`, an error detail): `appeal_token` in
-// these requests stands for the session, and opens nothing else. It lasts an
-// hour and ends with the suspension.
+// these requests stands for the session. Beyond this service it opens the
+// deletion of the account (`tokuly.identity.v1.AccountService`), and nothing
+// else. It lasts an hour and ends with the suspension.
 //
 // Errors of every RPC here: SIGN_IN_REQUIRED (neither a session nor a token),
 // APPEAL_TOKEN_INVALID (it is over, or the suspension is; sign in again),

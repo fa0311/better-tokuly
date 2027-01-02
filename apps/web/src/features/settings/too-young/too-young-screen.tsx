@@ -7,11 +7,12 @@ import { Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { signOut } from "#/stores/session";
 import { BirthdateChange, useBirthdate } from "../birthdate/birthdate-change";
-import { DeletionDialog, DeletionScheduled } from "../your-data/deletion-card";
+import { DeletionDialog, DeletionScheduled, useDeletion } from "../your-data/deletion-card";
 
 /** What an account under the minimum age sees in place of the app (see `TooYoungGate`). */
 export function TooYoungScreen({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
+  const deletion = useDeletion(me);
   const [deleting, setDeleting] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [correcting, setCorrecting] = useState(false);
@@ -31,12 +32,12 @@ export function TooYoungScreen({ me }: { me: identity.Me }) {
           {t("tooYoung.correct")}
         </Button>
         {me.deletionScheduledAt ? (
-          <DeletionScheduled me={me} />
+          <DeletionScheduled deletion={deletion} />
         ) : (
           <>
             <p className="text-sm leading-relaxed">{t("tooYoung.deleteLead")}</p>
             <Button variant="danger" block onClick={() => setDeleting(true)}>
-              {t("data.deletion.start")}
+              {deletion.word("start")}
             </Button>
           </>
         )}
@@ -52,7 +53,7 @@ export function TooYoungScreen({ me }: { me: identity.Me }) {
           {t("tooYoung.signOut")}
         </Button>
       </div>
-      {deleting && <DeletionDialog me={me} onClose={() => setDeleting(false)} />}
+      {deleting && <DeletionDialog deletion={deletion} onClose={() => setDeleting(false)} />}
     </AuthLayout>
   );
 }
