@@ -252,7 +252,14 @@ test.describe("users", () => {
     const target = await createAccount(request, "sus");
 
     await page.goto("/admin/users");
+    // The newest accounts are listed first, this one among them: its row is pressed once the list is the search's.
+    const found = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/SearchUsers") &&
+        Boolean(response.request().postDataBuffer()?.includes(target.handle)),
+    );
     await page.getByRole("searchbox", { name: "ユーザーをさがす" }).fill(target.handle);
+    await found;
     await page.getByRole("link", { name: new RegExp(`@${target.handle}`) }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/users/${target.userId}$`));
     const identity = page.getByRole("region", { name: "ユーザー", exact: true });

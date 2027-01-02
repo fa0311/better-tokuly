@@ -182,6 +182,8 @@ test("create a community, post a thread with a poll; a friend joins by invite co
   await composer.getByLabel("本文").fill("みんなの都合を教えて！");
   await composer.getByRole("button", { name: "追加する" }).click();
   await page.getByRole("menuitem", { name: "アンケート" }).click();
+  // A menu that closes gives the focus back, and what is typed just then goes there.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await composer.getByLabel("選択肢1").fill("土曜");
   await composer.getByLabel("選択肢2").fill("日曜");
   await composer.getByRole("button", { name: "投稿する" }).click();
