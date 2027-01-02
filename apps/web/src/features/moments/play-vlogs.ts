@@ -1,6 +1,6 @@
 import type { moments } from "@tokuly/api";
 import { vlogReels } from "@tokuly/core/moments";
-import { openStoryViewer } from "#/features/stories";
+import { openStoryViewer } from "#/features/stories/viewer-store";
 
 /**
  * Plays a list of vlogs as it is now: a person's in the order of their times, then the next person's. From `vlog` on,
