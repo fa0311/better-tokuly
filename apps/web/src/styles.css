@@ -243,6 +243,15 @@
   transition: none;
 }
 
+/*
+ * A hand that swipes a toast marks no text, of the page under it neither: `sonner` lets go of a toast once anything is
+ * marked, and WebKit marks what the pointer comes over where it is ahead of the toast.
+ */
+:root:has([data-sonner-toast][data-swiped="true"]) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* A toast that rises over a button while it is pressed does not take the press (`toaster.tsx`). */
 :root[data-pressing] [data-sonner-toast] {
   pointer-events: none;

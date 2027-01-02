@@ -219,3 +219,24 @@ it("a toast that hangs further down is a stack of its own, and moves none that s
   await wait(5000);
   expect(places()).toEqual([]);
 });
+
+// WebKit marks text with the very move it has just told of, and a toast whose words are marked is not swiped.
+it("a toast marks no text from the first move of a press on", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  toast("コピーしたよ");
+  await wait(500);
+  const [shown] = container.querySelectorAll<HTMLElement>("[data-sonner-toast]");
+  if (!shown) throw new Error("no toast");
+  shown.setPointerCapture = () => {};
+  const at = (type: string, clientY: number) =>
+    shown.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 40, clientY }));
+  await act(async () => void at("pointerdown", 20));
+  // A press that stays where it is is no swipe yet.
+  act(() => void at("pointermove", 20));
+  expect(shown.dataset.swiped).toBe("false");
+  // Not in `act`, which would draw it in any case: as the event is over it is drawn.
+  at("pointermove", 21);
+  expect(shown.dataset.swiped).toBe("true");
+  await act(async () => void at("pointerup", 21));
+  expect(shown.dataset.swiped).toBe("false");
+});

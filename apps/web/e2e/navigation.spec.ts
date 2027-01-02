@@ -9,6 +9,7 @@ import {
   createButton,
   expect,
   failToLoadPage,
+  keepTheMouse,
   PASSWORD,
   rpc,
   test,
@@ -483,6 +484,56 @@ test("a toast on a phone leaves the page header and its controls free", async ({
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
   }).toPass({ timeout: 5_000 });
 });
+
+for (const where of ["its words", "its edge"])
+  test(`a mouse that takes a toast by ${where} swipes it away, and marks no text`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    // What is earned meanwhile is a toast too, and the stack makes room for it.
+    await rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateSettings",
+      { appearanceChange: { dopamineLevel: 1 } },
+      me,
+    );
+    await copiesOf(page);
+    await page.goto("/friends");
+    await page.getByRole("tab", { name: "招待" }).click();
+    await keepTheMouse(page);
+    await page.getByRole("button", { name: "リンクをコピー" }).click();
+    const toast = page.locator("[data-sonner-toast]", { hasText: "コピーしたよ！" });
+    await atRest(toast);
+    const from = (await toast.boundingBox())!;
+    const words = (await toast.getByText("コピーしたよ！").boundingBox())!;
+    const out = (await toast.getAttribute("data-y-position")) === "bottom" ? 1 : -1;
+    const x = words.x + words.width / 2;
+    // At the edge it goes out by, a hand is ahead of the toast, and over words of the page.
+    const edge = out > 0 ? from.y + from.height - 4 : from.y + 4;
+    const y = where === "its edge" ? edge : words.y + words.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + out * 60, { steps: 20 });
+    await expect
+      .poll(async () => Math.round((await toast.boundingBox())!.y - from.y))
+      .toBe(out * 60);
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+    // How it goes is there to see for a moment only: the page tells.
+    await toast.evaluate((element) => {
+      const gone = new Promise<string | undefined>((tell) =>
+        new MutationObserver(() => {
+          if (element.dataset.removed === "true") tell(element.dataset.swipeOut);
+        }).observe(element, { attributeFilter: ["data-removed"] }),
+      );
+      Object.assign(window, { gone });
+    });
+    await page.mouse.up();
+    expect(await page.evaluate(() => (window as unknown as { gone: Promise<string> }).gone)).toBe(
+      "true",
+    );
+    await expect(toast).toHaveCount(0);
+  });
 
 test("a tap on a toast is for what lies under it", async ({ page, me: _me }) => {
   test.skip(!isPhone(page), "wide screens have their toasts beside the header");
