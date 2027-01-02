@@ -56,6 +56,7 @@ import { useSubjectLive } from "#/features/engagement/live";
 import { useAutoplay } from "#/features/settings/preferences";
 import { SubscribeButton } from "#/features/video/subscribe-button";
 import { mediaUrl } from "#/lib/config";
+import { useFilmHeard } from "#/lib/film-heard";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
@@ -179,6 +180,8 @@ function Player({
   useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
+  // It stops by itself when another page is in front (`Pager`); what plays on under this one is not heard.
+  useFilmHeard(playing && !muted);
 
   // On screen it plays, or waits for a tap with autoplay off; off screen (loading ahead, or
   // swiped past) it is held at the start.

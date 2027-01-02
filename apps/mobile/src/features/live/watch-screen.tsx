@@ -60,6 +60,7 @@ import { webScreenHref } from "#/features/web/handoff";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useOwnFilm } from "#/lib/film-heard";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -430,6 +431,7 @@ function useArchivePlayback(videoId: string, title: string | undefined) {
   });
   const { data: item, isLoading } = useQuery(liveQueries.archive(videoClient, videoId));
   const source = mediaUrl(item?.playback?.hlsUrl);
+  useOwnFilm(player, Boolean(source));
   // The address is another at every read; the one that plays goes on.
   const play = useEffectEvent(() => {
     if (source)

@@ -49,6 +49,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
+import { useOwnFilm } from "#/lib/film-heard";
 import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
@@ -163,6 +164,7 @@ function Watch({
     },
   );
   useRenditionLimit(player, item.playback);
+  useOwnFilm(player, playable);
   const report = usePlaybackReport({
     videoId: playable ? summary.id : undefined,
     player,
