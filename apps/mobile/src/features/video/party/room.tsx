@@ -43,6 +43,7 @@ import { InviteSheet } from "#/features/invites/sheet";
 import { takePlaceOf } from "#/features/navigation/tabs-under";
 import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useSharedFilm } from "#/lib/film-heard";
 import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
@@ -351,6 +352,7 @@ function PartyPlayer({
     },
   );
   useRenditionLimit(player, item.playback);
+  useSharedFilm(player);
   const locked = canControl ? null : t("party.locked");
   useEffect(() => holdFilm(player, locked), [player, locked]);
   const view = useRef<VideoView>(null);

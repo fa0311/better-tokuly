@@ -32,6 +32,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useWrite } from "#/features/session/use-write";
 import { mediaUrl } from "#/lib/config";
+import { useOwnFilm } from "#/lib/film-heard";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -79,6 +80,7 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
     (created) => created.play(),
   );
   useRenditionLimit(player, clip.playback);
+  useOwnFilm(player, Boolean(uri));
   if (clip.status === ClipStatus.READY && uri)
     return (
       <View className="-mx-4">

@@ -27,6 +27,7 @@ import { SteadyText } from "#/components/steady-text";
 import { VideoStage } from "#/components/video-stage";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
+import { useSharedFilm } from "#/lib/film-heard";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { type Quality, qualitiesOf, readQualities, sideOf } from "./qualities";
 import { RealtimePicture } from "./realtime-picture";
@@ -214,9 +215,7 @@ function Player({
     player.audioMixingMode = overWebrtc ? "mixWithOthers" : "auto";
   }, [player, overWebrtc]);
 
-  useEffect(() => {
-    player.muted = muted;
-  }, [player, muted]);
+  const heard = useSharedFilm(player, muted);
 
   useEffect(() => {
     player.maxResolution = chosen;
@@ -398,7 +397,7 @@ function Player({
           key={attempt}
           playback={playback}
           secret={secret}
-          heard={shown === "webrtc" && ended && !muted}
+          heard={shown === "webrtc" && ended && heard}
           covered={shown === "hls"}
           mayShow={webrtcMayShow(ways)}
           onStage={shown === "webrtc"}

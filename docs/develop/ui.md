@@ -787,6 +787,11 @@ nobody can see is not worth work.
 - **Nothing is read, and nobody is "here", behind another page**: what a screen marks as read, seen or open because the
   person looks at it goes by `useLookedAt`. A layer of its own that hides the whole screen says so with
   `useCoversScreen` (the shared ones, `FullScreenModal` and the web's `Sheet` with `fullScreen`, do).
+- **One film is heard at a time**: the one whose page was in front last. A page without one (a profile, a talk) silences
+  nothing. What others are at too (a watch party, a stream on air) goes on without a sound and is heard again, in step,
+  when they are back; nobody else notices. What is the person's own (a video, an archive, a clip) waits where it was. On
+  the web a page takes its player with it; in the app, whose pages stay, a page's player says what it is with
+  `useSharedFilm` or `useOwnFilm` (`lib/film-heard.ts`).
 - **Looked at, on both clients**: a changed screen is photographed before and after with the gallery
   ([`testing.md`](testing.md#screenshot-gallery)), loading, empty, loaded and failed; on the web `screens --still`
   measures what moved while it loaded.
