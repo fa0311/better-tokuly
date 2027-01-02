@@ -7,7 +7,7 @@ import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { goesOn, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
@@ -33,7 +33,7 @@ export function TagsPart({ extras }: PartProps) {
     onSubmit: async ({ value, formApi }) => {
       try {
         const stored = await save({ tags: value.tags }, { tags: value.audience });
-        if (stored) formApi.reset(valuesOf(stored));
+        if (stored) goesOn(formApi, value, valuesOf(stored));
       } catch (error) {
         showRefusal(formApi, error, {}, NS);
       }

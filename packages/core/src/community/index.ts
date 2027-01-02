@@ -59,7 +59,6 @@ export {
   currentText,
   draftChanges,
   durationParts,
-  keepTyped,
   LOG_ACTION_KEYS,
   LOG_ACTIONS,
   loggedContent,

@@ -19,7 +19,7 @@ import {
 } from "@tokuly/core/school/rules";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
-import { showRefusal, useAppForm, withForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm, withForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Notice } from "#/components/ui/notice";
 import type { FromGroup } from "#/features/create/start";
@@ -36,13 +36,16 @@ type RoomDraft = RoomForm & { subjectId: string; invitees: common.UserSummary[] 
 export function RoomDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
+  const opened: RoomDraft = { ...roomFormOf(room), subjectId: "", invitees: [] };
   const form = useAppForm({
-    defaultValues: { ...roomFormOf(room), subjectId: "", invitees: [] } as RoomDraft,
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       try {
-        await roomClient().updateStudyRoom(updateRoomRequest(room, value));
+        await roomClient().updateStudyRoom(
+          updateRoomRequest(room, value, changedFrom(formApi, opened).mode),
+        );
         refreshSchool(queryClient, "rooms");
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, ROOM_FIELD_OF_REASON, "school");
       }

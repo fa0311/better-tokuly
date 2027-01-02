@@ -10,7 +10,7 @@ import {
   collectionDescriptionRule,
   collectionNameRule,
 } from "@tokuly/core/engagement/rules";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { isUnsaved, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { say } from "#/lib/say";
@@ -51,16 +51,13 @@ export function CollectionDialog({
         await refreshBookmarks(queryClient);
         say(ENGAGEMENT_ANSWERS, collection ? "bookmarks.changed" : "bookmarks.created");
         if (saved) onSaved?.(saved);
-        onClose();
+        if (!collection || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
       }
     },
   });
-  const unchanged = useStore(
-    form.store,
-    (state) => collection !== undefined && state.isDefaultValue,
-  );
+  const unchanged = useStore(form.store, () => collection !== undefined && !isUnsaved(form));
 
   return (
     <form.AppForm>

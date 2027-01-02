@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
-import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -120,7 +120,7 @@ function EntryForm({
             ],
           }),
         );
-        if (answer) onDone();
+        if (answer && savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, {}, NS);
       }

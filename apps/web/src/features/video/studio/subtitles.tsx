@@ -20,7 +20,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, isUnsaved, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -227,14 +227,14 @@ function SubtitleForm({
     enabled: Boolean(track),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const saved = stored.data ?? "";
+  const opened = {
+    language: track?.language ?? firstFree,
+    label: track?.label ?? "",
+    isDefault: track?.isDefault ?? usedLanguages.size === 0,
+    content: stored.data ?? "",
+  };
   const form = useAppForm({
-    defaultValues: {
-      language: track?.language ?? firstFree,
-      label: track?.label ?? "",
-      isDefault: track?.isDefault ?? usedLanguages.size === 0,
-      content: saved,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       const { language, isDefault, content } = value;
       const fields = {
@@ -248,18 +248,18 @@ function SubtitleForm({
           await videoClient().updateSubtitle({
             subtitleId: track.id,
             ...fields,
-            source: content === saved ? { case: undefined } : source,
+            source: content === changedFrom(formApi, opened).content ? { case: undefined } : source,
           });
         else await videoClient().addSubtitle({ videoId, ...fields, source });
         say(VIDEO_ANSWERS, track ? "studio.subtitles.saved" : "studio.subtitles.added");
-        onDone();
+        if (!track || savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, SUBTITLE_FIELD_OF_REASON, "video");
       }
     },
   });
   const { language, content } = useStore(form.store, (state) => state.values);
-  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const changed = useStore(form.store, () => isUnsaved(form));
   const options = LANGUAGES.filter(
     (entry) => entry.tag === language || !usedLanguages.has(entry.tag),
   ).map((entry) => ({ value: entry.tag, label: entry.name, hint: entry.tag }));

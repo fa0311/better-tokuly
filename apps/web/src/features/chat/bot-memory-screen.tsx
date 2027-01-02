@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import * as v from "valibot";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead } from "#/components/ui/not-read";
@@ -217,7 +217,7 @@ function NoteDialog({
         else await assistClient().addBotMemory({ text });
         await onSaved();
         say(CHAT_ANSWERS, "bot.memory.saved");
-        onClose();
+        if (!note || savedWhole(formApi, value)) onClose();
       } catch (refusal) {
         showRefusal(formApi, refusal, BOT_MEMORY_FIELD_OF_REASON, "chat");
       }

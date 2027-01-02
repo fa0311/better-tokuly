@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
-import { refuseFields, SentFields, useAppForm } from "#/components/form";
+import { changedFrom, refuseFields, SentFields, savedWhole, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NewButton } from "#/components/new-button";
@@ -171,39 +171,44 @@ function ChannelSheet({
   // Anonymous mode is fixed once a channel has threads.
   const modeLocked = Boolean(channel && channel.threadCount > 0);
 
+  const opened = {
+    name: channel?.name ?? "",
+    description: channel?.description ?? "",
+    emoji: channel?.emoji ?? "💬",
+    staffOnly: channel?.posting === MODERATORS,
+    anonymous: channel?.anonymous ?? false,
+  };
+  const fieldsOf = (value: typeof opened) => ({
+    name: value.name.trim(),
+    description: value.description.trim(),
+    emoji: value.emoji,
+    posting: value.staffOnly ? MODERATORS : EVERYONE,
+    anonymous: value.anonymous,
+  });
   const save = useStaffWrite(
     `channel-form-${communityId}`,
     async (account, fields: Parameters<typeof channelChanges>[1]): Promise<true> => {
       const boards = account.api.service(community.CommunityBoardService);
       if (channel)
-        await boards.updateChannel({ channelId: channel.id, ...channelChanges(channel, fields) });
+        await boards.updateChannel({
+          channelId: channel.id,
+          ...channelChanges(fieldsOf(changedFrom(form, opened)), fields),
+        });
       else await boards.createChannel({ communityId, ...fields });
       return true;
     },
     () => {
       void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
       say(COMMUNITY_ANSWERS, channel ? "saved" : "manage.channels.added");
-      onClose();
     },
   );
   const form = useAppForm({
-    defaultValues: {
-      name: channel?.name ?? "",
-      description: channel?.description ?? "",
-      emoji: channel?.emoji ?? "💬",
-      staffOnly: channel?.posting === MODERATORS,
-      anonymous: channel?.anonymous ?? false,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       setError(undefined);
       try {
-        await save.send({
-          name: value.name.trim(),
-          description: value.description.trim(),
-          emoji: value.emoji,
-          posting: value.staffOnly ? MODERATORS : EVERYONE,
-          anonymous: value.anonymous,
-        });
+        if (!(await save.send(fieldsOf(value)))) return;
+        if (!channel || savedWhole(formApi, value)) onClose();
       } catch (e) {
         setError(refuseFields(formApi, e, CHANNEL_FIELD_OF_REASON, NS));
       }

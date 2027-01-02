@@ -37,7 +37,7 @@ import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -179,7 +179,7 @@ function ExamDialog({ exam, onClose }: { exam?: school.Exam; onClose(): void }) 
           ? await examClient().updateExam({ examId: exam.id, ...input })
           : await examClient().createExam(input);
         refreshSchool(queryClient, "exams");
-        onClose();
+        if (!exam || savedWhole(formApi, value)) onClose();
         if (!exam && saved)
           void navigate({ to: "/school/exams/$examId", params: { examId: saved.id } });
       } catch (error) {
@@ -476,9 +476,10 @@ function ExamSubjectDialog({
 }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
-  const done = () => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const done = (whole = true) => {
     refreshSchool(queryClient, "exams");
-    onClose();
+    if (whole) onClose();
   };
   const form = useAppForm({
     defaultValues: {
@@ -495,7 +496,7 @@ function ExamSubjectDialog({
           ...value,
           period: Number(value.period),
         });
-        done();
+        done(!item || savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, EXAM_SUBJECT_FIELD_OF_REASON, "school");
       }
@@ -504,7 +505,7 @@ function ExamSubjectDialog({
   const chosen = useStore(form.store, (state) => state.values.subjectId !== "");
   const remove = useMutation({
     mutationFn: () => examClient().deleteExamSubject({ examSubjectId: item?.id ?? "" }),
-    onSuccess: done,
+    onSuccess: () => done(),
     onError: toastError,
   });
   return (
@@ -573,9 +574,10 @@ const numberOrUndefined = (value: string) => (value.trim() === "" ? undefined : 
 function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): void }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
-  const done = () => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const done = (whole = true) => {
     refreshSchool(queryClient, "exams");
-    onClose();
+    if (whole) onClose();
   };
   const form = useAppForm({
     defaultValues: {
@@ -597,7 +599,7 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
             memo: value.memo,
           },
         });
-        done();
+        done(savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, {}, "school");
       }
@@ -605,7 +607,7 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
   });
   const clear = useMutation({
     mutationFn: () => examClient().setExamResult({ examSubjectId: item.id, result: undefined }),
-    onSuccess: done,
+    onSuccess: () => done(),
     onError: toastError,
   });
   return (

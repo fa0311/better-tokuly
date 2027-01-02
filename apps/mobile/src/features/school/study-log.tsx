@@ -29,7 +29,7 @@ import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { Held } from "#/components/held";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Spinner } from "#/components/page";
@@ -266,36 +266,37 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
     end: toLocalInput(toDate(session.endedAt) ?? new Date(), zone),
   }));
   const timed = session.source !== school.SessionSource.MANUAL;
-  const done = (answer: unknown) => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const done = (answer: unknown, whole = true) => {
     if (!answer) return;
     refreshSchool(queryClient, "study");
-    onDone();
+    if (whole) onDone();
   };
+  const opened = { ...original, subjectId: session.subject?.id ?? "", memo: session.memo };
   const form = useAppForm({
-    defaultValues: { ...original, subjectId: session.subject?.id ?? "", memo: session.memo },
-    onSubmit: async ({ value: { start, end, subjectId, memo }, formApi }) => {
+    defaultValues: opened,
+    onSubmit: async ({ value, formApi }) => {
+      const { start, end, subjectId, memo } = value;
+      const before = changedFrom(formApi, opened);
       const startedAt = fromLocalInput(start, zone);
       const endedAt = fromLocalInput(end, zone);
       try {
-        done(
-          await asAccount(() =>
-            studyClient().updateStudySession({
-              sessionId: session.id,
-              ...(subjectId !== (session.subject?.id ?? "") ? { subjectId } : {}),
-              ...(memo !== session.memo ? { memo } : {}),
-              // An untouched time keeps its seconds: only what was changed is sent as picked.
-              ...(start !== original.start || end !== original.end
-                ? {
-                    startedAt:
-                      start === original.start
-                        ? session.startedAt
-                        : startedAt && fromDate(startedAt),
-                    endedAt: end === original.end ? session.endedAt : endedAt && fromDate(endedAt),
-                  }
-                : {}),
-            }),
-          ),
+        const answer = await asAccount(() =>
+          studyClient().updateStudySession({
+            sessionId: session.id,
+            ...(subjectId !== before.subjectId ? { subjectId } : {}),
+            ...(memo !== before.memo ? { memo } : {}),
+            // An untouched time keeps its seconds: only what was changed is sent as picked.
+            ...(start !== before.start || end !== before.end
+              ? {
+                  startedAt:
+                    start === original.start ? session.startedAt : startedAt && fromDate(startedAt),
+                  endedAt: end === original.end ? session.endedAt : endedAt && fromDate(endedAt),
+                }
+              : {}),
+          }),
         );
+        done(answer, savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, SESSION_FIELD_OF_REASON, NS);
       }

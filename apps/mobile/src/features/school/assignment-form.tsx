@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
-import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { isUnsaved, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Page, Section } from "#/components/page";
@@ -58,10 +58,11 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
   });
   const [picking, setPicking] = useState(false);
 
-  const finish = (answer: unknown) => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const finish = (answer: unknown, whole = true) => {
     if (!answer) return;
     refreshSchool(queryClient, "assignments");
-    guard.leave(() => router.back());
+    if (whole) guard.leave(() => router.back());
   };
   const form = useAppForm({
     defaultValues: {
@@ -88,14 +89,14 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
         );
         if (answer && !assignment)
           say(SCHOOL_ANSWERS, value.remind ? "assignments.addedWithReminder" : "assignments.added");
-        finish(answer);
+        finish(answer, !assignment || savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, ASSIGNMENT_FIELD_OF_REASON, NS);
       }
     },
   });
   const { submitting } = useSubmitting(form);
-  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(form.store, () => isUnsaved(form)));
   const remove = useMutation({
     mutationFn: () =>
       asAccount(() => assignmentClient().deleteAssignment({ assignmentId: assignment?.id ?? "" })),

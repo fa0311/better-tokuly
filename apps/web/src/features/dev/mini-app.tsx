@@ -12,7 +12,7 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { goesOn, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
@@ -205,7 +205,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           iconAssetId: value.iconAssetId,
         });
         store(response.review);
-        formApi.reset({ ...value, iconAssetId: undefined }, { keepDefaultValues: true });
+        goesOn(formApi, value, { ...value, iconAssetId: undefined }, { keepDefaultValues: true });
         toast.success(t("miniApp.saved"));
       } catch (error) {
         showRefusal(

@@ -23,7 +23,15 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { FormField, reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  FormField,
+  isUnsaved,
+  reasonOf,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
@@ -115,6 +123,7 @@ function ExamForm({ exam }: { exam?: school.Exam }) {
         );
         if (!saved) return;
         refreshSchool(queryClient, "exams");
+        if (exam && !savedWhole(formApi, value)) return;
         guard.leave(() => {
           router.back();
           if (!exam) router.push({ pathname: "/school/exam", params: { examId: saved.id } });
@@ -124,7 +133,7 @@ function ExamForm({ exam }: { exam?: school.Exam }) {
       }
     },
   });
-  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(form.store, () => isUnsaved(form)));
   const startDate = useStore(form.store, (state) => state.values.startDate);
   return (
     <Page testID="exam-form">
@@ -219,10 +228,11 @@ export function ExamSubjectScreen() {
 function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.ExamSubject }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const finish = (answer: unknown) => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const finish = (answer: unknown, whole = true) => {
     if (!answer) return;
     refreshSchool(queryClient, "exams");
-    guard.leave(() => router.back());
+    if (whole) guard.leave(() => router.back());
   };
   const form = useAppForm({
     defaultValues: {
@@ -233,16 +243,15 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        finish(
-          await asAccount(() =>
-            examClient().putExamSubject({
-              examId: exam.id,
-              examSubjectId: item?.id ?? "",
-              ...value,
-              period: Number(value.period),
-            }),
-          ),
+        const answer = await asAccount(() =>
+          examClient().putExamSubject({
+            examId: exam.id,
+            examSubjectId: item?.id ?? "",
+            ...value,
+            period: Number(value.period),
+          }),
         );
+        finish(answer, !item || savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, EXAM_SUBJECT_FIELD_OF_REASON, NS);
       }
@@ -250,7 +259,7 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
   });
   const chosen = useStore(form.store, (state) => state.values.subjectId !== "");
   const { submitting } = useSubmitting(form);
-  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(form.store, () => isUnsaved(form)));
   const remove = useMutation({
     mutationFn: () =>
       asAccount(() => examClient().deleteExamSubject({ examSubjectId: item?.id ?? "" })),
@@ -339,10 +348,11 @@ export function ExamResultScreen() {
 function ExamResultForm({ item }: { item: school.ExamSubject }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const done = (answer: unknown) => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const done = (answer: unknown, whole = true) => {
     if (!answer) return;
     refreshSchool(queryClient, "exams");
-    guard.leave(() => router.back());
+    if (whole) guard.leave(() => router.back());
   };
   const form = useAppForm({
     defaultValues: {
@@ -354,27 +364,26 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        done(
-          await asAccount(() =>
-            examClient().setExamResult({
-              examSubjectId: item.id,
-              result: {
-                score: numberOrUndefined(value.score),
-                maxScore: Number(value.maxScore) || DEFAULT_MAX_SCORE,
-                average: numberOrUndefined(value.average),
-                rank: numberOrUndefined(value.rank),
-                memo: value.memo,
-              },
-            }),
-          ),
+        const answer = await asAccount(() =>
+          examClient().setExamResult({
+            examSubjectId: item.id,
+            result: {
+              score: numberOrUndefined(value.score),
+              maxScore: Number(value.maxScore) || DEFAULT_MAX_SCORE,
+              average: numberOrUndefined(value.average),
+              rank: numberOrUndefined(value.rank),
+              memo: value.memo,
+            },
+          }),
         );
+        done(answer, savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, {}, NS);
       }
     },
   });
   const { submitting } = useSubmitting(form);
-  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(form.store, () => isUnsaved(form)));
   const clear = useMutation({
     mutationFn: () =>
       asAccount(() => examClient().setExamResult({ examSubjectId: item.id, result: undefined })),

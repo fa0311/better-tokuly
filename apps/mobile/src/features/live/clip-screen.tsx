@@ -13,7 +13,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
-import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
+import { savedWhole, showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { FillsDown } from "#/components/held";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page, Section } from "#/components/page";
@@ -277,7 +277,7 @@ function RenameDialog({ clip, onClose }: { clip: live.Clip; onClose(): void }) {
         );
         if (!answer?.clip) return;
         storeClip(queryClient, answer.clip);
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
         say(LIVE_ANSWERS, "clip.renamed");
       } catch (error) {
         showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");

@@ -141,6 +141,62 @@ export const asPressed =
     return same ? onSubmit?.(sent) : undefined;
   };
 
+/** What of a form this needs: its store makes it that form (`submitOnce`). */
+interface Saved<Values> {
+  store: object;
+  state: { values: Values };
+}
+
+/** What each form that stayed open was last saved with (`savedWhole`), by its store. */
+const savedWith = new WeakMap<object, unknown>();
+
+/**
+ * For the `onSubmit` of a form that changes something and closes: the server has what was `sent`. True when
+ * nothing was changed since, and it closes. Otherwise it stays as it is now, and what was sent is what it is
+ * changed from from here on (`changedFrom`, `isUnsaved`), for another save.
+ */
+export function savedWhole<Values>(form: Saved<Values>, sent: Values): boolean {
+  const whole = evaluate(form.state.values, sent);
+  if (whole) savedWith.delete(form.store);
+  else savedWith.set(form.store, sent);
+  return whole;
+}
+
+/** What a form is changed from: what it was last saved with while it stayed open, before that what it was `opened` with. */
+export const changedFrom = <Values>(form: Saved<Values>, opened: Values): Values =>
+  (savedWith.get(form.store) as Values | undefined) ?? opened;
+
+/** Whether a form holds what is not saved: closing it would lose that. */
+export function isUnsaved(form: Saved<unknown> & { state: { isDefaultValue: boolean } }): boolean {
+  return savedWith.has(form.store)
+    ? !evaluate(form.state.values, savedWith.get(form.store))
+    : !form.state.isDefaultValue;
+}
+
+/** The form is opened again, and starts from what it is given then. */
+export const opensAgain = (form: { store: object }): void => void savedWith.delete(form.store);
+
+/**
+ * For the `onSubmit` of a form that stays open: it goes on from what the server `stored` of what was `sent`
+ * (it trims), with the fields that were changed since as they are now.
+ */
+export function goesOn<Values extends object>(
+  form: Saved<Values> & {
+    reset(values: never, options?: { keepDefaultValues?: boolean }): void;
+    setFieldValue(name: never, value: never): void;
+  },
+  sent: Values,
+  stored: Values,
+  options?: { keepDefaultValues?: boolean },
+): void {
+  const now = form.state.values;
+  const changed = (Object.keys(now) as (keyof Values)[]).filter(
+    (field) => !evaluate(now[field], sent[field]),
+  );
+  form.reset(stored as never, options);
+  for (const field of changed) form.setFieldValue(field as never, now[field] as never);
+}
+
 /** A form whose fields can be marked refused. */
 export interface RefusableForm<Name extends string> {
   /** `never`: a form's type says it has no server errors, as it has no server action of TanStack Start. */

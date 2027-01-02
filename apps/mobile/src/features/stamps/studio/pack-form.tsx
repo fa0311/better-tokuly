@@ -23,7 +23,14 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Heading } from "#/components/block";
-import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  reasonOf,
+  SentFields,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -69,7 +76,8 @@ export function PackForm({
     onSubmit: async ({ value, formApi }) => {
       try {
         await onSubmit(packListing(value), packChanges(before.current, value));
-        onClose();
+        if (!initial || savedWhole(formApi, value)) onClose();
+        else before.current = value;
       } catch (error) {
         showRefusal(formApi, error, LISTING_FIELDS, NS);
       }

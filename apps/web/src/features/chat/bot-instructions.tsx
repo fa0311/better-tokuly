@@ -11,7 +11,7 @@ import { Bot } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import * as v from "valibot";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -64,7 +64,7 @@ function InstructionsDialog({
     staleTime: Number.POSITIVE_INFINITY,
   });
   const read = query.data;
-  // Somebody else saved meanwhile: theirs, shown over what the person wrote, who then decides.
+  // Saved since they were read: here, or by somebody else, whose are shown over what the person wrote, who then decides.
   const [newer, setNewer] = useState<chat.BotInstructions>();
   const [deciding, setDeciding] = useState(false);
   const revision = (newer ?? read)?.revision ?? 0n;
@@ -74,9 +74,15 @@ function InstructionsDialog({
     onSubmit: async ({ value, formApi }) => {
       try {
         const text = v.parse(botInstructionsRule, value.text);
-        await assistClient().setBotInstructions({ conversationId, text, revision });
+        const { instructions } = await assistClient().setBotInstructions({
+          conversationId,
+          text,
+          revision,
+        });
         say(CHAT_ANSWERS, "bot.instructions.saved");
-        onClose();
+        if (savedWhole(formApi, value)) return onClose();
+        // What is saved next is written over these.
+        setNewer(instructions);
       } catch (refusal) {
         if (errorReason(refusal) === "BOT_INSTRUCTIONS_CHANGED") {
           const now = await assistClient()

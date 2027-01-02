@@ -6,7 +6,7 @@ import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokul
 import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";
 import { Heading } from "#/components/block";
-import { showRefusal, useAppForm } from "#/components/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { Notice } from "#/components/notice";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -42,16 +42,19 @@ export function RoomSettingsSheet({
 function SettingsForm({ room, onDone }: { room: school.StudyRoom; onDone(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  const opened: RoomDraft = { ...roomFormOf(room), subjectId: "", invitees: [] };
   const form = useAppForm({
-    defaultValues: { ...roomFormOf(room), subjectId: "", invitees: [] } as RoomDraft,
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await asAccount(() =>
-          roomClient().updateStudyRoom(updateRoomRequest(room, value)),
+          roomClient().updateStudyRoom(
+            updateRoomRequest(room, value, changedFrom(formApi, opened).mode),
+          ),
         );
         if (!response) return;
         refreshSchool(queryClient, "rooms");
-        onDone();
+        if (savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, ROOM_FIELD_OF_REASON, NS);
       }

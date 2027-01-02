@@ -17,7 +17,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
@@ -142,10 +142,8 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
                 className="self-center"
               />
             }
-            onDone={() => {
-              setEditing(null);
-              return refresh();
-            }}
+            onSaved={refresh}
+            onDone={() => setEditing(null)}
             onCancel={() => setEditing(null)}
           />
         ) : (
@@ -260,20 +258,22 @@ function PersonalStampForm({
   stampId,
   initial,
   image,
+  onSaved,
   onDone,
   onCancel,
 }: {
   stampId: string;
   initial: StampMeta;
   image: ReactNode;
-  onDone(): Promise<unknown>;
+  onSaved(): Promise<unknown>;
+  onDone(): void;
   onCancel(): void;
 }) {
   const { t } = useTranslation("stamps");
   const queryClient = useQueryClient();
   const form = useAppForm({
     defaultValues: initial,
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       try {
         const response = await libraryClient().updatePersonalStamp({
           stampId,
@@ -283,7 +283,8 @@ function PersonalStampForm({
         });
         if (response.stamp) patchStamp(queryClient, stampId, response.stamp);
         say(STAMPS_ANSWERS, "toast.renamed");
-        await onDone();
+        await onSaved();
+        if (savedWhole(formApi, value)) onDone();
       } catch (error) {
         const message = refuseFields(form, error, STAMP_META_FIELDS, "stamps");
         if (message) toast.error(message);

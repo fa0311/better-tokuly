@@ -19,7 +19,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -172,32 +172,34 @@ function ChannelDialog({
   const queryClient = useQueryClient();
   // Anonymous mode is fixed once a channel has threads.
   const modeLocked = Boolean(channel && channel.threadCount > 0);
+  const opened = {
+    name: channel?.name ?? "",
+    description: channel?.description ?? "",
+    emoji: channel?.emoji ?? "💬",
+    staffOnly: channel?.posting === MODERATORS,
+    anonymous: channel?.anonymous ?? false,
+  };
+  const fieldsOf = (value: typeof opened) => ({
+    name: value.name.trim(),
+    description: value.description.trim(),
+    emoji: value.emoji,
+    posting: value.staffOnly ? MODERATORS : community.PostingPolicy.EVERYONE,
+    anonymous: value.anonymous,
+  });
   const form = useAppForm({
-    defaultValues: {
-      name: channel?.name ?? "",
-      description: channel?.description ?? "",
-      emoji: channel?.emoji ?? "💬",
-      staffOnly: channel?.posting === MODERATORS,
-      anonymous: channel?.anonymous ?? false,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
-      const fields = {
-        name: value.name.trim(),
-        description: value.description.trim(),
-        emoji: value.emoji,
-        posting: value.staffOnly ? MODERATORS : community.PostingPolicy.EVERYONE,
-        anonymous: value.anonymous,
-      };
+      const fields = fieldsOf(value);
       try {
         if (channel)
           await boardClient().updateChannel({
             channelId: channel.id,
-            ...channelChanges(channel, fields),
+            ...channelChanges(fieldsOf(changedFrom(formApi, opened)), fields),
           });
         else await boardClient().createChannel({ communityId, ...fields });
         void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
         say(COMMUNITY_ANSWERS, channel ? "saved" : "manage.channels.added");
-        onClose();
+        if (!channel || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, CHANNEL_FIELD_OF_REASON, NS);
       }

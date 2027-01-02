@@ -22,7 +22,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 import { AudienceField } from "#/components/audience-field";
-import { showRefusal, useAppForm } from "#/components/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
@@ -100,7 +100,6 @@ export function CountdownSheet({
       void queryClient.invalidateQueries({ queryKey: planKeys.calendars });
       // Pinned countdowns are drawn on the profile.
       void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
-      onClose();
       onSaved?.(saved);
     },
   });
@@ -108,7 +107,8 @@ export function CountdownSheet({
     defaultValues: startsWith,
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (!countdown || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, COUNTDOWN_FIELD_OF_REASON, "plans");
       }

@@ -12,7 +12,7 @@ import * as v from "valibot";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -250,7 +250,7 @@ function NoteForm({
         if (!answer) return;
         await onSaved();
         say(CHAT_ANSWERS, "bot.memory.saved");
-        onDone();
+        if (!note || savedWhole(formApi, value)) onDone();
       } catch (refusal) {
         showRefusal(formApi, refusal, BOT_MEMORY_FIELD_OF_REASON, "chat");
       }

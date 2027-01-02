@@ -10,7 +10,7 @@ import {
   sourceTagsRule,
 } from "@tokuly/core/news/rules";
 import { toast } from "sonner";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
@@ -18,7 +18,7 @@ import { newsAdminClient } from "../api";
 
 /** A field's value when it differs from what the source has, else `undefined` (leave it alone). */
 const changed = (value: string, before: string): string | undefined =>
-  value.trim() === before ? undefined : value.trim();
+  value.trim() === before.trim() ? undefined : value.trim();
 
 /** Reasons the API gives for one field of the form. */
 const FIELD_OF_REASON = {
@@ -47,28 +47,31 @@ export function SourceDialog({
 }) {
   const { t } = useTranslation(["news", "common"]);
   const queryClient = useQueryClient();
+  const opened = {
+    feedUrl: source?.feedUrl ?? "",
+    name: source?.name ?? "",
+    siteUrl: source?.siteUrl ?? "",
+    language: source?.language ?? "ja",
+    tags: source?.defaultTags.join(", ") ?? "",
+    enabled: source?.enabled ?? true,
+  };
   const form = useAppForm({
-    defaultValues: {
-      feedUrl: source?.feedUrl ?? "",
-      name: source?.name ?? "",
-      siteUrl: source?.siteUrl ?? "",
-      language: source?.language ?? "ja",
-      tags: source?.defaultTags.join(", ") ?? "",
-      enabled: source?.enabled ?? true,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       const tags = parseTags(value.tags);
       try {
         if (source) {
           // Only what was changed is sent: a new feed URL, for one, makes the source start over.
+          const before = changedFrom(formApi, opened);
           await newsAdminClient().updateNewsSource({
             sourceId: source.id,
-            feedUrl: changed(value.feedUrl, source.feedUrl),
-            name: changed(value.name, source.name),
-            siteUrl: changed(value.siteUrl, source.siteUrl),
-            language: changed(value.language, source.language),
-            defaultTags: tags.join("\n") === source.defaultTags.join("\n") ? undefined : { tags },
-            enabled: value.enabled === source.enabled ? undefined : value.enabled,
+            feedUrl: changed(value.feedUrl, before.feedUrl),
+            name: changed(value.name, before.name),
+            siteUrl: changed(value.siteUrl, before.siteUrl),
+            language: changed(value.language, before.language),
+            defaultTags:
+              tags.join("\n") === parseTags(before.tags).join("\n") ? undefined : { tags },
+            enabled: value.enabled === before.enabled ? undefined : value.enabled,
           });
         } else {
           await newsAdminClient().createNewsSource({
@@ -85,7 +88,7 @@ export function SourceDialog({
       }
       toast.success(t(source ? "news:staff.sources.saved" : "news:staff.sources.created"));
       onSaved?.();
-      onClose();
+      if (!source || savedWhole(formApi, value)) onClose();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: newsKeys.admin.sources }),
         queryClient.invalidateQueries({ queryKey: newsKeys.sources }),

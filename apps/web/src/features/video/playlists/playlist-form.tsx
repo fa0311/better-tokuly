@@ -10,7 +10,7 @@ import {
 } from "@tokuly/core/video/rules";
 import { AudienceField } from "#/components/audience-field";
 import { useHandleOf, useNameOf } from "#/components/identity";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { say } from "#/lib/say";
@@ -61,6 +61,7 @@ export function PlaylistFormDialog({
         void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
         void queryClient.invalidateQueries({ queryKey: ["video", "channel", "playlists"] });
         say(VIDEO_ANSWERS, playlist ? "playlist.toast.saved" : "playlist.toast.created");
+        if (playlist && !savedWhole(formApi, value)) return;
         if (saved && onSaved) onSaved(saved);
         else onOpenChange(false);
       } catch (error) {

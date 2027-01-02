@@ -9,6 +9,7 @@ import {
   asPressed,
   FORM_OPTIONS,
   isBroken,
+  isUnsaved,
   type Pressed,
   refusals,
   shownProblem,
@@ -56,7 +57,9 @@ import { detailText, errorMessage, reasonText } from "#/lib/errors";
  * An error shows once the field was left or a submit was tried; `live` shows it while typing, for
  * a field whose every character counts (a handle). A submit that is refused takes the person to the
  * first field that is wrong, and one press is one submit. `onSubmit` catches what the server says
- * and gives it to `refuseFields` (or `showRefusal`), which puts it under its field.
+ * and gives it to `refuseFields` (or `showRefusal`), which puts it under its field. A form that changes
+ * something closes only if `savedWhole` says so, and one that stays goes on with `goesOn`: what was typed
+ * while it was being saved is never thrown away.
  *
  * Every field but `Control` has its place on the screen (`useFieldPlace`), which is how the layer
  * finds the first one: there is no `<form>` element to ask. What scrolls to it is the page or the
@@ -65,7 +68,14 @@ import { detailText, errorMessage, reasonText } from "#/lib/errors";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
-export { reasonOf, refuseField } from "@tokuly/core/form";
+export {
+  changedFrom,
+  goesOn,
+  isUnsaved,
+  reasonOf,
+  refuseField,
+  savedWhole,
+} from "@tokuly/core/form";
 export { useFieldContext, useFormContext };
 
 /** The i18n namespace a form's reasons are looked up in first (`errors.<REASON>` there). */
@@ -484,11 +494,11 @@ function SubmitButton({
 
 /**
  * In a form whose dialog or sheet would lose what is chosen in it: it asks before it closes over any field that
- * differs from what the form was opened with, a choice as well as words.
+ * differs from what the form was opened or last saved with, a choice as well as words.
  */
 function UnsentFields() {
   const form = useFormContext();
-  return <UnsentChoices changed={useStore(form.store, (state) => !state.isDefaultValue)} />;
+  return <UnsentChoices changed={useStore(form.store, () => isUnsaved(form))} />;
 }
 
 const hook = createFormHook({

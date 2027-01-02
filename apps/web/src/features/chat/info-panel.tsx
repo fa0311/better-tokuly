@@ -50,7 +50,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -274,7 +274,7 @@ function GroupIdentity() {
         const name = v.parse(groupNameRule, value.name);
         if (isSecret(conversation)) await secretTalks.rename(conversation.id, me.id, name);
         else await update({ name });
-        endRename();
+        if (savedWhole(formApi, value)) endRename();
       } catch (refusal) {
         const error = refuseFields(formApi, refusal, RENAME_FIELD_OF_REASON, "chat");
         if (error) toast.error(error);

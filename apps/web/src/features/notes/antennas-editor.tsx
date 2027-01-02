@@ -25,7 +25,7 @@ import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
-import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { reasonOf, refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -86,7 +86,7 @@ function AntennaForm({
           NOTES_ANSWERS,
           antenna ? "notelists:toast.antennaSaved" : "notelists:toast.antennaCreated",
         );
-        onDone();
+        if (!antenna || savedWhole(formApi, value)) onDone();
         if (antenna || !saved) return;
         if (onMade) onMade(saved);
         else void navigate({ to: "/notes/antennas/$antennaId", params: { antennaId: saved.id } });

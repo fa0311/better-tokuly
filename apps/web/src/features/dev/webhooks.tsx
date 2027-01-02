@@ -12,7 +12,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Fact, Facts } from "#/components/ui/facts";
-import { refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
+import { goesOn, refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
@@ -371,7 +371,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
         store(response.webhook);
         // As it was stored (it trims).
         if (response.webhook)
-          formApi.reset(valuesOf(response.webhook), { keepDefaultValues: true });
+          goesOn(formApi, value, valuesOf(response.webhook), { keepDefaultValues: true });
         toast.success(t("webhooks.saved"));
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, "dev");

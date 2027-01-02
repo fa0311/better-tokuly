@@ -12,16 +12,16 @@ import { asViewer, showPlanError } from "./actions";
 export const useMyPart = (plan: plans.Plan) => myPart(plan, useMe()?.user?.id);
 
 /** Answers a plan (`respondToPlan`). Without a `comment` the one given stays. */
-export function useMyAnswer(plan: plans.Plan, onAnswered?: () => void) {
+export function useMyAnswer(plan: plans.Plan, onAnswered?: (comment: string | undefined) => void) {
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const mine = useMyPart(plan);
   const respond = useMutation({
     mutationFn: ({ rsvp, comment = mine?.comment }: { rsvp: plans.Rsvp; comment?: string }) =>
       asViewer((service) => respondToPlan(queryClient, service, plan.id, { rsvp, comment })),
-    onSuccess: (answer, { rsvp: asked }) => {
+    onSuccess: (answer, { rsvp: asked, comment }) => {
       if (!answer) return;
-      onAnswered?.();
+      onAnswered?.(comment);
       say(PLANS_ANSWERS, rsvpAnswer(asked, answer.rsvp), {
         position: answer.plan?.myWaitlistPosition,
       });

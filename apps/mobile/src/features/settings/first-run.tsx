@@ -15,7 +15,7 @@ import * as v from "valibot";
 import { create } from "zustand";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
 import { ContactsCard } from "#/features/friends/contacts-card";
 import { FollowSuggestions } from "#/features/friends/follow-suggestions";
@@ -95,7 +95,7 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
             if (answer.me) account.api.session.updateMe(answer.me);
             return true;
           }));
-        if (saved) next();
+        if (saved && savedWhole(formApi, value)) next();
       } catch (error) {
         showRefusal(formApi, error, { DISPLAY_NAME_INVALID: "displayName" }, "settings");
       }

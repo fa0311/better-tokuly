@@ -23,7 +23,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -290,7 +290,7 @@ function PackageEditor({
         void queryClient.invalidateQueries({ queryKey: walletKeys.admin.packages });
         void queryClient.invalidateQueries({ queryKey: walletKeys.packages });
         toast.success(t(pkg ? "staff.packages.toast.saved" : "staff.packages.toast.created"));
-        onOpenChange(false);
+        if (!pkg || savedWhole(formApi, value)) onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, PACKAGE_FIELDS, "wallet");
       }

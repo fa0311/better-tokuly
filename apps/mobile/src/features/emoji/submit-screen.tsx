@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { EmptyState, NotRead, Page, Spinner } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
@@ -179,7 +179,7 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
         if (!answer) return;
         say(EMOJI_ANSWERS, rejected ? "submissions.resubmitted" : "submissions.saved");
         void queryClient.invalidateQueries({ queryKey: emojiKeys.all });
-        leave("/emoji/submissions");
+        if (savedWhole(formApi, value)) leave("/emoji/submissions");
       } catch (error) {
         showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, NS);
       }

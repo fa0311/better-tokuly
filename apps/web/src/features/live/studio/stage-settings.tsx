@@ -1,7 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { common, live, media, type video } from "@tokuly/api";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
-import { editedForm, editStage, type StageEdits, type StreamForm } from "@tokuly/core/live";
+import {
+  editedForm,
+  editStage,
+  type StageEdits,
+  type StreamForm,
+  settledEdits,
+} from "@tokuly/core/live";
 import { deviceOptions } from "@tokuly/webrtc";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -55,8 +61,13 @@ function useDialogEdits({ open, onOpenChange, form, onDone }: Omit<StageDialogPr
     if (open) setEdits({});
   }
   const done = useMutation({
-    mutationFn: () => onDone(edits),
-    onSuccess: () => onOpenChange(false),
+    mutationFn: (sent: StageEdits) => onDone(sent),
+    // `edits` are those of now: what was changed while it was being saved stays, for another save.
+    onSuccess: (_, sent) => {
+      const left = settledEdits(edits, sent);
+      if (Object.keys(left).length === 0) onOpenChange(false);
+      else setEdits(left);
+    },
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
   return {
@@ -64,28 +75,29 @@ function useDialogEdits({ open, onOpenChange, form, onDone }: Omit<StageDialogPr
     changed: Object.keys(edits).length > 0,
     draft: editedForm(form, edits),
     set: (patch: StageEdits) => setEdits((current) => editStage(form, current, patch)),
-    done,
+    done: () => done.mutate(edits),
+    busy: done.isPending,
   };
 }
 
 /** Who may watch: every choice with what it means, and the circle where one is needed. */
 export function AudienceDialog(props: StageDialogProps) {
   const { t } = useTranslation("live");
-  const { changed, draft, set, done } = useDialogEdits(props);
+  const { changed, draft, set, busy, done } = useDialogEdits(props);
   const circle = draft.visibility === common.Visibility.CIRCLE;
   return (
     <Dialog
       open={props.open}
       onOpenChange={props.onOpenChange}
-      dismissible={!done.isPending}
+      dismissible={!busy}
       title={t("audience:title")}
       description={t("form.audienceLead")}
       footer={
         <Button
           block
-          loading={done.isPending}
+          loading={busy}
           disabled={(circle && !draft.circleId) || !changed}
-          onClick={() => done.mutate()}
+          onClick={done}
         >
           {t(props.stream ? "form.save" : "stage.choose")}
         </Button>
@@ -135,7 +147,7 @@ export function StageSettings({
   channels?: ReactNode;
 }) {
   const { t } = useTranslation("live");
-  const { edits, changed, draft, set, done } = useDialogEdits(props);
+  const { edits, changed, draft, set, busy, done } = useDialogEdits(props);
   const status = props.stream?.summary?.status ?? StreamStatus.UPCOMING;
   const ended = status === StreamStatus.ENDED;
   const [picked, setPicked] = useState<{ assetId: string; url: string }>();
@@ -165,15 +177,15 @@ export function StageSettings({
     <Dialog
       open={props.open}
       onOpenChange={props.onOpenChange}
-      dismissible={!done.isPending}
+      dismissible={!busy}
       title={t("stage.settings")}
       description={ended ? undefined : t("stage.settingsLead")}
       footer={
         <Button
           block
-          loading={done.isPending}
+          loading={busy}
           disabled={picture.busy || (props.stream && !changed)}
-          onClick={() => done.mutate()}
+          onClick={done}
         >
           {t(props.stream ? "form.save" : "stage.choose")}
         </Button>

@@ -25,8 +25,10 @@ import { Coins } from "#/components/ui/coins";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import {
+  changedFrom,
   reasonOf,
   refuseFields,
+  savedWhole,
   useAppForm,
   useFieldContext,
   useFieldError,
@@ -99,11 +101,11 @@ function PackFields({
   const [opened] = useState(() => packForm(initial));
   const form = useAppForm({
     defaultValues: opened,
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       onSaving(true);
       try {
-        await onSubmit(packListing(value), packChanges(opened, value));
-        onDone();
+        await onSubmit(packListing(value), packChanges(changedFrom(formApi, opened), value));
+        if (!initial || savedWhole(formApi, value)) onDone();
       } catch (error) {
         const message = refuseFields(form, error, LISTING_FIELDS, "stamps");
         if (message) toast.error(message);

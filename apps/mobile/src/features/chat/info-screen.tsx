@@ -61,7 +61,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
+import { savedWhole, showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { HeldBack, HeldScope } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
@@ -416,7 +416,7 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
           else await update({ name });
           return true;
         });
-        if (done) setRenaming(false);
+        if (done && savedWhole(formApi, value)) setRenaming(false);
       } catch (error) {
         showRefusal(formApi, error, RENAME_FIELD_OF_REASON, "chat");
       }

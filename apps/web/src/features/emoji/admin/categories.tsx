@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { EmptyState, OneColumn, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -201,10 +201,10 @@ function RenameDialog({ name, onClose, onChanged, onRefused }: CategoryDialogPro
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await emojiAdminClient().renameCategory({
-          name,
+          name: changedFrom(formApi, { name }).name.trim(),
           newName: value.name.trim(),
         });
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
         toast.success(t("admin.categoryRenamed"));
         await onChanged(response.categories);
       } catch (error) {

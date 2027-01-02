@@ -17,7 +17,7 @@ import { View } from "react-native";
 import { Heading } from "#/components/block";
 import { ColorSwatches } from "#/components/color-swatches";
 import { confirm } from "#/components/confirm";
-import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
@@ -107,7 +107,7 @@ function SubjectForm({
         );
         if (!answer) return;
         changed();
-        onClose();
+        if (!subject || savedWhole(formApi, value)) onClose();
         if (!subject && answer.subject) onCreated?.(answer.subject);
       } catch (error) {
         showRefusal(formApi, error, SUBJECT_FIELD_OF_REASON, NS);

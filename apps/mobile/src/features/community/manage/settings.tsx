@@ -9,7 +9,6 @@ import {
   draftOf,
   dropClosedCommunity,
   FIELD_OF_REASON,
-  keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
@@ -19,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
-import { SentFields, showRefusal, useAppForm } from "#/components/form";
+import { goesOn, SentFields, showRefusal, useAppForm } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { FormError, TextField } from "#/components/text-field";
@@ -48,12 +47,9 @@ export function SettingsSection({ community: c }: { community: community.Communi
     ({ community: next }, sent) => {
       if (!next) return;
       const saved = draftOf(next);
-      const typed = keepTyped(sent, form.state.values, saved);
       setBefore(saved);
       pictures.refill(next);
-      form.reset(saved);
-      for (const field of Object.keys(typed) as (keyof CommunityDraft)[])
-        if (typed[field] !== saved[field]) form.setFieldValue(field, typed[field]);
+      goesOn(form, sent, saved);
       storeCommunity(queryClient, next);
       void queryClient.invalidateQueries({ queryKey: communityKeys.my });
       say(COMMUNITY_ANSWERS, "saved");

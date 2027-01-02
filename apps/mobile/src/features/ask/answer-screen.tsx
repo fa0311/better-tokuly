@@ -20,11 +20,11 @@ import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { useUnsavedGuard } from "#/components/leave-guard";
+import { useComposerField } from "#/components/message";
 import { Gone, NotRead, notRead, Section } from "#/components/page";
 import { TextInput } from "#/components/sheet-text";
 import { Attached } from "#/features/media/attached";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
-import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { pictureUrl } from "#/lib/picture";
@@ -69,10 +69,11 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const [before] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
   const [audience, setAudience] = useState(before);
   // An answer not sent yet is kept; one that is there already is only changed.
-  const draft = useDraft(existing ? undefined : draftKey.answer(question.id), (words) => {
-    if (!text) setText(words);
+  const field = useComposerField({
+    draft: existing ? undefined : draftKey.answer(question.id),
+    initial: existing?.text,
   });
-  const [text, setText] = useState(existing?.text ?? draft.text);
+  const { text } = field;
   const [stamp, setStamp] = useState(existing?.stamp);
   const photos = usePhotoUploads(ASK_PICTURE.max, {
     initial: photoOf(existing?.image),
@@ -113,11 +114,12 @@ function AnswerForm({ question }: { question: ask.Question }) {
         : (await client.answerQuestion({ ...body, imageAssetId: picture ?? "", onMap: map.onMap }))
             .question;
       if (!stillActive(account)) return;
-      draft.save("");
+      if (!existing) field.put("");
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
       say(ASK_ANSWERS, existing ? "answer.saved" : "answer.done");
-      guard.leave(() => router.back());
+      // What is changed while it is being saved stays, for another save.
+      if (!existing || field.saved()) guard.leave(() => router.back());
     } catch (error) {
       if (stillActive(account)) showAskError(error);
     } finally {
@@ -168,10 +170,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
         <TextInput
           testID="ask-answer-input"
           value={text}
-          onChangeText={(next) => {
-            setText(next);
-            draft.save(next);
-          }}
+          onChangeText={field.typed}
           placeholder={t("answer.placeholder")}
           accessibilityLabel={t("answer.placeholder")}
           placeholderTextColor={colors["ink-faint"]}

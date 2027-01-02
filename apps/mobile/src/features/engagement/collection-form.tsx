@@ -12,7 +12,14 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "#/components/confirm";
-import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
+import {
+  isUnsaved,
+  savedWhole,
+  showRefusal,
+  submitForm,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
@@ -59,17 +66,14 @@ export function CollectionDialog({
         await refreshBookmarks(queryClient);
         say(ENGAGEMENT_ANSWERS, collection ? "bookmarks.changed" : "bookmarks.created");
         if (answer.collection) onSaved?.(answer.collection);
-        onClose();
+        if (!collection || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
       }
     },
   });
   const { submitting, blocked } = useSubmitting(form);
-  const unchanged = useStore(
-    form.store,
-    (state) => collection !== undefined && state.isDefaultValue,
-  );
+  const unchanged = useStore(form.store, () => collection !== undefined && !isUnsaved(form));
   return (
     <ConfirmDialog
       testID="collection-form"

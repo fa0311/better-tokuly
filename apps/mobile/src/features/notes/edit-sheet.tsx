@@ -2,7 +2,14 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
+import {
+  editChanges,
+  editOf,
+  editRequest,
+  noteEditsQuery,
+  notesKeys,
+  patchNote,
+} from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   NOTE_EDIT_FIELD_OF_REASON,
@@ -14,7 +21,14 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Heading } from "#/components/block";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  changedFrom,
+  SentFields,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { ScrollView } from "#/components/scroll-view";
@@ -32,16 +46,15 @@ import { NoteRichText } from "./rich-text";
 export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
+  const opened = editOf(note);
   const form = useAppForm({
-    defaultValues: {
-      text: note.text,
-      warning: note.contentWarningText,
-      adultsOnly: note.adultsOnly,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       const client = noteClient();
       try {
-        const answer = await asAccount(() => client.editNote(editRequest(note, value)));
+        const answer = await asAccount(() =>
+          client.editNote(editRequest(note, value, changedFrom(formApi, opened))),
+        );
         if (!answer) return;
         const updated = answer.note;
         if (updated)
@@ -52,14 +65,16 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
           }));
         void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
         say(NOTES_ANSWERS, "edit.saved");
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, NOTE_EDIT_FIELD_OF_REASON, "notes");
       }
     },
   });
   const { submitting } = useSubmitting(form);
-  const changed = useStore(form.store, ({ values }) => editChanges(note, values));
+  const changed = useStore(form.store, ({ values }) =>
+    editChanges(changedFrom(form, opened), values),
+  );
   const text = useStore(form.store, ({ values }) => values.text);
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="note-edit">

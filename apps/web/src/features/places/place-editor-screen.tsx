@@ -27,7 +27,7 @@ import { AudienceField } from "#/components/audience-field";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button, buttonLook } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { isUnsaved, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
 import { PlainButton } from "#/components/ui/plain-button";
@@ -148,7 +148,7 @@ function PlaceEditor({
           : await placeClient().createPlace({ ...shared, photoAssetId: value.photoAssetId ?? "" });
         await queryClient.invalidateQueries({ queryKey: placeKeys.all });
         say(PLACES_ANSWERS, placeId ? "editor.updated" : "editor.created");
-        if (place)
+        if (place && (!placeId || savedWhole(formApi, value)))
           await guard.leave(() =>
             navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true }),
           );
@@ -158,7 +158,7 @@ function PlaceEditor({
     },
   });
   const [drawn, setDrawn] = useState<boolean>();
-  const guard = useLeaveGuard(useStore(editor.store, (state) => !state.isDefaultValue));
+  const guard = useLeaveGuard(useStore(editor.store, () => isUnsaved(editor)));
   const form = useStore(editor.store, (state) => state.values);
   const picture = usePictureUpload({
     purpose: media.AssetPurpose.PLACE_PHOTO,

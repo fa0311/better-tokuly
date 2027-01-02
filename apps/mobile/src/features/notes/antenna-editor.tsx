@@ -24,6 +24,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import {
   reasonOf,
   SentFields,
+  savedWhole,
   showRefusal,
   useAppForm,
   useFieldContext,
@@ -60,16 +61,14 @@ export function AntennaEditor({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const save = useSaveAntenna(antenna, (saved) => {
-    onClose();
-    onSaved?.(saved);
-  });
+  const save = useSaveAntenna(antenna, (saved) => onSaved?.(saved));
   const lists = useLists();
   const form = useAppForm({
     defaultValues: antennaDraft(antenna),
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (!antenna || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, ANTENNA_FIELD_OF_REASON, NS);
       }

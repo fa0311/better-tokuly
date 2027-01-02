@@ -24,7 +24,7 @@ import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
+import { savedWhole, showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
@@ -113,11 +113,12 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
   });
   const form = useAppForm({
     defaultValues: startsWith,
-    onSubmit: async ({ value: { from, until, ...value }, formApi }) => {
+    onSubmit: async ({ value, formApi }) => {
+      const { from, until, ...said } = value;
       const range = value.window === plans.FreeWindow.CUSTOM ? { from, until } : {};
       try {
-        await set.mutateAsync({ ...value, ...range, chosen: people });
-        onClose();
+        await set.mutateAsync({ ...said, ...range, chosen: people });
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, FREE_FIELD_OF_REASON, "plans");
       }

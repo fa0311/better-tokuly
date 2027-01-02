@@ -57,7 +57,7 @@ import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FieldRow, TextField } from "#/components/ui/field";
-import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { goesOn, reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { PlainButton } from "#/components/ui/plain-button";
@@ -221,7 +221,7 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
           },
           value.visibility,
         );
-        formApi.reset(aboutValues(stored));
+        goesOn(formApi, value, aboutValues(stored));
       } catch (error) {
         refused(formApi, error, ABOUT_FIELD_OF_REASON);
       }
@@ -416,7 +416,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
     onSubmit: async ({ value, formApi }) => {
       try {
         const stored = await save({ qaCards: cardList(value.cards) });
-        formApi.reset(cardValues(stored));
+        goesOn(formApi, value, cardValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
@@ -618,7 +618,7 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
           },
           { oshi: value.audience },
         );
-        formApi.reset(oshiValues(stored));
+        goesOn(formApi, value, oshiValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
@@ -754,7 +754,7 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
     onSubmit: async ({ value, formApi }) => {
       try {
         const stored = await save({ tags: value.tags }, { tags: value.audience });
-        formApi.reset(tagValues(stored));
+        goesOn(formApi, value, tagValues(stored));
       } catch (error) {
         refused(formApi, error);
       }
@@ -918,7 +918,7 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
           },
           { links: value.audience },
         );
-        formApi.reset(linkValues(stored));
+        goesOn(formApi, value, linkValues(stored));
       } catch (error) {
         refused(formApi, error);
       }

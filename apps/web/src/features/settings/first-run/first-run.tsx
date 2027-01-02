@@ -3,7 +3,7 @@ import { displayNameRule } from "@tokuly/core/profile/rules";
 import { FIRST_RUN_STEPS, type FirstRunStep, nextFirstRunStep } from "@tokuly/core/session";
 import { useId } from "react";
 import { Button } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { LogoMark } from "#/components/ui/logo";
 import { FollowSuggestions, InviteCard } from "#/features/friends";
 import { SharingOffer } from "#/features/map";
@@ -33,7 +33,7 @@ export function FirstRun({ userId, step }: { userId: string; step: FirstRunStep 
       try {
         if (displayName !== savedName)
           adoptMe((await accountClient().updateProfile({ displayName })).me);
-        next();
+        if (savedWhole(formApi, value)) next();
       } catch (error) {
         showRefusal(formApi, error, { DISPLAY_NAME_INVALID: "displayName" }, "settings");
       }

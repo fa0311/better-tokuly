@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, emoji, fromDate } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { draftKey } from "@tokuly/core/drafts";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import { AudioModule } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
@@ -270,6 +271,49 @@ describe("Composer", () => {
     expect(onCancel).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(onCancel).toHaveBeenCalled());
+  });
+
+  /** Sends the change of `editing` to `words`, and leaves the server's answer to the test. */
+  const saveHeld = async (words: string) => {
+    let answer = () => {};
+    jest.mocked(editMessage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(undefined as never);
+        }),
+    );
+    await fireEvent.changeText(field(), words);
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    return () => act(async () => answer());
+  };
+
+  it("keeps what is typed while an edit is being saved, for another change of it", async () => {
+    const onCancel = jest.fn();
+    const editing = create(chat.MessageSchema, { id: "m1", text: "なおす前" });
+    await openComposer({ editing, onCancel });
+    const answer = await saveHeld("なおした");
+    await fireEvent.changeText(field(), "なおした、もっと");
+    await answer();
+    expect(field().props.value).toBe("なおした、もっと");
+    expect(onCancel).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+    expect(editMessage).toHaveBeenLastCalledWith(expect.anything(), editing, "なおした、もっと");
+  });
+
+  it("leaves the talk's own words alone when an edit was left before it was saved", async () => {
+    const onCancel = jest.fn();
+    const view = await openComposer();
+    await fireEvent.changeText(field(), "とちゅう");
+    await view.show({
+      editing: create(chat.MessageSchema, { id: "m1", text: "なおす前" }),
+      onCancel,
+    });
+    const answer = await saveHeld("なおした");
+    await view.show({ onCancel });
+    await answer();
+    expect(field().props.value).toBe("とちゅう");
+    expect(loadDraft(draftKey.talk("c1", false))).toBe("とちゅう");
   });
 
   it("keeps new words for each message, apart from the talk's own, until they are given up", async () => {

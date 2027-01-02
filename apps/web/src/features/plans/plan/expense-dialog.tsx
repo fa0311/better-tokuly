@@ -30,7 +30,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { KindInput } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -101,7 +101,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
         if (expense) await planClient().updateExpense({ expenseId: expense.id, expense: input });
         else await planClient().addExpense({ planId: plan.id, expense: input });
         refresh();
-        onOpenChange(false);
+        if (!expense || savedWhole(formApi, value)) onOpenChange(false);
         say(PLANS_ANSWERS, expense ? "split.saved" : "split.added");
       } catch (error) {
         showRefusal(formApi, error, EXPENSE_FIELD_OF_REASON, "plans");

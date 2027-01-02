@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { draftKey } from "@tokuly/core/drafts";
+import { useComposerField } from "#/components/message/field";
 import { forgetKept, rememberSession } from "#/features/session/kept";
 import { files } from "#/testing/files";
 import { clearDrafts, loadDraft, saveDraft, useDrafts, useDraftsKept } from "../drafts";
@@ -61,6 +62,23 @@ describe("a chat draft on the device", () => {
     await leave(running);
     expect(keptFile("main")).toContain("あとで送る");
     expect([...files.values()].join()).not.toContain("ひみつのつづき");
+  });
+
+  it("of a secret message's change is not on the device either, with more typed while it is being saved", async () => {
+    const running = await start();
+    const draft = draftKey.message({ id: "m1", conversationId: "s1" }, true);
+    const { result } = await renderHook(() => useComposerField({ draft, initial: "まえ" }));
+    await act(() => result.current.typed("ひみつ"));
+    const sent = result.current;
+    await act(() => result.current.typed("ひみつ、もっと"));
+    await act(() => void expect(sent.saved()).toBe(false));
+    await settled();
+    expect(result.current.text).toBe("ひみつ、もっと");
+    expect(loadDraft(draft)).toBe("ひみつ、もっと");
+    saveDraft("c1", "あとで送る");
+    await leave(running);
+    expect(keptFile("main")).toContain("あとで送る");
+    expect([...files.values()].join()).not.toContain("ひみつ");
   });
 
   it("goes from the device once it is sent or emptied", async () => {

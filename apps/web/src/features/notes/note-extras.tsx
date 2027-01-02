@@ -6,6 +6,7 @@ import { formatNumber } from "@tokuly/core/format";
 import {
   deleteNote,
   editChanges,
+  editOf,
   editRequest,
   noteEditsQuery,
   noteQueries,
@@ -24,7 +25,7 @@ import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Heading } from "#/components/ui/block";
 import { Dialog } from "#/components/ui/dialog";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { BotMentionHint } from "#/features/chat/bot";
@@ -39,15 +40,14 @@ import { noteDateTime } from "./time";
 export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
+  const opened = editOf(note);
   const form = useAppForm({
-    defaultValues: {
-      text: note.text,
-      warning: note.contentWarningText,
-      adultsOnly: note.adultsOnly,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       try {
-        const { note: updated } = await noteClient().editNote(editRequest(note, value));
+        const { note: updated } = await noteClient().editNote(
+          editRequest(note, value, changedFrom(formApi, opened)),
+        );
         if (updated)
           patchNote(queryClient, note.id, (current) => ({
             ...updated,
@@ -56,13 +56,15 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
           }));
         void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
         say(NOTES_ANSWERS, "edit.saved");
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, NOTE_EDIT_FIELD_OF_REASON, "notes");
       }
     },
   });
-  const changed = useStore(form.store, ({ values }) => editChanges(note, values));
+  const changed = useStore(form.store, ({ values }) =>
+    editChanges(changedFrom(form, opened), values),
+  );
   const text = useStore(form.store, ({ values }) => values.text);
   return (
     <form.AppForm>

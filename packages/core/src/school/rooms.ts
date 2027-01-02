@@ -115,8 +115,12 @@ export function createRoomRequest(
 }
 
 /** Changing the kind of timer restarts its cycle, so it is only sent when it changed. */
-export function updateRoomRequest(room: school.StudyRoom, form: RoomForm) {
-  const mode = roomFormOf(room).mode;
+export function updateRoomRequest(
+  room: school.StudyRoom,
+  form: RoomForm,
+  /** The kind of timer it has now: only another one is sent. */
+  mode: RoomForm["mode"] = roomFormOf(room).mode,
+) {
   return {
     roomId: room.id,
     title: form.title.trim(),

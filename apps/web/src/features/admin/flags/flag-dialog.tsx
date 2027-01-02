@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { UserHandle, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { NumberInput } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Slider } from "#/components/ui/slider";
 import { SwitchRow } from "#/components/ui/switch";
@@ -29,14 +29,15 @@ export function FlagDialog({
   const { t } = useTranslation(["admin", "common"]);
   const queryClient = useQueryClient();
   const rolloutId = useId();
+  const opened = {
+    name: flag?.name ?? "",
+    description: flag?.description ?? "",
+    enabled: flag?.enabled ?? false,
+    rollout: flag?.rolloutPercent ?? 100,
+    allowed: (flag?.allowUsers ?? []) as common.UserSummary[],
+  };
   const form = useAppForm({
-    defaultValues: {
-      name: flag?.name ?? "",
-      description: flag?.description ?? "",
-      enabled: flag?.enabled ?? false,
-      rollout: flag?.rolloutPercent ?? 100,
-      allowed: (flag?.allowUsers ?? []) as common.UserSummary[],
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       const shared = {
         description: value.description.trim(),
@@ -46,7 +47,7 @@ export function FlagDialog({
       const after = value.allowed.map((user) => user.id);
       try {
         if (flag) {
-          const before = flag.allowUsers.map((user) => user.id);
+          const before = changedFrom(formApi, opened).allowed.map((user) => user.id);
           await flagClient().updateFlag({
             name: flag.name,
             ...shared,
@@ -60,7 +61,7 @@ export function FlagDialog({
             allowUserIds: after,
           });
         toast.success(t(flag ? "admin:flags.toast.updated" : "admin:flags.toast.created"));
-        onOpenChange(false);
+        if (!flag || savedWhole(formApi, value)) onOpenChange(false);
         void queryClient.invalidateQueries({ queryKey: ["admin"] });
       } catch (error) {
         showRefusal(

@@ -14,7 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ColorSwatches } from "#/components/color-swatches";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { goesOn, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { AudienceRow, NS, type PartProps, SaveBar, usePart } from "./shared";
@@ -56,7 +56,7 @@ export function AboutPart({ extras }: PartProps) {
           },
           value.visibility,
         );
-        if (stored) formApi.reset(valuesOf(stored));
+        if (stored) goesOn(formApi, value, valuesOf(stored));
       } catch (error) {
         showRefusal(formApi, error, ABOUT_FIELD_OF_REASON, NS);
       }

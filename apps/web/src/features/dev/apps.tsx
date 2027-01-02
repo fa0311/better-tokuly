@@ -11,7 +11,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Fact, Facts } from "#/components/ui/facts";
-import { reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/form";
+import { goesOn, reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -432,7 +432,7 @@ function AppDetail({ app }: { app: dev.App }) {
       try {
         const response = await appClient().updateApp({ appId: app.id, ...editable });
         store(response.app);
-        if (response.app) formApi.reset(valuesOf(response.app));
+        if (response.app) goesOn(formApi, value, valuesOf(response.app));
         toast.success(t("apps.saved"));
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, "dev");

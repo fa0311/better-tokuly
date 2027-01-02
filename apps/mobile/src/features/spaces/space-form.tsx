@@ -21,7 +21,14 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
-import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  reasonOf,
+  SentFields,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { PickerSheet } from "#/components/picker-sheet";
@@ -132,7 +139,7 @@ export function SpaceFields({
           );
           if (!answer) return;
           void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-          onDone();
+          if (savedWhole(formApi, value)) onDone();
           return void say(SPACES_ANSWERS, "toast.saved");
         }
         const made = {

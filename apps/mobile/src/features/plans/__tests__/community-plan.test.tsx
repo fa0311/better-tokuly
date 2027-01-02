@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, community, create, fromDate, plans } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { CommunityPlansScreen } from "#/features/community/plans-screen";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { firstChange } from "#/testing/leaving";
+import { asksToLeave, firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlanEditScreen } from "../plan-edit-screen";
@@ -226,6 +226,50 @@ describe("a community's plans", () => {
     expect(sent).toMatchObject({ planId: "e1", title: "夕練" });
     for (const same of ["description", "time", "place", "online", "capacity", "coverAssetId"])
       expect(sent[same]).toBeUndefined();
+  });
+
+  it("stays open with what was typed while it was being saved, and sends only that the next time", async () => {
+    const answers: (() => void)[] = [];
+    const updatePlan = jest.fn(
+      (_: unknown) => new Promise((resolve) => void answers.push(() => resolve({ plan: mine }))),
+    );
+    plansOf(mine, { updatePlan });
+    await show(<PlanEditScreen planId="e1" />);
+    const title = await screen.findByTestId("plan-form-title");
+    await fireEvent.changeText(title, "夕練");
+    await fireEvent.press(screen.getByTestId("plan-save"));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await fireEvent.changeText(screen.getByTestId("plan-form-description"), "ラケットも");
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(screen.getByTestId("plan-save")).toBeEnabled());
+    expect(router.back).not.toHaveBeenCalled();
+    expect(asksToLeave()).toBe(true);
+    await fireEvent.press(screen.getByTestId("plan-save"));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(updatePlan.mock.lastCall?.[0]).toEqual({ planId: "e1", description: "ラケットも" });
+    await act(async () => answers[1]!());
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+  });
+
+  it("keeps what is typed beside an answer while that is on its way", async () => {
+    let answer = () => {};
+    const going = create(plans.PlanSchema, { ...facts, myRsvp: plans.Rsvp.GOING });
+    const respondToPlan = jest.fn(
+      (_: unknown) =>
+        new Promise((resolve) => {
+          answer = () => resolve({ plan: going, rsvp: plans.Rsvp.GOING });
+        }),
+    );
+    plansOf(going, { respondToPlan });
+    await show(<PlanScreen planId="e1" />);
+    const comment = await screen.findByTestId("plan-rsvp-comment");
+    await fireEvent.changeText(comment, "いくよ");
+    await fireEvent.press(screen.getByTestId("plan-rsvp-save-comment"));
+    await waitFor(() => expect(respondToPlan).toHaveBeenCalled());
+    await fireEvent.changeText(comment, "いくよ、おくれるかも");
+    await act(async () => answer());
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(screen.getByTestId("plan-rsvp-comment")).toHaveDisplayValue("いくよ、おくれるかも");
   });
 
   it("calls it off with its reason, and removes it once that is confirmed", async () => {

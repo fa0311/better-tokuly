@@ -18,7 +18,7 @@ import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { voice } from "#/features/voice";
@@ -114,7 +114,7 @@ export function SpaceFields({
         // A room just made: nothing reads it yet (an edit's answer was stored as it came).
         if (!space) rememberSpace(queryClient, saved);
         void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-        onDone();
+        if (!space || savedWhole(formApi, value)) onDone();
         if (space) return void say(SPACES_ANSWERS, "toast.saved");
         if ("credentials" in response) {
           void navigate({ to: "/spaces/$spaceId", params: { spaceId: saved.id } });

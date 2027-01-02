@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { useUnsavedForm } from "#/components/leave-guard";
 import { FieldMessage } from "#/components/ui/field";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { goesOn, refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient, profileClient } from "#/lib/api";
@@ -61,13 +61,6 @@ export function ProfileForm({ me }: { me: identity.Me }) {
           },
         });
       }
-      // Show what the server stored (it trims); the form starts clean from there.
-      form.reset({
-        displayName: saved?.user?.displayName ?? "",
-        handle: newHandle,
-        bio: saved?.bio ?? "",
-        schoolName: changes.schoolName ?? savedSchool,
-      });
       void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
       say(SETTINGS_ANSWERS, "profile.saved");
     },
@@ -85,7 +78,15 @@ export function ProfileForm({ me }: { me: identity.Me }) {
       // The school counts as changed only once edited: it may have arrived after the form was touched.
       const schoolEdited = formApi.getFieldMeta("schoolName")?.isDirty === true;
       try {
-        await save.mutateAsync(profileChanges(value, me, savedSchool, schoolEdited));
+        const changes = profileChanges(value, me, savedSchool, schoolEdited);
+        const { me: saved } = await save.mutateAsync(changes);
+        // Show what the server stored (it trims); the form goes on from there.
+        goesOn(formApi, value, {
+          displayName: saved?.user?.displayName ?? "",
+          handle: saved?.user?.handle ?? currentHandle,
+          bio: saved?.bio ?? "",
+          schoolName: changes.schoolName ?? savedSchool,
+        });
       } catch (error) {
         const text = refuseFields(form, error, PROFILE_FIELD_OF_REASON, "settings");
         if (text) toast.error(text);

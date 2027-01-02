@@ -36,7 +36,7 @@ import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { changedFrom, refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -641,16 +641,16 @@ function StampEditor({
   });
   const form = useAppForm({
     defaultValues: opened,
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       try {
         await studioClient().updateStamp({
           stampId: ref.id,
-          ...stampTextChanges(opened, value),
+          ...stampTextChanges(changedFrom(formApi, opened), value),
         });
         // The answer carries only the stamp; the pack is read again so every copy of it agrees.
         await packChanged(queryClient, undefined);
         say(STAMPS_ANSWERS, "toast.renamed");
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         const message = refuseFields(form, error, STAMP_META_FIELDS, "stamps");
         if (message) toast.error(message);
@@ -663,7 +663,8 @@ function StampEditor({
       onChanged(response.pack);
       say(STAMPS_ANSWERS, "toast.coverSet");
       // What was typed is still to be saved.
-      if (Object.keys(stampTextChanges(opened, form.state.values)).length === 0) onClose();
+      if (Object.keys(stampTextChanges(changedFrom(form, opened), form.state.values)).length === 0)
+        onClose();
     },
     onError,
   });

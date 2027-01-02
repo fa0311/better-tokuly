@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -43,15 +43,19 @@ export function PinDialog({
   const queryClient = useQueryClient();
   const pin = async (note: { text: string; url: string }) => {
     await answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...note }));
-    onOpenChange(false);
     say(SPACES_ANSWERS, note.text || note.url ? "toast.pinned" : "toast.unpinned");
   };
-  const unpin = useMutation({ mutationFn: () => pin({ text: "", url: "" }), onError: fail });
+  const unpin = useMutation({
+    mutationFn: () => pin({ text: "", url: "" }),
+    onSuccess: () => onOpenChange(false),
+    onError: fail,
+  });
   const form = useAppForm({
     defaultValues: { text: space.pin?.text ?? "", url: space.pin?.url ?? "" },
     onSubmit: async ({ value, formApi }) => {
       try {
         await pin({ text: value.text.trim(), url: value.url.trim() });
+        if (savedWhole(formApi, value)) onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, PIN_FIELD_OF_REASON, "spaces");
       }

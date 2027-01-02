@@ -4,10 +4,15 @@ import * as v from "valibot";
 import { describe, expect, it, vi } from "vitest";
 import {
   asPressed,
+  changedFrom,
   FORM_OPTIONS,
+  goesOn,
   isBroken,
+  isUnsaved,
+  opensAgain,
   refusedField,
   refuseField,
+  savedWhole,
   shownProblem,
   submitOnce,
   withForm,
@@ -285,4 +290,77 @@ it("knows which forms of a page hold what was not saved", () => {
   expect(withForm(both, "name", true)).toHaveLength(2);
   expect(withForm(both, "name", false)).toEqual(["links"]);
   expect(withForm(["links"], "links", false)).toEqual([]);
+});
+
+describe("a form whose change was saved", () => {
+  const opened = { first: "a", last: "b" };
+  /** A form that changes something, and what a save of it meets: `meanwhile` happens while it is on its way. */
+  const changes = (
+    meanwhile: (form: ReturnType<typeof make>) => void,
+    after: (form: ReturnType<typeof make>, sent: typeof opened) => void,
+  ) => {
+    const form = make(async (sent) => {
+      await Promise.resolve();
+      meanwhile(form);
+      after(form, sent);
+    });
+    return form;
+  };
+  const make = (send: (sent: typeof opened) => Promise<void>) => {
+    const form = new FormApi({
+      ...FORM_OPTIONS,
+      defaultValues: opened,
+      onSubmit: ({ value }) => send(value),
+    });
+    form.mount();
+    return form;
+  };
+
+  it("closes when nothing was typed since, also when it was typed and taken back", async () => {
+    const closes = vi.fn();
+    const form = changes(
+      () => {
+        form.setFieldValue("first", "cat");
+        form.setFieldValue("first", "ca");
+      },
+      (api, sent) => closes(savedWhole(api, sent)),
+    );
+    form.setFieldValue("first", "ca");
+    await form.handleSubmit();
+    expect(closes).toHaveBeenCalledExactlyOnceWith(true);
+    expect(changedFrom(form, opened)).toBe(opened);
+  });
+
+  it("stays with all of it otherwise, and is changed from what was saved", async () => {
+    const closes = vi.fn();
+    const form = changes(
+      () => form.setFieldValue("first", "a"),
+      (api, sent) => closes(savedWhole(api, sent)),
+    );
+    form.setFieldValue("first", "cat");
+    await form.handleSubmit();
+    expect(closes).toHaveBeenCalledExactlyOnceWith(false);
+    expect(changedFrom(form, opened)).toEqual({ first: "cat", last: "b" });
+    // Back at the words it was opened with, and those are not what the server has.
+    expect(form.state.isDefaultValue).toBe(true);
+    expect(isUnsaved(form)).toBe(true);
+    form.setFieldValue("first", "cat");
+    expect(isUnsaved(form)).toBe(false);
+    opensAgain(form);
+    form.reset();
+    expect(isUnsaved(form)).toBe(false);
+    expect(changedFrom(form, opened)).toBe(opened);
+  });
+
+  it("goes on from what was stored, with what was typed since", async () => {
+    const form = changes(
+      () => form.setFieldValue("last", "dog"),
+      (api, sent) => goesOn(api, sent, { first: "cat", last: "b" }),
+    );
+    form.setFieldValue("first", " cat ");
+    await form.handleSubmit();
+    expect(form.state.values).toEqual({ first: "cat", last: "dog" });
+    // Typed: what is read again does not write over it.
+    expect(form.state.isTouched).toBe(true);
+  });
 });

@@ -17,7 +17,13 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
-import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
+import {
+  changedFrom,
+  refuseFields,
+  savedWhole,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { Gone, NotRead, notRead, Row, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { ScrollView } from "#/components/scroll-view";
@@ -300,7 +306,6 @@ function PersonalStamp({
     done: ({ stamp: saved }) => {
       if (saved) patchStamp(queryClient, stampId, saved);
       void refreshHoldings(queryClient);
-      onClose();
       say(STAMPS_ANSWERS, "toast.renamed");
     },
   });
@@ -322,7 +327,8 @@ function PersonalStamp({
     onSubmit: async ({ value, formApi }) => {
       setProblem(undefined);
       try {
-        await save.send(stampTextChanges(before, value));
+        const sent = await save.send(stampTextChanges(changedFrom(formApi, before), value));
+        if (sent && savedWhole(formApi, value)) onClose();
       } catch (error) {
         setProblem(refuseFields(formApi, error, STAMP_META_FIELDS, NS));
       }
@@ -332,7 +338,7 @@ function PersonalStamp({
   const busy = submitting || remove.isPending;
   const unchanged = useStore(
     form.store,
-    (state) => Object.keys(stampTextChanges(before, state.values)).length === 0,
+    (state) => Object.keys(stampTextChanges(changedFrom(form, before), state.values)).length === 0,
   );
   useBusy(busy, onBusy);
   return (

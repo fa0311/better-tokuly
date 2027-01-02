@@ -7,7 +7,7 @@ import { postMoment } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
 import { pushes } from "./races";
 import { createChannel, createStream } from "./streams";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import { type Account, befriend, createAccount, expect, rpc, saved, test } from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // Words typed where something is answered are kept until they are sent, one draft per thing answered, and
@@ -159,7 +159,11 @@ const PLACES: Record<string, Place> = {
         .filter({ has: page.getByTestId("editing-bar") })
         .getByRole("textbox"),
     open: async (page) => {
-      await page.getByTestId("message").getByText("さいしょのひとこと").click({ button: "right" });
+      // Its own words, or those it was changed to.
+      await page
+        .getByTestId("message")
+        .getByText(/^(さいしょのひとこと|まだとちゅう)/)
+        .click({ button: "right" });
       await page.getByRole("menuitem", { name: "編集" }).click();
     },
     send: (page) => page.getByRole("button", { name: "保存", exact: true }).click(),
@@ -346,6 +350,7 @@ for (const [what, method] of [
 for (const [what, method] of [
   ["new words for one's own comment", `${COMMENTS}/UpdateComment`],
   ["new words for one's own answer in a thread", `${BOARD}/UpdateReply`],
+  ["new words for one's own message", "tokuly.chat.v1.MessageService/EditMessage"],
 ] as const)
   test(`${what} stay in the field whole when more is typed while they are being saved`, async ({
     page,
@@ -369,7 +374,9 @@ for (const [what, method] of [
     await expect(field(page)).toHaveValue("まだとちゅう、それと");
     await send!(page);
     await expect(field(page)).toBeHidden();
-    await expect(page.getByText("まだとちゅう、それと").first()).toBeVisible();
+    await expect(
+      page.getByText("まだとちゅう、それと").filter({ visible: true }).first(),
+    ).toBeVisible();
   });
 
 test("a thread's change stays open when more of it is changed while it is being saved", async ({
@@ -402,6 +409,111 @@ test("a thread's change stays open when more of it is changed while it is being 
   await expect(dialog).toBeHidden();
   await expect(page.getByText("まだとちゅう、それと")).toBeVisible();
 });
+
+/** Forms of typed words that change something: where each is, and what tells its server. */
+const FORMS: Record<
+  string,
+  {
+    path(request: APIRequestContext, me: Account): Promise<string>;
+    /** Opens the form and gives back what it is in; a page has it from the start. */
+    open(page: Page): Promise<Locator>;
+    words(form: Locator): Locator;
+    save: string;
+    method: string;
+    /** It is a page, which stays once it is saved. */
+    page?: true;
+  }
+> = {
+  "a note": {
+    path: async (request, me) => {
+      const { version } = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, me);
+      await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, me);
+      await rpc(request, `${NOTES}/CreateNote`, { text: "さいしょのノート" }, me);
+      return `/u/${me.handle}`;
+    },
+    open: async (page) => {
+      const note = page.getByTestId("note").first();
+      await note.getByRole("button", { name: "メニュー" }).click();
+      await page.getByRole("menuitem", { name: "編集する" }).click();
+      return page.getByRole("dialog");
+    },
+    words: (form) => form.getByRole("textbox").first(),
+    save: "保存する",
+    method: `${NOTES}/EditNote`,
+  },
+  "a plan": {
+    path: async (request, me) => {
+      const service = "tokuly.plans.v1.PlanService";
+      const { plan } = await rpc<{ plan: { id: string } }>(
+        request,
+        `${service}/CreatePlan`,
+        { title: "カラオケ" },
+        me,
+      );
+      return `/plans/${plan.id}`;
+    },
+    open: async (page) => {
+      await page.getByRole("button", { name: "予定のメニュー" }).click();
+      await page.getByRole("menuitem", { name: "編集する" }).click();
+      return page.getByRole("dialog", { name: "予定を編集" });
+    },
+    words: (form) => form.getByLabel("なにする？"),
+    save: "保存する",
+    method: "tokuly.plans.v1.PlanService/UpdatePlan",
+  },
+  "a broadcast": {
+    path: async (request, me) => {
+      const channelId = await createChannel(request, me);
+      const { shortId } = await createStream(request, me, { channelId });
+      return `/studio/live/${shortId}`;
+    },
+    open: async (page) => {
+      await page.getByRole("button", { name: "設定", exact: true }).click();
+      return page.getByRole("dialog").filter({ has: page.getByTestId("stage-settings") });
+    },
+    words: (form) => form.getByLabel("説明"),
+    save: "保存する",
+    method: "tokuly.live.v1.LiveStreamService/UpdateStream",
+  },
+  "one's own profile": {
+    path: async () => "/settings/profile",
+    // The first form of the page; those of the profile book are under it.
+    open: async (page) => page.getByRole("main").locator("form").first(),
+    words: (form) => form.getByLabel("ひとこと", { exact: true }),
+    save: "保存する",
+    method: "tokuly.identity.v1.AccountService/UpdateProfile",
+    page: true,
+  },
+};
+for (const [what, { path, open, words, save, method, page: stays }] of Object.entries(FORMS))
+  test(`the form of ${what} keeps what is typed while it is being saved`, async ({
+    page,
+    server,
+    me,
+    request,
+  }) => {
+    await page.goto(await path(request, me));
+    const form = await open(page);
+    const send = form.getByRole("button", { name: save, exact: true });
+    await words(form).fill("まだとちゅう");
+    const answers = await holdAnswers(server, method);
+    await send.click();
+    await expect.poll(answers.held).toBe(1);
+    await words(form).fill("まだとちゅう、それと");
+    await answers.release();
+    await expect(words(form)).toHaveValue("まだとちゅう、それと");
+    if (!stays) {
+      // Nothing keeps these words: closing over them asks.
+      await page.keyboard.press("Escape");
+      await expect(question(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(question(page)).toBeHidden();
+    }
+    await saved(page, method, () => send.click());
+    if (!stays) await expect(form).toBeHidden();
+    await page.reload();
+    await expect(words(await open(page))).toHaveValue("まだとちゅう、それと");
+  });
 
 const BOX = "tokuly.ask.v1.QuestionBoxService";
 for (const [what, method] of [

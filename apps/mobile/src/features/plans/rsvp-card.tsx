@@ -88,7 +88,10 @@ function Answer({
   const refused = planOffers(plan, c, { surface: "page", client: "app" }).own.find(
     ({ dimmed }) => dimmed,
   )?.dimmed;
-  const answers = useMyAnswer(plan, () => setComment(null));
+  const answers = useMyAnswer(plan, (sent) =>
+    // What was typed since stays, for another answer.
+    setComment((now) => (now === sent ? null : now)),
+  );
 
   const current = plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp;
   const counts: Record<number, number> = {

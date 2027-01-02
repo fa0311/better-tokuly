@@ -19,7 +19,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { reasonOf, showRefusal, useAppForm } from "#/components/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { Section } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
@@ -84,6 +84,7 @@ function StatusSheet({
 }) {
   const { t } = useTranslation("settings");
   const query = useQueryClient();
+  /** False for an account that left meanwhile. */
   const send = async (emoji: string, text: string, expiresInSeconds: number) => {
     const done = await asAccount(async (account) => {
       const response = await account.api
@@ -94,13 +95,16 @@ function StatusSheet({
         state.status === "signedIn" && adoptMe(account, { ...state.me, status: response.status })
       );
     });
-    if (!done) return;
+    if (!done) return false;
     void query.invalidateQueries({ queryKey: profileKeys.profiles });
     say(SETTINGS_ANSWERS, emoji || text ? "profile.status.saved" : "profile.status.cleared");
-    onClose();
+    return true;
   };
   const clear = useMutation({
     mutationFn: () => send("", "", 0),
+    onSuccess: (done) => {
+      if (done) onClose();
+    },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
   const form = useAppForm({
@@ -111,7 +115,9 @@ function StatusSheet({
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await send(lastTwoEmoji(value.emoji), value.text.trim(), statusSeconds(value.duration));
+        const { emoji, text, duration } = value;
+        const done = await send(lastTwoEmoji(emoji), text.trim(), statusSeconds(duration));
+        if (done && savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, { STATUS_INVALID: "text" }, "settings");
       }

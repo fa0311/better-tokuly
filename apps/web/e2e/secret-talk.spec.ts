@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { build, type Rolldown } from "vite";
+import { holdAnswers } from "./answers";
 import { keepAsIs } from "./media";
 import { expectViewerReadOverWhite } from "./readable";
 import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
@@ -59,7 +60,10 @@ async function secretTalk(request: APIRequestContext, me: Account) {
 const DAY_MS = 24 * 3600 * 1000;
 
 async function openActions(page: Page, text: string) {
-  await page.getByTestId("message").getByText(text).first().click({ button: "right" });
+  const message = page.getByTestId("message").filter({ hasText: text }).first();
+  // One still on its way has no such menu, and is drawn anew once it arrived.
+  await expect(message).not.toHaveAttribute("data-pending");
+  await message.getByText(text).first().click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
 }
 
@@ -247,6 +251,33 @@ test("new words for one's own message are written nowhere, and go with the page"
   await page.reload();
   await edit();
   await expect(field).toHaveValue("さいしょのひとこと");
+});
+
+test("what is typed while a message is being changed stays in the field, and is written nowhere", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
+  const { conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  await say(page, "さいしょのひとこと");
+  await openActions(page, "さいしょのひとこと");
+  await page.getByRole("menuitem", { name: "編集" }).click();
+  const field = page.getByTestId("composer").getByRole("textbox");
+  await field.fill("ひみつのとちゅう");
+  const answers = await holdAnswers(server, "tokuly.chat.v1.SecretTalkService/SendEncrypted");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(answers.held).toBe(1);
+  await field.press("End");
+  await field.pressSequentially("、それと");
+  await answers.release();
+  await expect(page.getByTestId("editing-bar")).toBeVisible();
+  await expect(field).toHaveValue("ひみつのとちゅう、それと");
+  const stored = await page.evaluate(() =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
+  );
+  expect(stored).not.toContain("ひみつのとちゅう");
 });
 
 test("a message shows once it is decrypted, and says that it is there when that takes long", async ({

@@ -100,14 +100,15 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
       asCountdownViewer((service) =>
         service.updateAnniversary({ anniversaryId: anniversary.id, ...change }),
       ),
-    onSuccess: (response) => {
+    onSuccess: (response, asked) => {
       const changed = response?.anniversary;
       if (!changed) return;
       queryClient.setQueryData<plans.Anniversary[]>(planKeys.anniversaries, (list) =>
         list?.map((item) => (item.id === changed.id ? changed : item)),
       );
       refresh();
-      setTitle(null);
+      // What was typed of the name since stays, for another save.
+      setTitle((now) => (now?.trim() === asked.title ? null : now));
       say(PLANS_ANSWERS, "anniv.saved");
     },
     onError: showPlanError,

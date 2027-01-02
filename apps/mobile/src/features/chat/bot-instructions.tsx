@@ -10,7 +10,7 @@ import { Text, View } from "react-native";
 import * as v from "valibot";
 import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -135,7 +135,8 @@ function InstructionsForm({
           );
           if (!answer) return;
           say(CHAT_ANSWERS, "bot.instructions.saved");
-          onDone();
+          if (savedWhole(formApi, value)) return onDone();
+          if (answer.instructions) setBase(answer.instructions);
           return;
         } catch (refusal) {
           // Somebody else saved meanwhile: theirs is shown, and the person decides.
