@@ -108,6 +108,35 @@ async fn a_run_that_lost_its_claim_stops_and_writes_nothing() {
     assert_eq!(row().await, (AssetStatus::ASSET_STATUS_PROCESSING as i32, 2, true, false));
 }
 
+/// As phones record: 30 pictures a second that are 29.8, or fewer once it gets dark.
+#[tokio::test]
+async fn a_video_gets_every_size_whatever_the_times_of_its_pictures() {
+    let h = start().await;
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    for (name, rate, times) in
+        [("almost-30.mp4", "29.8", "PTS"), ("dark.mp4", "30", "if(lt(N,75),N/30,2.5+(N-75)/24)/TB")]
+    {
+        let path = dir.path().join(name);
+        let source = format!("testsrc2=size=1280x720:rate={rate}:duration=5");
+        let times = format!("settb=1/90000,setpts='{times}'");
+        let encode = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"];
+        let mut args = vec!["-f", "lavfi", "-i", &source, "-vf", &times];
+        args.extend(["-fps_mode", "passthrough", "-enc_time_base", "1/90000"]);
+        args.extend(encode);
+        let out = path.to_string_lossy();
+        args.push(&out);
+        ffmpeg(&args).await;
+
+        let uploaded = upload_video(&h, &alice, AssetPurpose::ASSET_PURPOSE_VIDEO, &path).await;
+        h.media.process_now(asset_id(&uploaded)).await.unwrap();
+        let asset = h.get_asset(&alice, &uploaded.id).await.unwrap();
+        assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{name}: {}", asset.error);
+        let heights: Vec<_> = asset.video.as_option().unwrap().renditions.iter().map(|made| made.height).collect();
+        assert_eq!(heights, [720, 480, 360, 240], "{name}");
+    }
+}
+
 #[tokio::test]
 async fn video_becomes_hls_with_poster_storyboard_preview_and_mp4() {
     let h = start().await;
