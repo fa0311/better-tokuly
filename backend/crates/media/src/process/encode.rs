@@ -468,33 +468,26 @@ fn force_key_frames() -> [String; 2] {
     ["-force_key_frames".to_owned(), format!("expr:gte(t,n_forced*{SEGMENT_SECONDS})")]
 }
 
-/// The filter graphs that scale the decoded source into `[v0]`, `[v1]`…,
-/// one per rung. Frames are always scaled on the CPU, for hardware encoders
-/// too: the CUDA scaler does not filter before it shrinks, and its small
-/// rungs came out up to 65% larger at a lower VMAF than swscale's.
+/// The filter graph that scales the decoded source into `[v0]`, `[v1]`…,
+/// one per rung: the source's own filters, once → split → one scaler per
+/// rung. Frames are always scaled on the CPU, for hardware encoders too: the
+/// CUDA scaler does not filter before it shrinks, and its small rungs came out
+/// up to 65% larger at a lower VMAF than swscale's.
 ///
-/// ffmpeg runs every graph on a thread of its own, so each rung gets its
-/// own graph and they scale in parallel. Only a source whose frames need
-/// work first (deinterlacing, tone mapping) shares one graph, so that the
-/// work is done once: shared filters → split → one scaler per rung.
-fn ladder_graphs(source: &Source<'_>, rungs: &[Rung], sink: &str) -> Vec<String> {
-    let input = format!("[0:{}]", source.video.index);
-    let shared = source.frame_filters();
-    if shared.is_empty() {
-        return rungs
-            .iter()
-            .enumerate()
-            .map(|(index, rung)| format!("{input}{}[v{index}]", rung_filter(rung, sink)))
-            .collect();
-    }
-    let mut graph = format!("{input}{shared}split={}", rungs.len());
+/// One graph for all rungs, never one each: ffmpeg 9.1 runs every graph on a
+/// thread of its own, and three or more with an `fps` filter wait for each
+/// other for good where the source's frame rate is not exactly the one asked
+/// for (a phone's 29.8). One graph is as fast: its scalers and the encoders
+/// have threads of their own.
+fn ladder_graph(source: &Source<'_>, rungs: &[Rung], sink: &str) -> String {
+    let mut graph = format!("[0:{}]{}split={}", source.video.index, source.frame_filters(), rungs.len());
     for index in 0..rungs.len() {
         graph.push_str(&format!("[s{index}]"));
     }
     for (index, rung) in rungs.iter().enumerate() {
         graph.push_str(&format!(";[s{index}]{}[v{index}]", rung_filter(rung, sink)));
     }
-    vec![graph]
+    graph
 }
 
 /// `-threads N` for encoders and filters, when a limit is configured.
@@ -526,10 +519,9 @@ fn ladder_args(
     let sink = hardware.map_or("format=yuv420p", Hardware::sink);
     let mut args = Args::new()
         .args(hardware.map(Hardware::device_args).unwrap_or_default())
-        .input_up_to(source.path, source.limit);
-    for graph in ladder_graphs(source, rungs, sink) {
-        args = args.arg("-filter_complex").arg(graph);
-    }
+        .input_up_to(source.path, source.limit)
+        .arg("-filter_complex")
+        .arg(ladder_graph(source, rungs, sink));
     for index in 0..rungs.len() {
         args = args.arg("-map").arg(format!("[v{index}]"));
     }
@@ -1244,7 +1236,7 @@ mod tests {
         assert!(joined.contains("-protocol_whitelist file -i /work/source"), "{joined}");
         assert!(
             joined.contains(
-                "-filter_complex [0:0]scale=1280:720:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0] -filter_complex [0:0]scale=854:480:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v1] -filter_complex"
+                "-filter_complex [0:0]split=4[s0][s1][s2][s3];[s0]scale=1280:720:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0];[s1]scale=854:480:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v1];[s2]"
             ),
             "{joined}"
         );
@@ -1326,9 +1318,9 @@ mod tests {
             joined(ladder_args(&source, &rungs, &nvenc(), Codec::H264, "veryfast", 0, true, Path::new("/work/hls")));
         assert!(
             joined.contains(
-                "-filter_complex [0:0]scale=1280:720:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0] -filter_complex [0:0]scale=854:480:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v1] -filter_complex"
+                "-filter_complex [0:0]split=4[s0][s1][s2][s3];[s0]scale=1280:720:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0];[s1]scale=854:480:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v1];[s2]"
             ),
-            "scaled on the CPU, a graph per rung: {joined}"
+            "scaled on the CPU, in one graph: {joined}"
         );
         assert!(
             joined.contains("-c:v h264_nvenc -preset p6 -tune hq -rc vbr -b:v 0 -spatial-aq 1 -rc-lookahead 20 -forced-idr 1 -no-scenecut 1 -profile:v high -temporal-aq 1 -bf 3 -b_ref_mode middle -force_key_frames expr:gte(t,n_forced*4)"),
@@ -1384,7 +1376,7 @@ mod tests {
         // The second pass has the last rung and no audio of its own (the
         // master playlist, which we write, ties every rung to the one audio).
         assert!(
-            passes[1].contains("[0:0]scale=426:240:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0]")
+            passes[1].contains("[0:0]split=1[s0];[s0]scale=426:240:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0]")
                 && !passes[1].contains("-c:a"),
             "{}",
             passes[1]
