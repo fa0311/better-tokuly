@@ -116,18 +116,18 @@ async fn the_cut_off_refuses_every_session_made_by_then_and_no_later_one() {
     writer.forget_cut_off().await.unwrap();
     tokio::time::sleep(Duration::from_millis(2)).await;
     assert_eq!(refused(&reader, &old.token).await, "SESSION_REVOKED");
-    assert_eq!(refused(&reader, &writer.issue(old.user, old.session, 0).unwrap().0).await, "SESSION_REVOKED");
+    assert_eq!(refused(&reader, &writer.issue(old.user, old.session, 0).unwrap()).await, "SESSION_REVOKED");
     let new = database.sign_in(&writer, old.user);
     admitted(&reader, &new.token).await;
-    admitted(&reader, &writer.issue(old.user, undated, 0).unwrap().0).await;
+    admitted(&reader, &writer.issue(old.user, undated, 0).unwrap()).await;
 }
 
 #[tokio::test]
 async fn a_token_goes_only_with_a_session_of_its_own_account_that_exists() {
     let Deployment { database, writer, reader, .. } = deployment().await;
     let (alice, bob) = (database.sign_up(&writer), database.sign_up(&writer));
-    assert_eq!(refused(&reader, &writer.issue(alice.user, bob.session, 0).unwrap().0).await, "TOKEN_INVALID");
-    assert_eq!(refused(&reader, &writer.issue(alice.user, Uuid::now_v7(), 0).unwrap().0).await, "SESSION_REVOKED");
+    assert_eq!(refused(&reader, &writer.issue(alice.user, bob.session, 0).unwrap()).await, "TOKEN_INVALID");
+    assert_eq!(refused(&reader, &writer.issue(alice.user, Uuid::now_v7(), 0).unwrap()).await, "SESSION_REVOKED");
     database.accounts.lock().remove(&alice.user);
     writer.forget_accounts(&[alice.user]).await;
     assert_eq!(refused(&reader, &alice.token).await, "SESSION_REVOKED", "the account is gone");
@@ -158,7 +158,7 @@ async fn the_first_use_of_a_rotation_is_told_once() {
     let alice = database.sign_up(&writer);
     let used = || database.sessions.lock()[&alice.session].used_rotation;
     admitted(&reader, &alice.token).await;
-    let next = writer.issue(alice.user, alice.session, 1).unwrap().0;
+    let next = writer.issue(alice.user, alice.session, 1).unwrap();
     admitted(&reader, &alice.token).await;
     assert_eq!(used(), 0);
 

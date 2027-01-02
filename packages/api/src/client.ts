@@ -11,7 +11,7 @@ import {
   type BrowserSession,
   type OwedSignOut,
   type RefreshTokenStore,
-  type ServerClock,
+  type ServerTimeListener,
   Session,
 } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
@@ -37,10 +37,10 @@ export interface ApiOptions {
   /** Shared by the `Api`s of one server (an app with several accounts); its own by default. */
   versionGate?: VersionGate;
   /**
-   * Is told what time it is on the server by every answer and refusal that says so, before whoever asked has it: what is
-   * left until a time it holds is then counted by the server's clock. The session reads from it when its token is due.
+   * Is told what time it is on the server, in milliseconds, by every answer and refusal that says so, before whoever
+   * asked has it: what is left until a time it holds is then counted by the server's clock.
    */
-  clock: ServerClock;
+  onServerTime?: ServerTimeListener;
 }
 
 /** The longest the server is waited for when it is asked whether it is there. */
@@ -109,12 +109,12 @@ export function createApi(options: ApiOptions): Api {
     const begun = reach.begin();
     // Asked without a session: the probe itself, or a refresh.
     const probing = !request.header.has("authorization") && request.service === AuthService;
-    const noteTime = (serverMs: number | undefined) => {
-      if (serverMs !== undefined) options.clock.note(serverMs);
+    const clock = (serverMs: number | undefined) => {
+      if (serverMs !== undefined) options.onServerTime?.(serverMs);
     };
     const notice = (error: unknown) => {
       versionGate.notice(error);
-      noteTime(timeOfRefusal(error));
+      clock(timeOfRefusal(error));
       if (isNoAnswer(error)) reach.missed(begun, probing);
       else if (!request.signal.aborted) reach.answered();
     };
@@ -122,7 +122,7 @@ export function createApi(options: ApiOptions): Api {
       const response = await next(request);
       reach.answered();
       if (response.stream) return { ...response, message: noticing(response.message, notice) };
-      noteTime(timeOfAnswer(response.message));
+      clock(timeOfAnswer(response.message));
       return response;
     } catch (error) {
       notice(error);
@@ -141,7 +141,7 @@ export function createApi(options: ApiOptions): Api {
     options.refreshTokenStore,
     options.owedSignOut,
     options.browserSession,
-    options.clock,
+    options.onServerTime,
   );
 
   const waiting = new WaitingWrites();

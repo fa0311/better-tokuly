@@ -1,4 +1,3 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, identity } from "@tokuly/api";
 import type { OwnPosition } from "@tokuly/core/map";
 import { AppState } from "react-native";
@@ -39,7 +38,7 @@ it("is not sent once its account left while the battery was read", async () => {
     create(identity.AuthResponseSchema, {
       accessToken: "access-alice",
       refreshToken: "rt-alice",
-      accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+      accessTokenExpiresInSeconds: 15 * 60,
       sessionId: "s-alice",
       me: { user: { id: "alice", handle: "alice" } },
     }),

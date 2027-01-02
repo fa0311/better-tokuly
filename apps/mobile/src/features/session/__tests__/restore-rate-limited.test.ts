@@ -1,5 +1,4 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, identity } from "@tokuly/api";
 import { VAULT } from "#/features/session/vault";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
@@ -41,7 +40,7 @@ async function mockServer(input: string, init: { body: Uint8Array }) {
   const answer = create(identity.AuthResponseSchema, {
     accessToken: "access-me",
     refreshToken: `${refreshToken}-2`,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId: "s-me",
     me: { user: { id: "me", handle: "me" } },
   });

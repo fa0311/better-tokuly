@@ -1,5 +1,4 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { create, identity, notify } from "@tokuly/api";
 import { listOf } from "@tokuly/core/stored";
@@ -131,7 +130,7 @@ const signedInAs = (user: string, sessionId: string) =>
   create(identity.AuthResponseSchema, {
     accessToken: `access-${user}`,
     refreshToken: `rt-${user}`,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId,
     me: { user: { id: user, handle: user } },
   });

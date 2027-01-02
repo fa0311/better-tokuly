@@ -95,7 +95,7 @@ async fn a_hello_with_the_token_of_a_refresh_says_that_its_answer_arrived() {
     });
     let tokens = &harness.app.core.tokens;
     tokens.register_source(source.clone());
-    let (token, _) = tokens.issue(alice.id, alice.session_id, 1).unwrap();
+    let token = tokens.issue(alice.id, alice.session_id, 1).unwrap();
     harness.ws().await.hello(&token, true).await;
     assert_eq!(source.used_rotation.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

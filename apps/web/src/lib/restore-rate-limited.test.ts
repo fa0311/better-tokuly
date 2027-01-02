@@ -1,7 +1,5 @@
 import { toBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, createApi, identity, type SessionState } from "@tokuly/api";
-import { serverClock } from "@tokuly/core/server/clock";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -26,7 +24,7 @@ function busyServer(refusals: number, retryAfter = "1") {
     if (refreshes.length <= refusals) return busy();
     const body = create(identity.AuthResponseSchema, {
       accessToken: "token-of-alice",
-      accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+      accessTokenExpiresInSeconds: 15 * 60,
       sessionId: "session-of-alice",
       me: { user: { id: "alice", handle: "alice" } },
     });
@@ -39,12 +37,7 @@ function busyServer(refusals: number, retryAfter = "1") {
 }
 
 function restoring(server: ReturnType<typeof busyServer>) {
-  const api = createApi({
-    baseUrl: "http://api.test",
-    client: "web",
-    clock: serverClock,
-    fetch: server.fetch,
-  });
+  const api = createApi({ baseUrl: "http://api.test", client: "web", fetch: server.fetch });
   const states: SessionState["status"][] = [];
   api.session.subscribe((state) => states.push(state.status));
   return { session: api.session, states };
@@ -57,12 +50,7 @@ afterEach(() => {
 describe("restoring the session while the API is rate-limited", () => {
   it("keeps the session and tries again after Retry-After", async () => {
     const server = busyServer(1);
-    const api = createApi({
-      baseUrl: "http://api.test",
-      client: "web",
-      clock: serverClock,
-      fetch: server.fetch,
-    });
+    const api = createApi({ baseUrl: "http://api.test", client: "web", fetch: server.fetch });
     const states: SessionState["status"][] = [];
     api.session.subscribe((state) => states.push(state.status));
 

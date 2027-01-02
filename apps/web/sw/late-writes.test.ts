@@ -72,7 +72,7 @@ it("sends nothing as another account, nor once the session is over", async () =>
 
 it("asks for none when a page was given one meanwhile, unless it is of another session", async () => {
   const own = server({ accessToken: "at", sessionId: "s1" });
-  const given = pages({ accessToken: "of the page", sessionId: "s1" });
+  const given = pages({ accessToken: "of the page", sessionId: "s1", cameAtMs: 0 });
   expect(await inPlaceOfPages(own.fetch, given.session).sendLate(late)).toBe(true);
   expect(own.asked.map(([path, token]) => [path.split("/").pop(), token])).toEqual([
     ["Like", "Bearer of the page"],
@@ -80,7 +80,7 @@ it("asks for none when a page was given one meanwhile, unless it is of another s
   ]);
 
   const other = server({ accessToken: "at", sessionId: "s1" });
-  const elsewhere = pages({ accessToken: "somebody else's", sessionId: "s2" });
+  const elsewhere = pages({ accessToken: "somebody else's", sessionId: "s2", cameAtMs: 0 });
   expect(await inPlaceOfPages(other.fetch, elsewhere.session).sendLate(late)).toBe(true);
   expect(other.asked[0]).toEqual([RENEWAL, null]);
 });

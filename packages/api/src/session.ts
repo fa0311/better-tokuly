@@ -10,7 +10,6 @@ import {
 } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { untilNextTry } from "./reach.js";
 import { timeOfAnswer } from "./server-time.js";
-import { toMillis } from "./time.js";
 import { versionMismatch } from "./version.js";
 
 /**
@@ -148,26 +147,14 @@ export interface SessionAnswer {
   accessToken?: string;
   sessionId?: string;
   /**
-   * When it came, by the clock of this device, in milliseconds: with the server's own time in it that says how far the
-   * two are apart, also to a tab that hears of it much later.
+   * When it came, by the clock of this device, in milliseconds: how long its token lasts counts from then, and its
+   * `server_time` was the time then, also for a tab that hears of it much later.
    */
-  cameAtMs?: number;
+  cameAtMs: number;
 }
 
-/**
- * The server's clock, as far as this device can tell: the one of the whole app (`@tokuly/core/server/clock`). Whatever
- * ends at a time the server set ends by it, the access token too: a device whose own clock is ahead would take every
- * token for one that ran out.
- */
-export interface ServerClock {
-  /** Is told what time it is on the server, in milliseconds, and what this device's clock said then (now, unless given). */
-  note(serverMs: number, deviceMs?: number): void;
-  /** Now, in milliseconds. */
-  now(): number;
-}
-
-/** That of a session nobody tells the server's time. */
-const DEVICE_CLOCK: ServerClock = { note: () => {}, now: () => Date.now() };
+/** Is told what time it is on the server, in milliseconds, and what this device's clock said then (now, unless given). */
+export type ServerTimeListener = (serverMs: number, deviceMs?: number) => void;
 
 /**
  * How `restore()` waits on a rate limit: `unnamed` when the server names no
@@ -256,7 +243,7 @@ function isUnanswered(error: unknown): error is ConnectError {
  */
 export class Session {
   private accessTokenValue: string | null = null;
-  /** By the server's clock. */
+  /** When the token came and how long it lasts from then (OAuth's `expires_in`), by this device's clock. */
   private expiresAtMs = 0;
   private refreshing: Promise<Refreshed> | null = null;
   private restoring: Promise<boolean> | null = null;
@@ -295,14 +282,14 @@ export class Session {
    *   not recurse into itself).
    * @param owed For a client without a `store`.
    * @param browser For a client whose session others of the same browser refresh too.
-   * @param clock Is told the time of an answer another of them was given; the client tells of its own.
+   * @param onServerTime Is told the time of an answer another of them was given; the client tells of its own.
    */
   constructor(
     transport: Transport,
     private readonly store?: RefreshTokenStore,
     private readonly owed?: OwedSignOut,
     private readonly browser?: BrowserSession,
-    private readonly clock: ServerClock = DEVICE_CLOCK,
+    private readonly onServerTime?: ServerTimeListener,
   ) {
     this.auth = createClient(AuthService, transport);
     browser?.hear((answer) => this.adoptOfAnother(answer));
@@ -347,12 +334,13 @@ export class Session {
       // The browser's cookie is this session's now: nothing is left to end the one before with.
       this.owed?.write(null);
     }
-    return this.adoptUnlessOver(response, this.signOuts, this.signIns);
+    return this.adoptUnlessOver(response, Date.now(), this.signOuts, this.signIns);
   }
 
-  /** Adopts tokens asked for after so many sign-outs and sign-ins, unless there was another since. */
+  /** Adopts tokens that came at `cameAtMs`, asked for after so many sign-outs and sign-ins, unless there was another since. */
   private async adoptUnlessOver(
     response: AuthResponse,
+    cameAtMs: number,
     signOuts: number,
     signIns: number,
   ): Promise<boolean> {
@@ -382,7 +370,7 @@ export class Session {
       if (signIns !== this.signIns) return false;
     }
     this.accessTokenValue = response.accessToken;
-    this.expiresAtMs = toMillis(response.accessTokenExpiresAt);
+    this.expiresAtMs = cameAtMs + response.accessTokenExpiresInSeconds * 1000;
     this.adoptions++;
     // An older answer still to come would put its cookie over the one adopted now.
     this.abortRequests();
@@ -402,13 +390,13 @@ export class Session {
     const starting = current.status === "unknown" && this.underWay.size > 0;
     // Asking by now, it is given a newer one.
     if ((!same && !starting) || this.requests.size > 0 || this.owed?.read()) return;
-    const response = fromJson(AuthResponseSchema, answer as JsonValue, {
+    const { cameAtMs, ...said } = answer;
+    const response = fromJson(AuthResponseSchema, said as JsonValue, {
       ignoreUnknownFields: true,
     });
     const serverMs = timeOfAnswer(response);
-    if (serverMs !== undefined && answer.cameAtMs !== undefined)
-      this.clock.note(serverMs, answer.cameAtMs);
-    await this.adoptUnlessOver(response, this.signOuts, this.signIns);
+    if (serverMs !== undefined) this.onServerTime?.(serverMs, cameAtMs);
+    await this.adoptUnlessOver(response, cameAtMs, this.signOuts, this.signIns);
   }
 
   /** The session went stale: another account became the active one. */
@@ -670,10 +658,10 @@ export class Session {
         if (signOuts === this.signOuts) this.forget(response.sessionId);
         return false;
       }
-      const adopted = await this.adoptUnlessOver(response, signOuts, signIns);
+      const adopted = await this.adoptUnlessOver(response, cameAtMs, signOuts, signIns);
       if (adopted)
         this.browser?.tell({
-          ...(toJson(AuthResponseSchema, response) as SessionAnswer),
+          ...(toJson(AuthResponseSchema, response) as Omit<SessionAnswer, "cameAtMs">),
           cameAtMs,
         });
       return adopted;
@@ -712,7 +700,7 @@ export class Session {
    */
   async accessToken(): Promise<string | null> {
     this.throwIfStale();
-    if (this.accessTokenValue && this.clock.now() < this.expiresAtMs - REFRESH_MARGIN_MS) {
+    if (this.accessTokenValue && Date.now() < this.expiresAtMs - REFRESH_MARGIN_MS) {
       return this.accessTokenValue;
     }
     if (this.current.status === "signedOut") {
@@ -720,7 +708,7 @@ export class Session {
       if (this.owed?.read()) await this.settleOwed();
       return null;
     }
-    if (this.accessTokenValue && this.clock.now() < this.expiresAtMs) {
+    if (this.accessTokenValue && Date.now() < this.expiresAtMs) {
       // Still valid: refresh in the background, use the current one now.
       void this.refresh();
       return this.accessTokenValue;
@@ -738,7 +726,7 @@ export class Session {
    */
   renewalInMs(): number | undefined {
     if (this.stale || !this.accessTokenValue) return undefined;
-    return this.expiresAtMs - REFRESH_MARGIN_MS - this.clock.now();
+    return this.expiresAtMs - REFRESH_MARGIN_MS - Date.now();
   }
 
   /** `refresh()` for a request that cannot go without it: throws the network's error when it is not answered. */
@@ -756,9 +744,7 @@ export class Session {
   /** The access token if one is cached, without refreshing. */
   peekAccessToken(): string | null {
     if (this.stale) return null;
-    return this.accessTokenValue && this.clock.now() < this.expiresAtMs
-      ? this.accessTokenValue
-      : null;
+    return this.accessTokenValue && Date.now() < this.expiresAtMs ? this.accessTokenValue : null;
   }
 
   /**

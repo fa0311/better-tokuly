@@ -226,21 +226,19 @@ impl Tokens {
     }
 
     /// Issues an access token together with the refresh token of `rotation`
-    /// (0: the session's first); returns it with its expiry.
-    pub fn issue(&self, user_id: Uuid, session_id: Uuid, rotation: i32) -> AppResult<(String, Time)> {
+    /// (0: the session's first), good for [`ACCESS_TOKEN_TTL`].
+    pub fn issue(&self, user_id: Uuid, session_id: Uuid, rotation: i32) -> AppResult<String> {
         let now = Utc::now();
-        let expires = now + ACCESS_TOKEN_TTL;
         let claims = Claims {
             sub: user_id,
             sid: session_id,
             iat: now.timestamp(),
-            exp: expires.timestamp(),
+            exp: (now + ACCESS_TOKEN_TTL).timestamp(),
             iss: ISSUER.to_owned(),
             rot: Some(rotation),
         };
-        let token = jsonwebtoken::encode(&Header::new(Algorithm::EdDSA), &claims, &self.inner.encoding)
-            .map_err(|e| AppError::internal(anyhow::anyhow!("jwt encode: {e}")))?;
-        Ok((token, expires))
+        jsonwebtoken::encode(&Header::new(Algorithm::EdDSA), &claims, &self.inner.encoding)
+            .map_err(|e| AppError::internal(anyhow::anyhow!("jwt encode: {e}")))
     }
 
     /// What `token` says, when we signed it and it has not expired. Whether
@@ -723,7 +721,7 @@ mod tests {
         fn sign_in(self: &Arc<Self>) -> (Tokens, String) {
             let tokens = tokens();
             tokens.register_source(self.clone());
-            let (token, _) = tokens.issue(self.user, self.session, 0).unwrap();
+            let token = tokens.issue(self.user, self.session, 0).unwrap();
             (tokens, token)
         }
     }
@@ -803,10 +801,12 @@ mod tests {
     fn a_token_names_its_account_session_and_rotation_and_nothing_else() {
         let t = tokens();
         let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (token, expires_at) = t.issue(user, session, 3).unwrap();
+        let asked_at = Utc::now().timestamp();
+        let token = t.issue(user, session, 3).unwrap();
         let claims = t.read(&token).unwrap();
         assert_eq!((claims.user_id, claims.session_id, claims.rotation), (user, session, Some(3)));
-        assert_eq!(claims.expires_at.timestamp(), expires_at.timestamp());
+        let lasts = claims.expires_at.timestamp() - asked_at - ACCESS_TOKEN_TTL.as_secs() as i64;
+        assert!((0..=1).contains(&lasts), "what the clients are told it lasts: {lasts} s off");
         let payload = jsonwebtoken::dangerous::insecure_decode::<serde_json::Map<String, serde_json::Value>>(&token);
         let mut names: Vec<String> = payload.unwrap().claims.keys().cloned().collect();
         names.sort();
@@ -835,7 +835,7 @@ mod tests {
     #[test]
     fn tokens_from_another_secret_are_rejected() {
         let other = Tokens::new(&Keys::new("ffffffffffffffffffffffffffffffff")).unwrap();
-        let (token, _) = other.issue(Uuid::now_v7(), Uuid::now_v7(), 0).unwrap();
+        let token = other.issue(Uuid::now_v7(), Uuid::now_v7(), 0).unwrap();
         assert_eq!(tokens().read(&token).unwrap_err(), "TOKEN_INVALID");
     }
 
@@ -844,10 +844,10 @@ mod tests {
         const OLD: &str = "0123456789abcdef0123456789abcdef";
         const NEW: &str = "ffffffffffffffffffffffffffffffff";
         let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (old_token, _) = tokens().issue(user, session, 0).unwrap();
+        let old_token = tokens().issue(user, session, 0).unwrap();
         let rotated = Tokens::new(&Keys::new(NEW).with_previous(OLD)).unwrap();
         assert_eq!(rotated.read(&old_token).unwrap().user_id, user);
-        let (new_token, _) = rotated.issue(user, session, 0).unwrap();
+        let new_token = rotated.issue(user, session, 0).unwrap();
         let after = Tokens::new(&Keys::new(NEW)).unwrap();
         assert_eq!(after.read(&new_token).unwrap().user_id, user, "new tokens are signed with the new secret");
         assert_eq!(after.read(&old_token).unwrap_err(), "TOKEN_INVALID");
@@ -856,7 +856,7 @@ mod tests {
     #[tokio::test]
     async fn no_session_is_verified_before_the_domain_that_owns_them_is_there() {
         let t = tokens();
-        let (token, _) = t.issue(Uuid::now_v7(), Uuid::now_v7(), 0).unwrap();
+        let token = t.issue(Uuid::now_v7(), Uuid::now_v7(), 0).unwrap();
         assert!(matches!(t.authenticate(&token).await, AuthState::Invalid(SESSION_UNVERIFIABLE)));
     }
 

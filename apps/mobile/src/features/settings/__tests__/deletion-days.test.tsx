@@ -84,7 +84,7 @@ describe.each([
       create(identity.AuthResponseSchema, {
         accessToken: "at",
         refreshToken: "rt",
-        accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+        accessTokenExpiresInSeconds: 15 * 60,
         sessionId: "s",
         me: { user: { id: "kid" } },
       }),

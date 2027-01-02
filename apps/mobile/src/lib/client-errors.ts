@@ -6,7 +6,6 @@ import {
   type ClientErrorReport,
   createClientErrorReporter,
 } from "@tokuly/core/client-errors";
-import { serverClock } from "@tokuly/core/server/clock";
 import { create } from "zustand";
 import { API_URL, SERVER_URL } from "#/lib/config";
 import { withoutCookies } from "#/lib/fetch";
@@ -64,7 +63,6 @@ function service() {
     baseUrl: API_URL,
     client: apiClientKind,
     fetch: withoutCookies,
-    clock: serverClock,
   });
   api.session.assumeSignedOut();
   return api.service(admin.ClientReportService);

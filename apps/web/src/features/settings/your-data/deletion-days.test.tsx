@@ -43,7 +43,7 @@ async function server(input: RequestInfo | URL): Promise<Response> {
   if (String(input).endsWith("/RefreshToken")) {
     const answer = create(identity.AuthResponseSchema, {
       accessToken: "at",
-      accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+      accessTokenExpiresInSeconds: 15 * 60,
       sessionId: "s",
       me,
     });

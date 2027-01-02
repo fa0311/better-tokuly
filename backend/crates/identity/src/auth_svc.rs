@@ -6,7 +6,13 @@ use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, auth::ClientMeta, events, keys::random_token, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    auth::{ACCESS_TOKEN_TTL, ClientMeta},
+    events,
+    keys::random_token,
+    prelude::*,
+};
 use tokuly_proto::identity::*;
 
 use crate::{
@@ -117,7 +123,7 @@ impl Identity {
         let body = AuthResponse {
             access_token: issued.access_token,
             refresh_token: if meta.is_web { String::new() } else { issued.refresh_token.clone() },
-            access_token_expires_at: ts(issued.access_expires_at),
+            access_token_expires_in_seconds: ACCESS_TOKEN_TTL.as_secs() as i32,
             me: self.me(user).await?.into(),
             session_id: issued.session_id.to_string(),
             ..Default::default()
@@ -962,7 +968,7 @@ impl AuthService for Identity {
             let auth = AuthResponse {
                 access_token: issued.access_token,
                 refresh_token: issued.refresh_token,
-                access_token_expires_at: ts(issued.access_expires_at),
+                access_token_expires_in_seconds: ACCESS_TOKEN_TTL.as_secs() as i32,
                 me: self.me(&user).await?.into(),
                 session_id: issued.session_id.to_string(),
                 ..Default::default()

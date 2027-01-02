@@ -48,7 +48,7 @@ impl Database {
     pub fn sign_in(&self, tokens: &Tokens, user: Uuid) -> SignedIn {
         let session = Uuid::now_v7();
         self.sessions.lock().insert(session, SessionRecord { user_id: user, revoked: false, used_rotation: 0 });
-        SignedIn { user, session, token: tokens.issue(user, session, 0).unwrap().0 }
+        SignedIn { user, session, token: tokens.issue(user, session, 0).unwrap() }
     }
 
     pub fn revoke(&self, session: Uuid) {

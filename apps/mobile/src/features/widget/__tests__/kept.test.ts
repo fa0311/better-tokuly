@@ -57,7 +57,7 @@ const auth = (user: string, refreshToken = `rt-${user}`) =>
   create(identity.AuthResponseSchema, {
     accessToken: `access-${user}`,
     refreshToken,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId: `s-${user}`,
     me: { user: { id: user, handle: user } },
   });
