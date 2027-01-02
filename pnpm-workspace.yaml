@@ -53,9 +53,9 @@ overrides:
 catalog:
   # --- language & tooling ---
   typescript: 7.1.2
-  "@biomejs/biome": 2.6.11
+  "@biomejs/biome": 2.6.12
   turbo: 2.11.17
-  vite: 8.4.5
+  vite: 8.4.6
   vitest: 5.1.2
   "@playwright/test": 1.66.1
   "@types/node": 26.6.12
@@ -78,12 +78,12 @@ catalog:
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0
   babel-plugin-react-compiler: 1.0.0
-  "@vitejs/plugin-react": 6.3.1
+  "@vitejs/plugin-react": 6.4.0
 
   # --- tanstack ---
-  "@tanstack/react-start": 1.170.1
-  "@tanstack/react-router": 1.171.0
-  "@tanstack/router-plugin": 1.170.1
+  "@tanstack/react-start": 1.170.3
+  "@tanstack/react-router": 1.172.1
+  "@tanstack/router-plugin": 1.170.3
   "@tanstack/react-query": 5.108.9
   "@tanstack/query-core": 5.108.9
   "@tanstack/query-persist-client-core": 5.108.9
@@ -97,27 +97,27 @@ catalog:
   "@base-ui/react": 1.10.0
   motion: 15.0.3
   # The icons as data (packages/core); the libraries that draw them stay at the same version.
-  lucide: 1.94.0
-  lucide-react: 1.94.0
-  lucide-react-native: 1.94.0
+  lucide: 1.96.0
+  lucide-react: 1.96.0
+  lucide-react-native: 1.96.0
   clsx: 2.1.1
   tailwind-merge: 3.7.3
   class-variance-authority: 0.7.1
   sonner: 2.0.8
 
   # --- state / data / i18n ---
-  zustand: 5.1.0
+  zustand: 5.1.1
   i18next: 27.2.16
   react-i18next: 18.0.4
   valibot: 1.6.0
-  use-debounce: 10.1.1
+  use-debounce: 10.1.3
   p-retry: 9.0.0
   mediabunny: 1.66.8
 
   # --- maps ---
-  maplibre-gl: 6.23.0
+  maplibre-gl: 6.23.1
   "@protomaps/basemaps": 5.7.2
-  "@maplibre/maplibre-gl-style-spec": 27.6.0
+  "@maplibre/maplibre-gl-style-spec": 27.7.0
   h3-js: 4.5.0
 
   # --- media ---
