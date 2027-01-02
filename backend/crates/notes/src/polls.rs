@@ -381,9 +381,14 @@ impl Notes {
             .execute(&mut *tx)
             .await?;
         self.remote_votes().tally_changed(&mut tx, &TallyChange::ended(poll.note_id)).await?;
-        for user_id in reached.iter().copied().chain(std::iter::once(note.author_id)) {
-            outbound::notify(&mut *tx, &poll_ended(user_id, &note, author.as_ref().map(|a| a.handle.as_str()))).await?;
-        }
+        let handle = author.as_ref().map(|author| author.handle.as_str());
+        let told: Vec<_> = reached
+            .iter()
+            .copied()
+            .chain(std::iter::once(note.author_id))
+            .map(|user_id| poll_ended(user_id, &note, handle))
+            .collect();
+        outbound::notify_all(&mut tx, &told).await?;
         tx.commit().await?;
         self.push_tally(&poll, true).await;
         Ok(true)

@@ -823,8 +823,5 @@ pub async fn reindex(tx: &mut Tx<'_>, emoji_ids: &[Uuid]) -> AppResult<()> {
             .bind(emoji_ids)
             .fetch_all(&mut **tx)
             .await?;
-    for row in &rows {
-        outbound::index(&mut **tx, search_doc(row)).await?;
-    }
-    Ok(())
+    outbound::index_all(tx, rows.iter().map(search_doc)).await
 }

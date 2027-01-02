@@ -211,8 +211,8 @@ impl Stamp {
             .fetch_all(&mut *tx)
             .await?;
         let affected = self.remove_stamps(&mut tx, &stamp_ids, Some(removed.moderator_id)).await?;
-        for user_id in affected {
-            let notice = NotificationRequest::new(
+        let notice = |user_id| {
+            NotificationRequest::new(
                 user_id,
                 "stamp.stamp.removed",
                 Localized::new("スタンプが削除されたよ", "A stamp was removed"),
@@ -221,9 +221,9 @@ impl Stamp {
                     format!("One of your stamps was removed for breaking the rules. Reason: {}", removed.reason),
                 ),
                 tokuly_core::pages::STAMPS,
-            );
-            outbound::notify(&mut *tx, &notice).await?;
-        }
+            )
+        };
+        outbound::notify_all(&mut tx, &affected.into_iter().map(notice).collect::<Vec<_>>()).await?;
         tx.commit().await?;
 
         // The picture must not stay online, nor be turned into a stamp again.

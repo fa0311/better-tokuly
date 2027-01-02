@@ -583,10 +583,12 @@ impl Live {
             let withheld = OwnerSuspended { user_id: owner_id };
             core_events::emit(&mut *tx, OWNER_SUSPENDED, Key::of("user", owner_id), None, &withheld).await?;
         }
-        for current in behind.into_iter().filter(|stream| !stream.is_deleted()) {
-            let updated = StreamRow { suspended, ..current };
-            search::sync_stream(&mut tx, &updated, channels.get(&updated.channel_id)).await?;
-        }
+        let updated: Vec<StreamRow> = behind
+            .into_iter()
+            .filter(|stream| !stream.is_deleted())
+            .map(|stream| StreamRow { suspended, ..stream })
+            .collect();
+        search::sync_streams(&mut tx, &updated, &channels).await?;
         tx.commit().await?;
         self.sync_clips_of(owner_id).await?;
         if suspended {

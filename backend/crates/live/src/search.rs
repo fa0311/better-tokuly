@@ -1,6 +1,8 @@
 //! Search documents: `live` for streams that are upcoming or on air, `clip`
 //! for clips. Only what everyone may find is indexed; everything else is
 //! removed from the index.
+use std::collections::HashMap;
+
 use tokuly_core::{
     outbound::{self, SearchDoc},
     prelude::*,
@@ -16,21 +18,31 @@ use crate::{
 /// `channel` is the stream's channel, read by the caller before it opened
 /// the transaction (nothing here asks the pool for another connection).
 pub async fn sync_stream(tx: &mut Tx<'_>, stream: &StreamRow, channel: Option<&ChannelRow>) -> AppResult<()> {
-    if !stream.is_discoverable() {
-        return outbound::unindex(&mut **tx, "live", stream.id).await;
-    }
+    outbound::index(&mut **tx, stream_doc(stream, channel)).await
+}
+
+/// [`sync_stream`] for each of `streams`, with its channel among `channels`.
+pub async fn sync_streams(
+    tx: &mut Tx<'_>,
+    streams: &[StreamRow],
+    channels: &HashMap<Uuid, ChannelRow>,
+) -> AppResult<()> {
+    outbound::index_all(tx, streams.iter().map(|stream| stream_doc(stream, channels.get(&stream.channel_id)))).await
+}
+
+fn stream_doc(stream: &StreamRow, channel: Option<&ChannelRow>) -> SearchDoc {
     let mut tags = stream.tags.clone();
     if !stream.game.is_empty() {
         tags.push(stream.game.clone());
     }
-    let doc = SearchDoc {
+    SearchDoc {
         kind: "live".to_owned(),
         id: stream.id,
         title: stream.title.clone(),
         text: stream.description.clone(),
         tags,
         owner_id: Some(stream.owner_id),
-        public: true,
+        public: stream.is_discoverable(),
         image_url: stream.thumbnail_url(),
         path: Some(stream.path()),
         created_at: stream.started_at.or(stream.scheduled_at).unwrap_or(stream.created_at).timestamp(),
@@ -47,8 +59,7 @@ pub async fn sync_stream(tx: &mut Tx<'_>, stream: &StreamRow, channel: Option<&C
             "scheduled_at": stream.scheduled_at.map(|at| at.timestamp()),
             "started_at": stream.started_at.map(|at| at.timestamp()),
         }),
-    };
-    outbound::index(&mut **tx, doc).await
+    }
 }
 
 /// Writes (or removes) the search document of a clip: indexed while it is

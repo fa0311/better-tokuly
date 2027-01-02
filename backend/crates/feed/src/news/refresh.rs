@@ -403,7 +403,7 @@ impl Feed {
             for id in &ids {
                 outbound::unindex(&mut *tx, SEARCH_KIND, *id).await?;
             }
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &ids).await?;
+            outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &ids).await?;
             tx.commit().await?;
             pruned += ids.len() as u64;
             if (ids.len() as i64) < batch {

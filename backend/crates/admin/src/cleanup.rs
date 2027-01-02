@@ -58,10 +58,11 @@ impl Admin {
         .bind(&undecided)
         .fetch_all(&mut *conn)
         .await?;
-        for (case_id, reporter_id) in reporters {
-            outbound::notify(&mut *conn, &notices::reported_account_deleted(reporter_id, case_id)).await?;
-        }
-        Ok(())
+        let told: Vec<_> = reporters
+            .into_iter()
+            .map(|(case_id, reporter_id)| notices::reported_account_deleted(reporter_id, case_id))
+            .collect();
+        outbound::notify_all(conn, &told).await
     }
 
     /// Removes a deleted account's personal data from the admin tables.
@@ -127,9 +128,9 @@ impl Admin {
 
         // Their appeals and what was kept of removed content go; so does what
         // they had liked or written under somebody else's.
-        for gone in takedown::erase_user(&mut tx, user_id).await? {
-            core_events::emit(&mut *tx, EXPUNGED_TOPIC, Key::of("subject", gone.subject_id), None, &gone).await?;
-        }
+        let gone = takedown::erase_user(&mut tx, user_id).await?;
+        core_events::emit_all(&mut tx, EXPUNGED_TOPIC, |gone| Key::of("subject", gone.subject_id), |_| None, &gone)
+            .await?;
         sqlx::query("DELETE FROM moderation_appeals WHERE appellant_id = $1").bind(user_id).execute(&mut *tx).await?;
         for (table, column) in [
             ("moderation_appeals", "assignee_id"),

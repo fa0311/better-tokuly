@@ -145,14 +145,14 @@ impl Moments {
             }
         }
         sqlx::query("DELETE FROM moment_vlog_deliveries WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_VLOG, &vlog_ids).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_VLOG, &vlog_ids).await?;
         sqlx::query("DELETE FROM moment_reactions WHERE id = ANY($1)").bind(&reactions).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM moments WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM moment_deliveries WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM moment_settings WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM moment_people WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT, &moment_ids).await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, &reactions).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_MOMENT, &moment_ids).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, &reactions).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -214,7 +214,7 @@ impl Moments {
         assets::detach_holder(&mut tx, &moment_holder(moment_id)).await?;
         sqlx::query("DELETE FROM moments WHERE id = $1").bind(moment_id).execute(&mut *tx).await?;
         outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT, moment_id).await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, &reactions).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, &reactions).await?;
         tx.commit().await?;
         Ok(Some(reactions.len()))
     }

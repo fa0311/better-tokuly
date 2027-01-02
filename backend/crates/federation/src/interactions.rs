@@ -269,11 +269,19 @@ impl Federation {
     /// notifications of replies and mentions withdrawn (those of likes and
     /// boosts quote nothing).
     async fn removed(&self, tx: &mut PgConnection, removed: Vec<Removed>) -> AppResult<()> {
-        for gone in removed.iter().filter(|gone| gone.kind == "reply" || gone.kind == "mention") {
-            let payload = InteractionWithdrawn { interaction_id: gone.id, user_id: gone.user_id };
-            tokuly_core::events::emit(&mut *tx, INTERACTION_WITHDRAWN, Key::of("interaction", gone.id), None, &payload)
-                .await?;
-        }
+        let withdrawn: Vec<InteractionWithdrawn> = removed
+            .iter()
+            .filter(|gone| gone.kind == "reply" || gone.kind == "mention")
+            .map(|gone| InteractionWithdrawn { interaction_id: gone.id, user_id: gone.user_id })
+            .collect();
+        tokuly_core::events::emit_all(
+            &mut *tx,
+            INTERACTION_WITHDRAWN,
+            |gone| Key::of("interaction", gone.interaction_id),
+            |_| None,
+            &withdrawn,
+        )
+        .await?;
         self.recount(tx, &removed.into_iter().filter_map(|gone| gone.note_id).collect::<Vec<_>>()).await
     }
 

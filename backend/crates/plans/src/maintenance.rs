@@ -721,11 +721,11 @@ impl Plans {
         } else {
             people.retain(|user_id| !hidden.contains(user_id));
         }
-        for user_id in people {
-            let request = notices::reminder(user_id, plan, community.as_ref(), reminder, minutes);
-            outbound::notify(&mut *conn, &request).await?;
-        }
-        Ok(())
+        let told: Vec<_> = people
+            .into_iter()
+            .map(|user_id| notices::reminder(user_id, plan, community.as_ref(), reminder, minutes))
+            .collect();
+        outbound::notify_all(conn, &told).await
     }
 }
 

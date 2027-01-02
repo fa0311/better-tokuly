@@ -977,7 +977,7 @@ impl Notes {
         hashtags::adjust(tx, &uncounted).await?;
         let note_ids: Vec<Uuid> = gone.into_iter().map(|note| note.id).collect();
         // What the generic domains attached (emoji reactions, bookmarks, shares) goes with them.
-        outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_NOTE, &note_ids).await?;
+        outbound::subjects_deleted(tx, SubjectType::SUBJECT_TYPE_NOTE, &note_ids).await?;
         Ok(Removed { note_ids, moved })
     }
 

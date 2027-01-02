@@ -475,9 +475,8 @@ impl Notes {
             return Ok(false); // told by another worker, or it runs longer now
         }
         if let Some(post) = &post {
-            for user_id in &voters {
-                outbound::notify(&mut *tx, &remote_poll_ended(*user_id, post)).await?;
-            }
+            let told: Vec<_> = voters.iter().map(|user_id| remote_poll_ended(*user_id, post)).collect();
+            outbound::notify_all(&mut tx, &told).await?;
         }
         tx.commit().await?;
         Ok(true)

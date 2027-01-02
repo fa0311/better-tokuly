@@ -281,14 +281,11 @@ impl Feed {
         .bind(source_id)
         .fetch_all(&mut **tx)
         .await?;
-        for row in rows {
-            if listed {
-                outbound::index(&mut **tx, row.doc().search_doc(&self.core)).await?;
-            } else {
-                outbound::unindex(&mut **tx, SEARCH_KIND, row.id).await?;
-            }
+        if listed {
+            outbound::index_all(tx, rows.iter().map(|row| row.doc().search_doc(&self.core))).await
+        } else {
+            outbound::unindex_all(tx, SEARCH_KIND, &rows.iter().map(|row| row.id).collect::<Vec<_>>()).await
         }
-        Ok(())
     }
 }
 
@@ -486,10 +483,8 @@ impl NewsAdminService for Feed {
                 .bind(source_id)
                 .fetch_all(&mut *tx)
                 .await?;
-            for article_id in &article_ids {
-                outbound::unindex(&mut *tx, SEARCH_KIND, *article_id).await?;
-            }
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &article_ids).await?;
+            outbound::unindex_all(&mut tx, SEARCH_KIND, &article_ids).await?;
+            outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &article_ids).await?;
             sqlx::query("DELETE FROM news_sources WHERE id = $1").bind(source_id).execute(&mut *tx).await?;
             let state = serde_json::json!({ "feed_url": feed_url, "articles": article_ids.len() });
             admin

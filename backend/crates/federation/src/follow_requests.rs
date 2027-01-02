@@ -79,17 +79,14 @@ pub(crate) struct Ended {
 
 /// These requests are gone, and their owners did not answer them: what told the owners of them goes too.
 pub(crate) async fn withdrawn(tx: &mut PgConnection, requests: &[FollowRequestWithdrawn]) -> AppResult<()> {
-    for request in requests {
-        tokuly_core::events::emit(
-            &mut *tx,
-            FOLLOW_REQUEST_WITHDRAWN,
-            Key::of("follow_request", request.request_id),
-            None,
-            request,
-        )
-        .await?;
-    }
-    Ok(())
+    tokuly_core::events::emit_all(
+        tx,
+        FOLLOW_REQUEST_WITHDRAWN,
+        |request| Key::of("follow_request", request.request_id),
+        |_| None,
+        requests,
+    )
+    .await
 }
 
 /// Holds who follows `user_id` from elsewhere, or asks to, for the rest of `tx`.

@@ -537,9 +537,11 @@ impl Admin {
         let mut reporters: Vec<Uuid> = reports.iter().filter_map(|(_, reporter_id)| *reporter_id).collect();
         reporters.sort_unstable();
         reporters.dedup();
-        for reporter_id in reporters {
-            outbound::notify(&mut *conn, &notices::report_resolved(reporter_id, case_id, action_taken)).await?;
-        }
+        let told: Vec<_> = reporters
+            .into_iter()
+            .map(|reporter_id| notices::report_resolved(reporter_id, case_id, action_taken))
+            .collect();
+        outbound::notify_all(&mut *conn, &told).await?;
         let settled =
             ReportResolved { report_ids: reports.into_iter().map(|(report_id, _)| report_id).collect(), action_taken };
         core_events::emit(&mut *conn, REPORT_RESOLVED, Key::of("case", case_id), Some(staff.id), &settled).await?;

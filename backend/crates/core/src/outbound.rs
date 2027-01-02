@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use sqlx::PgExecutor;
+use sqlx::{PgConnection, PgExecutor};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
@@ -314,6 +314,19 @@ pub async fn notify<'e, E: PgExecutor<'e>>(executor: E, request: &NotificationRe
     events::emit(executor, NOTIFY_TOPIC, Key::of("user", request.user_id), request.actor_id, request).await
 }
 
+/// [`notify`] for each of `requests`, which may be many ([`events::emit_all`]).
+pub async fn notify_all(conn: &mut PgConnection, requests: &[NotificationRequest]) -> AppResult<()> {
+    let requests: Vec<_> = requests.iter().filter(|request| request.actor_id != Some(request.user_id)).collect();
+    events::emit_all(
+        conn,
+        NOTIFY_TOPIC,
+        |request| Key::of("user", request.user_id),
+        |request| request.actor_id,
+        &requests,
+    )
+    .await
+}
+
 /// Who may see an activity entry in feeds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -459,9 +472,15 @@ pub struct SearchChange {
     pub doc: Option<SearchDoc>,
 }
 
+impl SearchChange {
+    fn to(doc: SearchDoc) -> Self {
+        Self { kind: doc.kind.clone(), id: doc.id, doc: doc.public.then_some(doc) }
+    }
+}
+
 /// Adds or updates a document in the search index (removes it when `doc.public` is false).
 pub async fn index<'e, E: PgExecutor<'e>>(executor: E, doc: SearchDoc) -> AppResult<()> {
-    let change = SearchChange { kind: doc.kind.clone(), id: doc.id, doc: doc.public.then_some(doc) };
+    let change = SearchChange::to(doc);
     events::emit(executor, SEARCH_TOPIC, Key::of("subject", change.id), None, &change).await
 }
 
@@ -469,6 +488,21 @@ pub async fn index<'e, E: PgExecutor<'e>>(executor: E, doc: SearchDoc) -> AppRes
 pub async fn unindex<'e, E: PgExecutor<'e>>(executor: E, kind: &str, id: Uuid) -> AppResult<()> {
     let change = SearchChange { kind: kind.to_owned(), id, doc: None };
     events::emit(executor, SEARCH_TOPIC, Key::of("subject", id), None, &change).await
+}
+
+/// [`index`] for each of `docs`, which may be many ([`events::emit_all`]).
+pub async fn index_all(conn: &mut PgConnection, docs: impl IntoIterator<Item = SearchDoc>) -> AppResult<()> {
+    search_changed(conn, docs.into_iter().map(SearchChange::to).collect()).await
+}
+
+/// [`unindex`] for each of `ids`, which may be many ([`events::emit_all`]).
+pub async fn unindex_all(conn: &mut PgConnection, kind: &str, ids: &[Uuid]) -> AppResult<()> {
+    search_changed(conn, ids.iter().map(|id| SearchChange { kind: kind.to_owned(), id: *id, doc: None }).collect())
+        .await
+}
+
+async fn search_changed(conn: &mut PgConnection, changes: Vec<SearchChange>) -> AppResult<()> {
+    events::emit_all(conn, SEARCH_TOPIC, |change| Key::of("subject", change.id), |_| None, &changes).await
 }
 
 /// `subject.deleted`: a subject is gone for good, whoever deleted it (its
@@ -496,7 +530,8 @@ pub async fn subject_deleted<'e, E: PgExecutor<'e>>(
     subject_type: SubjectType,
     subject_id: Uuid,
 ) -> AppResult<()> {
-    subjects_deleted(executor, subject_type, &[subject_id]).await
+    let subject = SubjectDeleted { subject_type: subject_type as i32, subject_id };
+    events::emit(executor, SUBJECT_DELETED_TOPIC, Key::of("subject", subject_id), None, &subject).await
 }
 
 /// Says that what a subject was is gone for good while its ID stays, and may
@@ -538,26 +573,18 @@ pub async fn subject_unrestricted<'e, E: PgExecutor<'e>>(
 }
 
 /// [`subject_deleted`] for many subjects of one type (a cascade, a retention
-/// sweep): one event each, written by one statement.
-pub async fn subjects_deleted<'e, E: PgExecutor<'e>>(
-    executor: E,
+/// sweep): one event each ([`events::emit_all`]).
+pub async fn subjects_deleted(
+    conn: &mut PgConnection,
     subject_type: SubjectType,
     subject_ids: &[Uuid],
 ) -> AppResult<()> {
-    if subject_ids.is_empty() {
-        return Ok(());
-    }
-    sqlx::query(
-        "INSERT INTO outbox (topic, key, data)
-         SELECT $1, subject_id, jsonb_build_object('subject_type', $2::integer, 'subject_id', subject_id)
-         FROM unnest($3::uuid[]) AS subject_id",
-    )
-    .bind(SUBJECT_DELETED_TOPIC)
-    .bind(subject_type as i32)
-    .bind(subject_ids)
-    .execute(executor)
-    .await?;
-    Ok(())
+    let subjects: Vec<SubjectDeleted> = subject_ids
+        .iter()
+        .map(|subject_id| SubjectDeleted { subject_type: subject_type as i32, subject_id: *subject_id })
+        .collect();
+    events::emit_all(conn, SUBJECT_DELETED_TOPIC, |subject| Key::of("subject", subject.subject_id), |_| None, &subjects)
+        .await
 }
 
 #[cfg(test)]
