@@ -1,10 +1,20 @@
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { create, fromDate, live, video } from "@tokuly/api";
+import { create, fromDate, live, media, moments, notes, shorts, social, video } from "@tokuly/api";
+import { mapKeys } from "@tokuly/core/map";
+import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
+import { storyKeys } from "@tokuly/core/stories";
 import { router, useLocalSearchParams } from "expo-router";
-import { act, screen } from "expo-router/testing-library";
-import type { ReactNode } from "react";
+import { act, fireEvent, screen } from "expo-router/testing-library";
+import { type ReactNode, useState } from "react";
+import { Text } from "react-native";
+import { ClipScreen } from "#/features/live/clip-screen";
 import { WatchLiveScreen } from "#/features/live/watch-screen";
+import { MediaViewer } from "#/features/media/viewer";
+import { VlogDetailScreen } from "#/features/moments/vlog/detail-screen";
 import { useSessionStore } from "#/features/session/store";
+import { SharedShortScreen } from "#/features/shorts/shared-short-screen";
+import { useShortsSound } from "#/features/shorts/sound";
+import { StoryViewerScreen } from "#/features/stories/viewer-screen";
 import { api } from "#/lib/api";
 import { follow, page, renderApp } from "#/testing/app-layouts";
 import { testQueryClient } from "#/testing/query";
@@ -34,11 +44,12 @@ interface MockPlayer {
   play(): void;
   pause(): void;
 }
+type MockSource = string | { uri?: string } | null;
 const mockPlayers = new Set<MockPlayer>();
 jest.mock("expo-video", () => {
   const { useEffect, useState } = require("react");
-  const uriOf = (source: { uri?: string } | null) => source?.uri;
-  const make = (source: { uri?: string } | null) => {
+  const uriOf = (source: MockSource) => (typeof source === "string" ? source : source?.uri);
+  const make = (source: MockSource) => {
     const listeners = new Map<string, Set<(payload: unknown) => void>>();
     const turn = (playing: boolean) => {
       if (player.playing === playing || (playing && !player.uri)) return;
@@ -53,9 +64,14 @@ jest.mock("expo-video", () => {
       playbackRate: 1,
       status: "readyToPlay",
       availableSubtitleTracks: [],
+      /** The device's word that it has loaded. */
+      ready: () => {
+        for (const tell of [...(listeners.get("statusChange") ?? [])])
+          tell({ status: "readyToPlay" });
+      },
       play: () => turn(true),
       pause: () => turn(false),
-      replaceAsync: async (next: { uri?: string } | null) => {
+      replaceAsync: async (next: MockSource) => {
         turn(false);
         player.uri = uriOf(next);
       },
@@ -69,7 +85,7 @@ jest.mock("expo-video", () => {
   };
   return {
     VideoView: () => null,
-    useVideoPlayer: (source: { uri?: string } | null, setup?: (player: unknown) => void) => {
+    useVideoPlayer: (source: MockSource, setup?: (player: unknown) => void) => {
       const [player] = useState(() => {
         const made = make(source);
         setup?.(made);
@@ -77,13 +93,16 @@ jest.mock("expo-video", () => {
       });
       useEffect(() => {
         mockPlayers.add(player);
+        // Heard by whoever listens once all of it is there.
+        if (player.uri) queueMicrotask(player.ready);
         return () => void mockPlayers.delete(player);
       }, [player]);
       return player;
     },
   };
 });
-const filmOf = ({ uri = "" }: MockPlayer) => /(party|film|other|stream)/.exec(uri)?.[1] ?? "none";
+const filmOf = ({ uri = "" }: MockPlayer) =>
+  /(party|film|other|stream|clip|short|story|vlog|photo)/.exec(uri)?.[1] ?? "none";
 const running = () => [...mockPlayers].filter(({ playing }) => playing);
 const heard = () =>
   running()
@@ -113,6 +132,91 @@ const streamOf = (archived: boolean) =>
     chat: { enabled: true },
     reportIntervalSeconds: 15,
   });
+/** What the talk or the note has to look at. */
+const attached = create(media.AttachmentSchema, {
+  assetId: "a1",
+  kind: media.AssetKind.VIDEO,
+  status: media.AssetStatus.READY,
+  video: { mp4Url: "https://media.example/photo.mp4" },
+});
+/** A page with a film among its pictures, in the viewer once it is pressed. */
+function WithPictures() {
+  const [at, setAt] = useState<number>();
+  return (
+    <>
+      <Text onPress={() => setAt(0)}>look</Text>
+      <MediaViewer
+        attachments={[attached]}
+        index={at}
+        said={() => undefined}
+        onClose={() => setAt(undefined)}
+      />
+      {at !== undefined && <Text onPress={() => setAt(undefined)}>looked</Text>}
+    </>
+  );
+}
+const clip = create(live.ClipSchema, {
+  id: "k1",
+  shortId: "k1",
+  title: "名場面",
+  status: live.ClipStatus.READY,
+  playback: { hlsUrl: "https://media.example/clip.m3u8" },
+});
+const short = create(shorts.ShortSchema, {
+  id: "sh1",
+  shortId: "sh1",
+  caption: "ショート",
+  channel: { name: "ch" },
+  playback: { mp4Url: "https://media.example/short.mp4" },
+});
+const vlog = create(moments.VlogSchema, {
+  id: "vl1",
+  author: { id: "u2", handle: "mio", displayName: "みお" },
+  video: { mp4Url: "https://media.example/vlog.mp4" },
+  postedAt: fromDate(new Date()),
+  date: "2027-01-02",
+});
+/** A friend's row of today: a film, and nothing beside it. */
+function seedStories({ photoFirst = false } = {}) {
+  const pages = (given: object) => ({ pages: [given], pageParams: [""] });
+  client.setQueryData(momentKeys.today, create(moments.GetTodayResponseSchema));
+  client.setQueryData(momentKeys.friends, pages({ moments: [] }));
+  client.setQueryData(vlogKeys.friends, pages({ vlogs: [] }));
+  client.setQueryDefaults(vlogKeys.days, { initialData: [] });
+  client.setQueryData(mapKeys.friends, [create(social.FriendSchema, { user: { id: "friend" } })]);
+  client.setQueryData(storyKeys.tray, [
+    create(notes.StoryReelSchema, {
+      user: { id: "friend" },
+      stories: [
+        {
+          id: "st1",
+          owner: { id: "friend" },
+          items: [
+            ...(photoFirst
+              ? [
+                  {
+                    content: {
+                      case: "media" as const,
+                      value: { image: { url: "https://media.example/still.webp" } },
+                    },
+                  },
+                ]
+              : []),
+            {
+              content: {
+                case: "media",
+                value: {
+                  kind: media.AssetKind.VIDEO,
+                  video: { mp4Url: "https://media.example/story.mp4" },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  ]);
+}
 /** What the party was told of its film by this member, who hosts it. */
 const told = jest.fn();
 let archived: boolean;
@@ -124,6 +228,8 @@ beforeEach(async () => {
   archived = false;
   client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   useSessionStore.setState({ state: { status: "signedIn", sessionId: "s", me: {} } as never });
+  useShortsSound.setState({ muted: false, read: true });
+  seedStories();
   const self = { id: "m1", name: "はる", role: video.PartyRole.HOST, user: { id: "u1" } };
   const session = () =>
     create(video.PartySessionSchema, {
@@ -167,6 +273,12 @@ beforeEach(async () => {
       listComments: async () => ({ comments: [], page: {} }),
       listTopSupporters: async () => ({ supporters: [] }),
       listClips: async () => ({ clips: [], page: {} }),
+      getClip: async () => ({ clip }),
+      getShort: async () => ({ short }),
+      getForYouFeed: async () => ({ items: [] }),
+      getVlog: async () => ({ vlog }),
+      listMyChannels: async () => ({ channels: [] }),
+      markStoryViewed: async () => ({}),
       getGiftTiers: async () => ({ tiers: [] }),
       reportWatching: async () => ({
         viewerCount: 1n,
@@ -186,6 +298,11 @@ beforeEach(async () => {
     "live/[id]": () => asked(<WatchLiveScreen streamId="stream" />),
     "party/[code]": () => asked(<PartyScreen code="abc" />),
     "chat/[id]/index": page("a talk"),
+    "notes/[id]": WithPictures,
+    "clip/[id]": () => asked(<ClipScreen clipId="k1" />),
+    "shorts/shared/[id]": () => asked(<SharedShortScreen id="sh1" />),
+    "stories/of/[userId]": () => asked(<StoryViewerScreen userId="friend" />),
+    "vlog/[id]": () => asked(<VlogDetailScreen />),
   }));
 });
 
@@ -194,13 +311,19 @@ const PAGES = {
   film: ["tokuly://watch/film", "watch-screen"],
   other: ["tokuly://watch/other", "watch-screen"],
   stream: ["tokuly://live/stream", "live-room"],
+  clip: ["tokuly://clip/k1", "clip-player"],
+  short: ["tokuly://shorts/shared/sh1", "shorts-feed"],
+  story: ["tokuly://stories/of/friend", "story-viewer"],
+  vlog: ["tokuly://vlog/vl1", "vlog-clip"],
 } as const;
 type Film = keyof typeof PAGES;
 /** Opens a film's page over what is there, until its film runs. */
 async function open(film: Film) {
   const [link, place] = PAGES[film];
   await follow(link);
-  await screen.findByTestId(place);
+  const shown = await screen.findByTestId(place);
+  if (film === "short")
+    await fireEvent(shown, "layout", { nativeEvent: { layout: { width: 320, height: 640 } } });
   await act(async () => jest.advanceTimersByTimeAsync(1500));
   expect(running().map(filmOf)).toContain(film);
 }
@@ -216,6 +339,12 @@ it.each<[Film, Film]>([
   ["party", "stream"],
   ["film", "other"],
   ["film", "stream"],
+  ["clip", "film"],
+  ["party", "clip"],
+  ["party", "short"],
+  ["party", "story"],
+  ["film", "story"],
+  ["party", "vlog"],
 ])("the film in front alone is heard: %s, then %s over it, and back", async (under, over) => {
   await open(under);
   expect(heard()).toEqual([under]);
@@ -274,4 +403,38 @@ it("has an archive of a stream wait as a video does", async () => {
   expect(running().map(filmOf)).toEqual(["film"]);
   await back();
   expect(heard()).toEqual(["stream"]);
+});
+
+it("is the one in the viewer of a page's pictures while that is open, and the party's again after", async () => {
+  await open("party");
+  await follow("tokuly://notes/n1");
+  await fireEvent.press(screen.getByText("look"));
+  await act(async () => jest.advanceTimersByTimeAsync(1500));
+  expect(running().map(filmOf)).toContain("photo");
+  expect(heard()).toEqual(["photo"]);
+  await fireEvent.press(screen.getByText("looked"));
+  expect(getPathname()).toBe("/notes/n1");
+  expect(heard()).toEqual(["party"]);
+});
+
+it("is the one under a short or a story that the person has made silent", async () => {
+  await open("party");
+  useShortsSound.setState({ muted: true });
+  await open("short");
+  expect(heard()).toEqual(["party"]);
+  await back();
+  await open("story");
+  await fireEvent.press(screen.getByLabelText("音を消す"));
+  expect(heard()).toEqual(["party"]);
+});
+
+it("has the sound through all of a friend's stories, a photo between films too", async () => {
+  await open("party");
+  seedStories({ photoFirst: true });
+  await follow("tokuly://stories/of/friend");
+  expect(await screen.findByTestId("story-picture")).toBeOnTheScreen();
+  expect(heard()).toEqual([]);
+  expect(player("party")?.playing).toBe(true);
+  await back();
+  expect(heard()).toEqual(["party"]);
 });

@@ -796,7 +796,8 @@ nobody can see is not worth work.
   nothing. What others are at too (a watch party, a stream on air) goes on without a sound and is heard again, in step,
   when they are back; nobody else notices. What is the person's own (a video, an archive, a clip) waits where it was. On
   the web a page takes its player with it; in the app, whose pages stay, a page's player says what it is with
-  `useSharedFilm` or `useOwnFilm` (`lib/film-heard.ts`).
+  `useSharedFilm` or `useOwnFilm` (`lib/film-heard.ts`); what shows a film by `useShownFilm` (a viewer, a story, a
+  vlog) has said it.
 - **Looked at, on both clients**: a changed screen is photographed before and after with the gallery
   ([`testing.md`](testing.md#screenshot-gallery)), loading, empty, loaded and failed; on the web `screens --still`
   measures what moved while it loaded.

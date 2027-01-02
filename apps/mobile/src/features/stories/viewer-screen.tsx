@@ -516,8 +516,15 @@ function Player({
   // A video plays in the one player; a photo is ready once its picture is up, a card once it is read.
   const video = segment ? isVideo(segment) : false;
   const source = segment && video ? videoSource(segment) : undefined;
+  const anyVideo = useMemo(
+    () => reels.some(({ posts }) => daySegments(posts).some(isVideo)),
+    [reels],
+  );
   const { player, ...film } = useShownFilm(source, {
     plays: false,
+    // One of those that follow each other by themselves: what is under them does not come and go with each photo.
+    has: anyVideo,
+    muted,
     onReady: () => setReady(true),
     // The story waits while its film says that it did not come.
     onFailed: () => setReady(false),
@@ -582,9 +589,6 @@ function Player({
     if (live.current.video) live.current.next();
   });
 
-  useEffect(() => {
-    player.muted = muted;
-  }, [player, muted]);
   useEffect(() => {
     if (!video) return;
     if (paused && ready) player.pause();

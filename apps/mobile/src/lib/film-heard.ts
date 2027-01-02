@@ -63,9 +63,13 @@ export function useSharedFilm(player: VideoPlayer, muted = false): boolean {
   return heard;
 }
 
-/** A film of the person's own waits where it was while another is heard, and goes on from there if it was playing. */
-export function useOwnFilm(player: VideoPlayer, has: boolean): void {
-  const heard = useFilmHeard(has);
+/**
+ * A film of the person's own waits where it was while another is heard, and goes on from there if it was playing.
+ * `muted`: the person wants it so.
+ */
+export function useOwnFilm(player: VideoPlayer, has: boolean, muted = false): void {
+  const heard = useFilmHeard(has && !muted);
+  const goesOn = heard || muted;
   const waits = useRef(false);
   const hold = () => {
     waits.current = true;
@@ -73,15 +77,15 @@ export function useOwnFilm(player: VideoPlayer, has: boolean): void {
   };
   useEffect(() => {
     player.muted = !heard;
-    if (!heard) {
+    if (!goesOn) {
       if (player.playing) hold();
     } else if (waits.current) {
       waits.current = false;
       player.play();
     }
-  }, [player, heard]);
+  }, [player, heard, goesOn]);
   // It had still been loading, or was given another file meanwhile.
   useEventListener(player, "playingChange", ({ isPlaying }) => {
-    if (isPlaying && !heard) hold();
+    if (isPlaying && !goesOn) hold();
   });
 }
