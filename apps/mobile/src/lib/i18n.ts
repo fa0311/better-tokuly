@@ -18,13 +18,21 @@ export const LANGUAGE_KEY = "tokuly.language";
 export const deviceLanguage = (): Language =>
   preferredLanguage(appLanguage?.device() ?? getLocales().map(({ languageTag }) => languageTag));
 
+/** What the app kept itself. Read while the app loads: a storage that cannot be read has kept none. */
+function keptLanguage(): string | null {
+  try {
+    return readSecureNow(LANGUAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The language chosen for the app; `null` while it follows the device's. Where the platform remembers
  * it, that is the one place: its own settings change it too.
  */
 export const chosenLanguage = (): Language | null =>
-  matchLanguage(appLanguage?.remembered ? appLanguage.chosen() : readSecureNow(LANGUAGE_KEY)) ??
-  null;
+  matchLanguage(appLanguage?.remembered ? appLanguage.chosen() : keptLanguage()) ?? null;
 
 export async function keepLanguage(chosen: Language | null): Promise<void> {
   appLanguage?.choose(chosen);
@@ -32,7 +40,7 @@ export async function keepLanguage(chosen: Language | null): Promise<void> {
 }
 
 // What the app remembered itself: the platform is told at each start, or takes it over for good.
-const kept = appLanguage && matchLanguage(readSecureNow(LANGUAGE_KEY));
+const kept = appLanguage && matchLanguage(keptLanguage());
 if (kept) {
   appLanguage?.choose(kept);
   if (appLanguage?.remembered) void writeSecure(LANGUAGE_KEY, null);

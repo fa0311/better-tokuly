@@ -40,7 +40,8 @@ monitoring, take the profile and the three addresses out.
   otherwise `docker compose logs api | grep 'client error'`. It names the built files; with an
   [error tracker](#an-error-tracker-of-your-own) it names the source. No account, address or written text is in a
   report ([what is](../domains/admin.md#behaviour)); `[admin] client_error_reports = false` takes none, and each person
-  can turn theirs off under Settings, Privacy.
+  can turn theirs off under Settings, Privacy. An app that fails at every start is reported too: its first act is to send
+  what the start before left. Not so a crash of Android code before JavaScript runs, at every start: that stays on the phone.
 - **Log levels.** A job that failed, or whose process stopped while it did it, and that will be done again is a `WARN`
   line; one that is given up on is an `ERROR` line and a [dead letter](../develop/backend/cross-domain.md#dead-letters).
   An update leaves some twenty such `WARN` lines of the worker: the database is restarted with it, so what the old

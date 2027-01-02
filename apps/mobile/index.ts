@@ -1,5 +1,7 @@
-// What the runtime lacks of the Intl API comes first: everything after may format with it.
+// Before all else: what throws while the rest loads is written down, and what an earlier start left is sent.
+import "#/lib/watch-client-errors";
 import { LogBox } from "react-native";
+// What the runtime lacks of the Intl API: everything after may format with it.
 import "#/lib/intl";
 // The background location task is defined before anything else: the OS may start the
 // app without a screen just to deliver fixes (Android headless JS, iOS relaunch).

@@ -17,7 +17,7 @@ import { AppUpdate, NoAnswer } from "#/features/app-update/app-update";
 import { AccountScope } from "#/features/session/account-scope";
 import { startSession } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
-import { useClientErrorRoute, watchClientErrors } from "#/lib/client-errors";
+import { useClientErrorRoute } from "#/lib/client-error-route";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { touchLogProps } from "#/lib/touch-log";
@@ -25,8 +25,6 @@ import { useOrientationByScreen } from "#/platform/orientation";
 
 void SplashScreen.preventAutoHideAsync();
 void startSession();
-// What nothing catches is told to the operator of the server (`#/lib/client-errors`).
-watchClientErrors();
 
 /**
  * The root: theme, strings, and the stack of whoever is signed in. While the
