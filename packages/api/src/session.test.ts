@@ -1,6 +1,6 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AuthResponse,
@@ -9,7 +9,14 @@ import {
   type Me,
   MeSchema,
 } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { type OwedSignOut, type RefreshTokenStore, Session, type SignOutScope } from "./session.js";
+import {
+  type BrowserSession,
+  type OwedSignOut,
+  type RefreshTokenStore,
+  Session,
+  type SessionAnswer,
+  type SignOutScope,
+} from "./session.js";
 
 const MINUTE = 60_000;
 
@@ -145,6 +152,81 @@ describe("Session", () => {
         unanswered: { code: Code.Unavailable },
       });
       expect(store.token).toBe("rt-start");
+    });
+
+    describe("in a browser that ends the request of a page that goes with an empty answer", () => {
+      /** A page of it, whose worker renews with `outside`. */
+      function page(transport: Transport, outside: () => Promise<SessionAnswer | undefined>) {
+        const asked = vi.fn(outside);
+        const browser: BrowserSession = {
+          alone: (work) => work(),
+          tell: () => {},
+          hear: () => () => {},
+          outside: asked,
+        };
+        const session = new Session(transport, undefined, undefined, browser);
+        const states: string[] = [];
+        session.subscribe(({ status }) => states.push(status));
+        return { session, states, asked };
+      }
+
+      it("has the worker ask, and is never signed out by it", async () => {
+        const { fake, transport } = server();
+        fake.answer = () => Promise.resolve(create(AuthResponseSchema));
+        const { session, states, asked } = page(
+          transport,
+          async () => toJson(AuthResponseSchema, tokens("alice")) as SessionAnswer,
+        );
+        expect(await session.restore()).toBe(true);
+        expect(asked).toHaveBeenCalledOnce();
+        expect(states).toEqual(["signedIn"]);
+      });
+
+      it("is asked again where no worker answers, and signed in once the server does", async () => {
+        const { fake, transport } = server();
+        fake.answer = () => Promise.resolve(create(AuthResponseSchema));
+        const { session, states } = page(transport, async () => undefined);
+        expect(await session.restore()).toBe(false);
+        expect(session.state).toMatchObject({
+          status: "unknown",
+          unanswered: expect.any(ConnectError),
+        });
+        fake.answer = () => Promise.resolve(tokens("alice"));
+        expect(await session.refresh()).toBe(true);
+        expect(states).not.toContain("signedOut");
+      });
+
+      it("keeps whoever is signed in", async () => {
+        const { fake, transport } = server();
+        const { session, states } = page(transport, async () => undefined);
+        await session.restore();
+        fake.answer = () => Promise.resolve(create(AuthResponseSchema));
+        expect(await session.refresh()).toBe(false);
+        expect(session.state.status).toBe("signedIn");
+        expect(states).not.toContain("signedOut");
+      });
+
+      it("is signed out at once by the server's own no, at the start and later, and by the second factor", async () => {
+        const no = () => Promise.reject(new ConnectError("over", Code.Unauthenticated));
+        const factor = () =>
+          Promise.resolve(create(AuthResponseSchema, { mfaRequired: true, sessionId: "s1" }));
+        for (const over of [no, factor]) {
+          const { fake, transport } = server();
+          fake.answer = over;
+          const atStart = page(transport, async () => undefined);
+          expect(await atStart.session.restore()).toBe(false);
+          expect(atStart.session.state.status).toBe("signedOut");
+
+          fake.answer = () => Promise.resolve(tokens("alice"));
+          const later = page(transport, async () => undefined);
+          expect(await later.session.restore()).toBe(true);
+          fake.answer = over;
+          expect(await later.session.refresh()).toBe(false);
+          expect(later.session.state.status).toBe("signedOut");
+          expect(atStart.asked).not.toHaveBeenCalled();
+          expect(later.asked).not.toHaveBeenCalled();
+        }
+      });
     });
 
     describe("while the server does not answer", () => {
