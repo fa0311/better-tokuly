@@ -14,7 +14,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { toast } from "sonner";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "#/lib/i18n";
 import { dev } from "./api";
 import { MiniAppScreen } from "./screen";
@@ -504,4 +504,54 @@ it.each([
   await until(() => expect(refusalOf("1")).toBe("POSITION_UNAVAILABLE"));
   await until(() => expect(failed.mock.calls.map(([said]) => said)).toEqual(words));
   await until(() => expect(button(/^わたす$/)).toBeUndefined());
+});
+
+describe("without a network", () => {
+  const network = (on: boolean) =>
+    act(async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(on);
+      window.dispatchEvent(new Event(on ? "online" : "offline"));
+    });
+  const reload = async () => {
+    await press(button(/メニュー/) ?? document.querySelector<HTMLElement>("[aria-haspopup]"));
+    await until(() => expect(menuItem()).toBeDefined());
+    await press(menuItem());
+  };
+  const menuItem = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"], button')].find((one) =>
+      /読みこみなおす/.test(one.textContent ?? ""),
+    );
+
+  it("leaves a mini app that is there alone, and says so of one asked for then", async () => {
+    serve();
+    await open();
+    await network(false);
+    expect(find("mini-app-failed")).toBeNull();
+    await reload();
+    expect(text("mini-app-failed")).toContain("オフラインだよ");
+    expect(text("mini-app-failed")).toContain("もう一度");
+    expect(frame().className).toContain("invisible");
+    // Asked again it is still offline; the network back, another frame is begun by itself.
+    const failed = frame();
+    await press(button(/もう一度/));
+    expect(frame()).not.toBe(failed);
+    expect(find("mini-app-failed")).not.toBeNull();
+    const again = frame();
+    await network(true);
+    expect(find("mini-app-failed")).toBeNull();
+    expect(frame()).not.toBe(again);
+    expect(frame().className).not.toContain("invisible");
+  });
+
+  it("shows a page that speaks all the same, and does not take it away as the network is back", async () => {
+    serve();
+    await open();
+    await network(false);
+    await reload();
+    const kept = frame();
+    await act(async () => say("1", { method: "hello" }));
+    expect(find("mini-app-failed")).toBeNull();
+    await network(true);
+    expect(frame()).toBe(kept);
+  });
 });

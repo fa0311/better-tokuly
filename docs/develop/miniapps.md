@@ -366,6 +366,14 @@ place of `c`; from anywhere but a chat `b=<page>` is the page to come back to.
   The page frames the mini app only after `GetMiniApp` confirmed that origin and reloads itself
   with the right one when they differ, so a hand-made `o` allows a frame nothing ever loads.
 - The frame shows the launch URL, or the card's path on the same origin.
+- **A page that does not come.** A frame begun while the device has no network (`navigator.onLine` is `false`, which is
+  certain) has the offline words and "Try again" in its place, and is begun again once the network is back; a page that
+  speaks over the bridge all the same is shown. Nothing else tells the page around it that the mini app's server does not
+  answer: Chromium fires `load` for its error page as for any page, Firefox and WebKit fire nothing, and the timing entry
+  has no status. Not every mini app speaks (a page without the SDK need not), and a request of our own to its address
+  also fails for a page that answers with `Cross-Origin-Resource-Policy`. So there the browser's own error page stays,
+  with Tokuly's bar over it (back, and "Reload" in the menu); nothing is called failed for being slow. The app's web
+  view does tell, and there the page says so ([in the mobile app](#in-the-mobile-app)).
 
 `ListMiniApps` lists the approved mini apps people can open, most recently approved first, and
 leaves out an application that is taken down or whose owner cannot use Tokuly. Two places show it:
@@ -602,6 +610,8 @@ rules and sheets as native sheets. The SDK sends through `window.ReactNativeWebV
 the app answers by dispatching a message in the main frame, only while it shows the approved
 origin.
 
+- **A page that does not come** says so in the web view's place, with "Try again" (`PageFailed`); its developer reads
+  the web view's reason under it. Begun again by itself once the phone is back online.
 - **Pinned origin.** The page goes nowhere but the approved origin (`mayLoad`; not
   `originWhitelist`, which hands what it refuses to other apps). A page that still ends up
   elsewhere is taken down as soon as its address shows it. On Android the web view decides itself

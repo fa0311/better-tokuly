@@ -462,6 +462,54 @@ test.describe("mini apps", () => {
       .toBeGreaterThan(0);
   });
 
+  test("asked for without a network it says so in its place, and comes by itself once there is one; its own error page stays @stand-in", async ({
+    page,
+    context,
+    request,
+    me: _me,
+  }) => {
+    // A page that never speaks to Tokuly: nothing but the network tells of it.
+    const appId = await approvedMiniApp(request, sample, { path: "/plain.html", scopes: [] });
+    await page.goto(`/miniapps/${appId}?o=${encodeURIComponent(sample.origin)}`);
+    const go = frameOf(page).getByRole("button", { name: "go" });
+    await expect(go).toBeVisible();
+    const frame = page.getByTestId("mini-app-frame");
+    const place = await frame.boundingBox();
+    const back = page.getByRole("link", { name: "もどる" }).first();
+    const way = await back.boundingBox();
+    const reload = async () => {
+      await page.getByRole("button", { name: "メニュー" }).click();
+      await page.getByText("読みこみなおす").click();
+    };
+
+    // What is there stays there as the network goes.
+    await context.setOffline(true);
+    await expect(page.getByTestId("offline-line")).toBeVisible();
+    await expect(go).toBeVisible();
+
+    await reload();
+    const failed = page.getByTestId("mini-app-failed");
+    await expect(failed.getByRole("alert")).toContainText("オフラインだよ");
+    expect(await failed.boundingBox()).toEqual(place);
+    expect(await back.boundingBox()).toEqual(way);
+    await failed.getByRole("button", { name: "もう一度" }).click();
+    await expect(failed).toBeVisible();
+
+    await context.setOffline(false);
+    await expect(go).toBeVisible();
+    await expect(failed).toHaveCount(0);
+    expect(await frame.boundingBox()).toEqual(place);
+
+    // Its own page for an error is its own to show.
+    const answer = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/not-there",
+    );
+    await page.goto(`/miniapps/${appId}?p=%2Fnot-there&o=${encodeURIComponent(sample.origin)}`);
+    expect((await answer).status()).toBe(404);
+    await expect(frame).toBeVisible();
+    await expect(failed).toHaveCount(0);
+  });
+
   test("a developer builds in developer mode: their draft opens from their own machine, for them alone", async ({
     page,
     request,
