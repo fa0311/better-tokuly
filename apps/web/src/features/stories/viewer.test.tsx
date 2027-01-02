@@ -310,7 +310,13 @@ it("plays vlogs person by person with the time of each on it, the next one loade
       postedAt: fromDate(new Date(2027, 0, 2, hour, 32)),
       ...rest,
     });
-  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const asked: string[] = [];
+  const named = (film: HTMLVideoElement) => /media\/(\w+)\./.exec(film.src)?.[1] ?? "";
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function (
+    this: HTMLMediaElement,
+  ) {
+    asked.push(named(this as HTMLVideoElement));
+  });
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue();
   // The newest first, as a list has them.
   const { reels, start, from } = vlogReels(
@@ -333,7 +339,7 @@ it("plays vlogs person by person with the time of each on it, the next one loade
   );
   const films = () =>
     [...page.querySelectorAll("video")].map((film) => [
-      /media\/(\w+)\./.exec(film.src)?.[1],
+      named(film),
       film.closest(".invisible") ? "waits" : "plays",
     ]);
   const stamp = () => page.querySelector("[data-testid=vlog-stamp]")?.textContent;
@@ -350,6 +356,8 @@ it("plays vlogs person by person with the time of each on it, the next one loade
     ["early", "plays"],
     ["late", "waits"],
   ]);
+  // Asked before it can play: a stream that does not begin at 0 is taken up only then.
+  expect(asked).toEqual(["early"]);
   // The one that waits says nothing of the one that plays.
   await canPlay(1);
   expect(vlogViewed).not.toHaveBeenCalled();
@@ -358,7 +366,9 @@ it("plays vlogs person by person with the time of each on it, the next one loade
 
   // It was ready by then: it is watched at once, and the next friend's waits.
   const next = page.querySelectorAll("video")[1];
+  expect(new Set(asked)).toEqual(new Set(["early"]));
   await press("ArrowRight");
+  expect(asked.at(-1)).toBe("late");
   expect(page.querySelector("video")).toBe(next);
   expect(stamp()).toBe("1月2日(土)18:32");
   expect(films()).toEqual([

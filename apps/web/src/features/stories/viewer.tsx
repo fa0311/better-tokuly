@@ -208,7 +208,8 @@ export function StoryViewer({
   const writing = typing || Boolean(written);
   const viewers = useVisitSheet<true>(`story viewers ${story?.id}`);
   const covered = sheet !== undefined || viewers.shown === true || share.isOpen;
-  const paused = holding || writing || covered || pickerOpen || menuOpen || hidden || !ready;
+  const stopped = holding || writing || covered || pickerOpen || menuOpen || hidden;
+  const paused = stopped || !ready;
 
   const close = () => closeStoryViewer();
   /** To a page opened from here: back leads to this piece again. */
@@ -323,17 +324,6 @@ export function StoryViewer({
   const after =
     segments[at + 1] ?? (nextReel && daySegments(reels[nextReel.reel]!.posts)[nextReel.segment]);
   const waiting = segment?.kind === "vlog" && after?.kind === "vlog" ? after : undefined;
-  // A video stops while the viewer is paused and goes on when it is not.
-  useEffect(() => {
-    const player = video.current;
-    if (!player || !segmentIsVideo) return;
-    if (paused) player.pause();
-    else
-      void player.play().catch((error: unknown) => {
-        // Sound needs a tap on some browsers: go on silently rather than not at all.
-        if (playRefused(error)) setMuted(true);
-      });
-  }, [paused, segmentIsVideo, muted]);
 
   const stage = useStageGestures({
     onTap: (across) => (across < 0.3 ? previous() : next()),
@@ -517,7 +507,9 @@ export function StoryViewer({
                     caption={caption}
                     mine={mine}
                     video={video}
+                    plays={!stopped}
                     muted={muted}
+                    onRefused={() => setMuted(true)}
                     ready={ready}
                     onReady={setReady}
                   />
@@ -808,7 +800,11 @@ interface SegmentMediaProps {
   waits: boolean;
   mine: boolean;
   video: RefObject<HTMLVideoElement | null>;
+  /** Nothing holds the viewer up. */
+  plays: boolean;
   muted: boolean;
+  /** The browser plays it only without its sound. */
+  onRefused(): void;
   /** It can be shown. */
   ready: boolean;
   onReady(ready: boolean): void;
@@ -970,7 +966,9 @@ function SegmentFilm({
   attachment,
   waits,
   video,
+  plays,
   muted,
+  onRefused,
   onReady,
 }: Omit<SegmentMediaProps, "ready">) {
   const { t } = useTranslation("media");
@@ -987,6 +985,17 @@ function SegmentFilm({
   useEffect(() => {
     if (!waits) comesOn();
   }, [waits, ready, film.tries]);
+  const refused = useEffectEvent(onRefused);
+  // Asked to play before it can: a stream whose first picture is not at its very start is begun only then.
+  useEffect(() => {
+    if (waits) return;
+    if (!plays) own.current?.pause();
+    else
+      void own.current?.play().catch((error: unknown) => {
+        // Sound needs a tap on some browsers: go on silently rather than not at all.
+        if (playRefused(error)) refused();
+      });
+  }, [waits, plays, muted, film.tries]);
   return (
     <>
       <video

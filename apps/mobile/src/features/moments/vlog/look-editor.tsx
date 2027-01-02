@@ -22,6 +22,7 @@ import Svg, { Defs, FeColorMatrix, Filter, G, Image, Path } from "react-native-s
 import { ChoiceChips } from "#/components/choice-chips";
 import { ColorSwatches } from "#/components/color-swatches";
 import { IconButton } from "#/components/icon-button";
+import { useOwnFilm } from "#/lib/film-heard";
 import { useUprightClip } from "#/lib/layout";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
@@ -52,6 +53,7 @@ export function LookEditor({
     created.loop = true;
     created.play();
   });
+  useOwnFilm(player, true);
   const still = useFirstPicture(player);
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [ink, setInk] = useState<VlogInk>();
