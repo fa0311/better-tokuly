@@ -26,34 +26,51 @@ $$
     END
 $$;
 
--- Notifications, entries of the activity log, search documents and reports: the events that carry an address.
--- 21 to 24: a community, its thread, its reply, and its event until 2318.
-UPDATE outbox o
-SET data = jsonb_set(o.data, f.field, to_jsonb(f.moved))
-FROM (
-    SELECT w.seq, a.field, page_it_moved_to(w.data #>> a.field, a.of_community) AS moved
-    FROM outbox w
-    CROSS JOIN LATERAL (VALUES
-        ('notify.requested', '{path}'::text[], COALESCE(w.data #>> '{subject,0}' IN ('21', '22', '23', '24'), false)),
-        ('activity.recorded', '{path}', COALESCE(w.data #>> '{subject,0}' IN ('21', '22', '23', '24'), false)),
-        ('search.changed', '{doc,path}', COALESCE(w.data ->> 'kind' IN ('community', 'thread'), false)),
-        ('engagement.report.created', '{subject_path}', COALESCE(w.data ->> 'subject_type' IN ('21', '22', '23', '24'), false))
-    ) AS a (topic, field, of_community)
-    WHERE w.topic = a.topic AND w.data #>> a.field ~ '^/(c|channel)/'
-) f
-WHERE o.seq = f.seq AND o.data #>> f.field <> f.moved;
+-- A notification, its push or an entry of the activity log (21 to 24: about a community, its thread, its reply, and its
+-- event until 2318). An event of a community is a plan (2318), and what is about one says so as what 2318 found stored
+-- does: by what it is about, by the plan's ID in its data, and by the key under which likes and comments gather.
+CREATE FUNCTION said_of_today(said jsonb) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE AS
+$$
+    SELECT said
+        || CASE WHEN said ->> 'path' ~ '^/(c|channel)/'
+                THEN jsonb_build_object('path', page_it_moved_to(
+                    said ->> 'path', COALESCE(said #>> '{subject,0}' IN ('21', '22', '23', '24'), false)))
+                ELSE '{}' END
+        || CASE WHEN said #>> '{subject,0}' = '24'
+                THEN jsonb_build_object('subject', jsonb_set(said -> 'subject', '{0}', '19'))
+                ELSE '{}' END
+        || CASE WHEN said #>> '{subject,0}' = '24' AND said -> 'data' ? 'event_id'
+                THEN jsonb_build_object('data', (said -> 'data') - 'event_id'
+                                                || jsonb_build_object('plan_id', said #> '{data,event_id}'))
+                ELSE '{}' END
+        || CASE WHEN said #>> '{subject,0}' = '24' AND said ->> 'collapse_key' ~ ':24:[0-9a-f]{8}-'
+                THEN jsonb_build_object('collapse_key', regexp_replace(
+                    said ->> 'collapse_key', ':24:([0-9a-f]{8}-[0-9a-f-]{27})', ':19:\1'))
+                ELSE '{}' END
+$$;
 
-DROP FUNCTION page_it_moved_to(text, boolean);
+-- The events that carry an address.
+UPDATE outbox SET data = said_of_today(data)
+WHERE topic IN ('notify.requested', 'activity.recorded') AND data <> said_of_today(data);
 
--- An event of a community is a plan (2318), and a notification or an entry about one says so as those do that 2318
--- found stored: by what it is about, by the plan's ID in its data, and by the key under which likes and comments gather.
 UPDATE outbox
-SET data = jsonb_set(data, '{subject,0}', '19')
-    || CASE WHEN data -> 'data' ? 'event_id'
-            THEN jsonb_build_object('data', (data -> 'data') - 'event_id' || jsonb_build_object('plan_id', data -> 'data' -> 'event_id'))
-            ELSE '{}' END
-    || CASE WHEN data ->> 'collapse_key' ~ ':24:[0-9a-f]{8}-'
-            THEN jsonb_build_object('collapse_key',
-                                    regexp_replace(data ->> 'collapse_key', ':24:([0-9a-f]{8}-[0-9a-f-]{27})', ':19:\1'))
-            ELSE '{}' END
-WHERE topic IN ('notify.requested', 'activity.recorded') AND data #>> '{subject,0}' = '24';
+SET data = jsonb_set(data, '{doc,path}', to_jsonb(page_it_moved_to(
+    data #>> '{doc,path}', COALESCE(data ->> 'kind' IN ('community', 'thread'), false))))
+WHERE topic = 'search.changed' AND data #>> '{doc,path}' ~ '^/(c|channel)/';
+
+UPDATE outbox
+SET data = jsonb_set(data, '{subject_path}', to_jsonb(page_it_moved_to(
+    data ->> 'subject_path', COALESCE(data ->> 'subject_type' IN ('21', '22', '23', '24'), false))))
+WHERE topic = 'engagement.report.created' AND data ->> 'subject_path' ~ '^/(c|channel)/';
+
+-- A push that waits as a job has the address, the subject, the data and the key of the notification it was made from.
+-- Also one that a process died with or that was given up on: it is done again, or can be sent round again.
+UPDATE graphile_worker._private_jobs j
+SET payload = said_of_today(j.payload::jsonb)::json
+FROM graphile_worker._private_tasks t
+WHERE t.id = j.task_id AND t.identifier IN ('notify.push', 'notify.push_urgent')
+  AND j.payload::jsonb <> said_of_today(j.payload::jsonb);
+
+DROP FUNCTION said_of_today(jsonb);
+DROP FUNCTION page_it_moved_to(text, boolean);

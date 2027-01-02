@@ -1,5 +1,5 @@
-//! Migration 2321: what waits in the outbox leads to the pages there are. What
-//! the domains say today is the measure of both halves. Left as it is, nothing
+//! Migration 2321: what waits in the outbox, or as a push, leads to the pages
+//! there are. What the domains say today is the measure of both halves. Left as it is, nothing
 //! of it may change, although a channel here has the handle of a community; and
 //! said as it was before the pages moved, it has to become the same again.
 //! (Alone with its database: it goes over every event in it.)
@@ -7,15 +7,18 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
+use tokuly_notify::{Notify, NotifyConfig};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
 use crate::wheres::{World, text};
 
+const PUSH: &str = "notify.push";
 const MIGRATION: &str = include_str!("../../../../migrations/2321_community_waiting_events_lead_to_pages.sql");
 
-/// Where each event says its address.
-const ADDRESSES: [(&str, &str); 4] = [
+/// Where each event says its address, and a push.
+const ADDRESSES: [(&str, &str); 5] = [
+    (PUSH, "/path"),
     ("notify.requested", "/path"),
     ("activity.recorded", "/path"),
     ("search.changed", "/doc/path"),
@@ -24,6 +27,36 @@ const ADDRESSES: [(&str, &str); 4] = [
 
 async fn waiting(world: &World) -> Vec<(Uuid, String, Value)> {
     world.app.events("").await.into_iter().map(|event| (event.id, event.topic, event.data)).collect()
+}
+
+/// The pushes that wait as jobs, by their own ID.
+async fn pushes(world: &World) -> Vec<(Uuid, String, Value)> {
+    let waiting: Vec<Value> = sqlx::query_scalar(
+        "SELECT j.payload::jsonb FROM graphile_worker._private_jobs j
+         JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+         WHERE t.identifier LIKE 'notify.push%' ORDER BY j.id",
+    )
+    .fetch_all(&world.app.core.db)
+    .await
+    .unwrap();
+    waiting.into_iter().map(|job| (text(&job["id"]).parse().unwrap(), PUSH.to_owned(), job)).collect()
+}
+
+/// Notify hears of everything, and queues the pushes of it. Everybody has a
+/// phone to push to (no job runs here).
+async fn queue_pushes(world: &World) {
+    sqlx::query(
+        "INSERT INTO push_devices (user_id, session_id, channel, token, token_hash)
+         SELECT DISTINCT ON (user_id) user_id, id, 2, 'token', sha256(id::text::bytea) FROM sessions",
+    )
+    .execute(&world.app.core.db)
+    .await
+    .unwrap();
+    let app = &world.app;
+    let notify = Notify::new(app.core.clone(), app.identity.clone(), NotifyConfig::default()).expect("notify");
+    for event in app.events("notify.requested").await {
+        notify.handle_event(event).await.expect("notify takes it");
+    }
 }
 
 /// As often as it likes: what it wrote is nothing it would write again.
@@ -104,9 +137,12 @@ async fn what_waits_leads_to_the_pages_there_are() {
         say(far, "engagement.v1.ReportService/CreateReport", report).await;
     }
 
-    let today = waiting(world).await;
+    queue_pushes(world).await;
+
+    let everything = async || [waiting(world).await, pushes(world).await].concat();
+    let today = everything().await;
     migrate(world).await;
-    assert_eq!(waiting(world).await, today, "what is said today stays");
+    assert_eq!(everything().await, today, "what is said today stays");
 
     let mut shapes = BTreeSet::new();
     for (id, topic, data) in &today {
@@ -133,12 +169,12 @@ async fn what_waits_leads_to_the_pages_there_are() {
                 data["collapse_key"] = json!(key);
             }
         }
-        sqlx::query("UPDATE outbox SET data = $2 WHERE id = $1")
-            .bind(id)
-            .bind(data)
-            .execute(&world.app.core.db)
-            .await
-            .unwrap();
+        let say_it = if topic == PUSH {
+            "UPDATE graphile_worker._private_jobs SET payload = $2::jsonb::json WHERE payload ->> 'id' = $1::text"
+        } else {
+            "UPDATE outbox SET data = $2 WHERE id = $1"
+        };
+        sqlx::query(say_it).bind(id).bind(data).execute(&world.app.core.db).await.unwrap();
         shapes.insert(format!("{topic} {page}"));
     }
     let expected = [
@@ -148,6 +184,10 @@ async fn what_waits_leads_to_the_pages_there_are() {
         "engagement.report.created community",
         "engagement.report.created event",
         "engagement.report.created thread",
+        "notify.push channel",
+        "notify.push event",
+        "notify.push requests",
+        "notify.push thread",
         "notify.requested channel",
         "notify.requested event",
         "notify.requested requests",
@@ -159,5 +199,5 @@ async fn what_waits_leads_to_the_pages_there_are() {
     assert_eq!(shapes.iter().map(String::as_str).collect::<Vec<_>>(), expected);
 
     migrate(world).await;
-    assert_eq!(waiting(world).await, today, "what was said before the pages moved says the same as today");
+    assert_eq!(everything().await, today, "what was said before the pages moved says the same as today");
 }
