@@ -433,6 +433,32 @@ test("the collections that come into their chooser move nothing in it", async ({
   expect(await places()).toEqual(before);
 });
 
+test("the way to stop saving moves nothing in the chooser when the first thing is saved", async ({
+  page,
+  me,
+  request,
+}) => {
+  const text = `e2e まだ保存していないノート ${tag()}`;
+  const { noteId } = await friendWithNote(request, me, text);
+  await rpc(request, `${BOOKMARKS}/CreateCollection`, { name: `e2e ${tag()}` }, me);
+  await page.goto(`/notes/${noteId}`);
+  await card(page, text).getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("menuitem", { name: "コレクションに入れる" }).click();
+  const chooser = page.getByRole("dialog", { name: "コレクションに入れる" });
+  const collection = chooser.getByRole("checkbox", { name: /^e2e \d/ });
+  await expect(collection).toBeVisible(FIRST_LOAD);
+  await atRest(page);
+  const done = chooser.getByRole("button", { name: "完了" });
+  const stop = chooser.getByRole("button", { name: "保存をやめる" });
+  await expect(stop).toHaveCount(0);
+  const places = () =>
+    Promise.all([chooser.getByRole("heading"), collection, done].map((part) => part.boundingBox()));
+  const before = await places();
+  await collection.click();
+  await expect(stop).toBeVisible();
+  expect(await places()).toEqual(before);
+});
+
 test("a note shows as saved at the tap, and no longer when that is refused", async ({
   page,
   me,

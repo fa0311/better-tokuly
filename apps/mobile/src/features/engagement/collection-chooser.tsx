@@ -103,6 +103,7 @@ export function CollectionChooser({
       onClose();
     }
   };
+  const saved = state?.bookmarked ?? false;
   const named = collectionsToChoose(collections.data ?? [], subject);
 
   return (
@@ -114,7 +115,13 @@ export function CollectionChooser({
             <Button testID="collection-done" block onPress={onClose}>
               {t("bookmarks.done")}
             </Button>
-            {state?.bookmarked ? (
+            {/* Has its room before anything is saved: the first switch moves nothing. */}
+            <View
+              className={saved ? "" : "opacity-0"}
+              pointerEvents={saved ? "auto" : "none"}
+              accessibilityElementsHidden={!saved}
+              importantForAccessibility={saved ? "auto" : "no-hide-descendants"}
+            >
               <Button
                 variant="ghost"
                 block
@@ -124,7 +131,7 @@ export function CollectionChooser({
               >
                 {t("bookmarks.remove")}
               </Button>
-            ) : null}
+            </View>
           </>
         }
       >
