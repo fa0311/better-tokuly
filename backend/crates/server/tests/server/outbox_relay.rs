@@ -801,6 +801,53 @@ async fn a_commit_reads_its_own_events_and_not_what_waits() {
     }
 }
 
+/// Many events in few statements are the events `emit` writes one by one, in
+/// the same order: also those of one key, and across the statements.
+#[tokio::test]
+async fn many_events_at_once_are_those_of_emit_in_their_order() {
+    const EVENTS: i64 = 2_500;
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let (shared, actor) = (Uuid::now_v7(), Uuid::now_v7());
+    let data: Vec<serde_json::Value> = (0..EVENTS).map(|n| serde_json::json!({ "n": n, "text": "とくりー" })).collect();
+    let n_of = |data: &serde_json::Value| data["n"].as_i64().unwrap();
+    // Every second of one key, every fifth of none; some with who caused it.
+    let key = |data: &serde_json::Value| match n_of(data) {
+        n if n % 2 == 0 => Key::of("thing", shared),
+        n if n % 5 == 0 => Key::none(),
+        n => Key::of("thing", Uuid::from_u128(n as u128)),
+    };
+    let actor_id = |data: &serde_json::Value| (n_of(data) % 3 == 0).then_some(actor);
+    type Row = (String, Option<Uuid>, Option<Uuid>, serde_json::Value);
+    let written = async |tx: &mut sqlx::PgConnection, topic: &str| -> Vec<Row> {
+        sqlx::query_as("SELECT topic, key, actor_id, data FROM outbox WHERE topic = $1 ORDER BY seq")
+            .bind(topic)
+            .fetch_all(tx)
+            .await
+            .unwrap()
+    };
+    const TOPIC: &str = "manytest.thing.changed";
+    // Neither is committed, so that no relay takes them.
+    let mut tx = app.core.db.begin().await.unwrap();
+    for data in &data {
+        events::emit(&mut *tx, TOPIC, key(data), actor_id(data), data).await.unwrap();
+    }
+    stop_in_the_commit(&mut tx).await;
+    let one_by_one = written(&mut tx, TOPIC).await;
+    tx.rollback().await.unwrap();
+
+    let mut tx = app.core.db.begin().await.unwrap();
+    events::emit_all(&mut tx, TOPIC, key, actor_id, &data).await.unwrap();
+    assert_eq!(written(&mut tx, TOPIC).await, one_by_one, "as they were inserted, which the numbering goes by");
+    stop_in_the_commit(&mut tx).await;
+    assert_eq!(written(&mut tx, TOPIC).await, one_by_one, "as they are numbered");
+    assert_eq!(one_by_one.iter().map(|row| n_of(&row.3)).collect::<Vec<_>>(), (0..EVENTS).collect::<Vec<_>>());
+    let unnumbered: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM outbox WHERE tx IS NOT NULL").fetch_one(&mut *tx).await.unwrap();
+    assert_eq!(unnumbered, 0);
+    events::emit_all(&mut tx, TOPIC, key, actor_id, &[]).await.unwrap();
+    assert_eq!(written(&mut tx, TOPIC).await.len() as i64, EVENTS, "none of nothing");
+}
+
 /// A notification for each follower of one stream: one after the other they
 /// would hold up everything else in the partition.
 #[tokio::test]

@@ -436,7 +436,7 @@ impl Spaces {
         .bind(evidence_days)
         .fetch_all(&mut *tx)
         .await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &rooms).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_SPACE, &rooms).await?;
         links::forget_rooms(&mut *tx, RoomKind::Space, &rooms).await?;
         let groups: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM group_rooms WHERE ended_at < now() - make_interval(days => $1) RETURNING id",
@@ -444,7 +444,7 @@ impl Spaces {
         .bind(evidence_days)
         .fetch_all(&mut *tx)
         .await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &groups).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_SPACE, &groups).await?;
         // Those of the hangouts that were closed before hangouts were groups.
         links::forget_rooms(&mut *tx, RoomKind::Group, &groups).await?;
         tx.commit().await?;

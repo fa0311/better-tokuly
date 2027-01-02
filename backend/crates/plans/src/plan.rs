@@ -1121,10 +1121,12 @@ impl Plans {
                     if online { copy::ONLINE.0 } else { place.as_ref().map_or("", |place| place.name.as_str()) }
                 }),
             };
-            for participant in participants_to_tell(&mut tx, plan_id, user_id, &hidden).await? {
-                let request = notices::update(participant, &row, community.as_ref(), &update).actor(user_id);
-                outbound::notify(&mut *tx, &request).await?;
-            }
+            let told: Vec<_> = participants_to_tell(&mut tx, plan_id, user_id, &hidden)
+                .await?
+                .into_iter()
+                .map(|participant| notices::update(participant, &row, community.as_ref(), &update).actor(user_id))
+                .collect();
+            outbound::notify_all(&mut tx, &told).await?;
         }
         let everyone = participant_ids(&mut tx, plan_id).await?;
         tx.commit().await?;
@@ -1186,11 +1188,13 @@ impl Plans {
         .await?;
 
         let community = circle.community();
-        for participant in participants_to_tell(&mut tx, plan_id, user_id, &hidden).await? {
-            let update = Update::Cancelled { reason: &reason };
-            let request = notices::update(participant, &row, community.as_ref(), &update).actor(user_id);
-            outbound::notify(&mut *tx, &request).await?;
-        }
+        let update = Update::Cancelled { reason: &reason };
+        let told: Vec<_> = participants_to_tell(&mut tx, plan_id, user_id, &hidden)
+            .await?
+            .into_iter()
+            .map(|participant| notices::update(participant, &row, community.as_ref(), &update).actor(user_id))
+            .collect();
+        outbound::notify_all(&mut tx, &told).await?;
         self.log_of_staff(&mut tx, &row, user_id, StaffActKind::Cancelled, &reason).await?;
         map_changed(&mut tx, plan_id).await?;
         let everyone = participant_ids(&mut tx, plan_id).await?;

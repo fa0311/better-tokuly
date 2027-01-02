@@ -173,9 +173,7 @@ impl Ask {
             .bind(user_id)
             .fetch_all(&mut *tx)
             .await?;
-            for question_id in hidden {
-                outbound::unindex(&mut *tx, SEARCH_KIND, question_id).await?;
-            }
+            outbound::unindex_all(&mut tx, SEARCH_KIND, &hidden).await?;
         } else {
             let shown: Vec<QuestionRow> = sqlx::query_as(concat!(
                 "SELECT ",
@@ -189,9 +187,7 @@ impl Ask {
             .bind(user_id)
             .fetch_all(&mut *tx)
             .await?;
-            for answer in &shown {
-                outbound::index(&mut *tx, search_doc(answer)).await?;
-            }
+            outbound::index_all(&mut tx, shown.iter().map(search_doc)).await?;
         }
         tx.commit().await?;
         Ok(())

@@ -2,7 +2,7 @@
 //! `docs/develop/backend/cross-domain.md` gives it. The order of the events of
 //! an entity (`tokuly_core::events`) is theirs only while every producer of a
 //! topic names the same entity, and the compiler cannot see that: the calls of
-//! `emit` are read from the sources.
+//! `emit` and `emit_all` are read from the sources.
 //!
 //! And every topic has somebody who reads it, or stands with its reason in
 //! the second table there: an event for nobody is written, relayed and kept
@@ -19,10 +19,8 @@ use tokuly_core::bus::STREAM_EVENTS;
 
 /// Events written by a statement of their own instead of `emit`: the file,
 /// the topic and the kind of its `key` column.
-const WRITTEN_BY_SQL: &[(&str, &str, &str)] = &[
-    ("core/src/outbound.rs", "subject.deleted", "subject"),
-    ("identity/src/totp.rs", "identity.user.recovery_codes_revoked", "user"),
-];
+const WRITTEN_BY_SQL: &[(&str, &str, &str)] =
+    &[("identity/src/totp.rs", "identity.user.recovery_codes_revoked", "user")];
 
 /// Events a trigger writes: the migration it is from, the topic and the kind of its `key` column.
 const WRITTEN_BY_TRIGGERS: &[(&str, &str, &str)] = &[("0739_notes_answers.sql", "notes.note.answer_removed", "note")];
@@ -125,7 +123,9 @@ fn kind(argument: &str, at: &str) -> String {
     if argument.starts_with("about(") {
         return "subject or none".to_owned(); // `core::outbound`: a request that may be about something
     }
-    match argument.strip_prefix("Key::") {
+    // `emit_all` is told how to tell the key of each: `|change| Key::of("kind", change.id)`.
+    let key = argument.strip_prefix('|').and_then(|of_each| of_each.split_once("| ")).map_or(argument, |(_, key)| key);
+    match key.strip_prefix("Key::") {
         Some(key) if key.starts_with("pair(") => "pair".to_owned(),
         Some(key) if key.starts_with("none(") => "none".to_owned(),
         Some(key) if key.starts_with("of(\"") => literals(key)[0].clone(),
@@ -166,7 +166,7 @@ fn written() -> Written {
         let constants = constants(&sources, &of_core);
         for (name, source) in &sources {
             consumers += source.matches("events::consume(").count() + source.matches("bus::consume(").count();
-            for (start, call) in source.match_indices("emit(") {
+            for (start, call) in source.match_indices("emit(").chain(source.match_indices("emit_all(")) {
                 let before = &source[..start];
                 // Definitions, and other things called `emit` (geo's import).
                 let on_the_bus = ["events::", "bus::"].iter().any(|path| before.ends_with(path));

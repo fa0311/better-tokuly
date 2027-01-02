@@ -75,6 +75,12 @@ pub async fn sync_video(tx: &mut Tx<'_>, was_public: bool, video: &VideoRow, cha
     Ok(())
 }
 
+/// Writes the documents of these videos of `channel` again: those that are not
+/// public any more are taken out.
+pub async fn resync_videos(tx: &mut Tx<'_>, videos: &[VideoRow], channel: &ChannelRow) -> AppResult<()> {
+    outbound::index_all(tx, videos.iter().map(|video| video_doc(video, channel))).await
+}
+
 /// Like [`sync_video`], for a playlist. The document says nothing of the
 /// videos in it, which are anyone's: its picture and their number are asked
 /// when a hit is shown (`SubjectResolver::pictures_now`, `numbers_now`).

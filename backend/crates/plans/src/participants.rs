@@ -327,10 +327,11 @@ impl Plans {
                 community => community,
             },
         };
-        for user_id in &promoted {
-            let request = notices::update(*user_id, plan, community.as_ref(), &Update::Promoted);
-            outbound::notify(&mut *conn, &request).await?;
-        }
+        let told: Vec<_> = promoted
+            .iter()
+            .map(|user_id| notices::update(*user_id, plan, community.as_ref(), &Update::Promoted))
+            .collect();
+        outbound::notify_all(conn, &told).await?;
         Ok(promoted)
     }
 

@@ -68,6 +68,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Need | Use |
 |---|---|
 | Tell other domains something happened | `events::emit(&mut *tx, "domain.entity.verb", Key::of("entity", id), Some(actor), &payload)` ([keys](#keys-and-order)); payload structs live in the crate's public `events` module |
+| The same for each of many rows | `events::emit_all(&mut tx, topic, \|row\| Key::of("entity", row.id), \|_\| actor, &payloads)`, never `emit` in a loop that can be thousands long: [below](#many-events-at-once) |
 | React to another domain | `events::consume(bus, "durable-name", &["identity.user.deleted"], opts, cancel, handler)` in `spawn_workers` |
 | Notify a user (inbox and push) | `outbound::notify(&mut *tx, &NotificationRequest::new(user, "chat.message", title, body, path).actor(me))` |
 | Activity log, friends feed | `outbound::activity(&mut *tx, &ActivityEntry::new(…))` |
@@ -236,6 +237,14 @@ How it is kept (`tokuly_core::events`):
 - A failing event holds its partition, and with it a sixteenth of the consumer's other keys, until it succeeds or
   is buried: about a minute unless something the handler needs is down ([above](#events)).
   `tokuly.consumer.blocked_age` and the staff console name it.
+
+### Many events at once
+
+`emit` in a loop goes to the database once per event, with the transaction's locks held all the while. A change of
+rows nobody bounded (the articles of a source, the voters of a poll) says so with `events::emit_all`, which writes a
+thousand events per statement: the same events, with the key and the actor of each, in the order they are given. So do
+`outbound::{notify_all, index_all, unindex_all, subjects_deleted}`. A loop with a small bound (the people mentioned in
+a post, a page of a job) stays with `emit`.
 
 An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself,
 and never `seq` or `tx`, which are the trigger's.

@@ -217,7 +217,7 @@ pub struct DeletedStamp {
 /// (`subject.deleted`).
 async fn release(tx: &mut Transaction<'_, Postgres>, mut deleted: Vec<DeletedStamp>) -> AppResult<Vec<DeletedStamp>> {
     let stamp_ids: Vec<Uuid> = deleted.iter().map(|stamp| stamp.id).collect();
-    outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_STAMP, &stamp_ids).await?;
+    outbound::subjects_deleted(tx, SubjectType::SUBJECT_TYPE_STAMP, &stamp_ids).await?;
     // Uploads are released in a fixed order, so two deletions that share
     // uploads cannot wait on each other.
     deleted.sort_by_key(|stamp| stamp.asset_id);

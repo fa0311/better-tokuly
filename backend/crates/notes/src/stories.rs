@@ -491,7 +491,7 @@ impl Notes {
             removed.push(RemovedStory { id, owner_id, live, chosen });
         }
         let gone_ids: Vec<Uuid> = removed.iter().map(|story| story.id).collect();
-        outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_STORY, &gone_ids).await?;
+        outbound::subjects_deleted(tx, SubjectType::SUBJECT_TYPE_STORY, &gone_ids).await?;
         // A highlight exists to show stories; one that lost its last story goes too.
         let mut owners: Vec<Uuid> = removed.iter().map(|story| story.owner_id).collect();
         owners.sort();

@@ -37,7 +37,7 @@ mod signal;
 use chrono::{DateTime, Utc};
 use connectrpc::ErrorCode;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sqlx::PgExecutor;
+use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 pub(crate) use self::{consumer::parse_name as parse_consumer_name, signal::Written};
@@ -187,6 +187,47 @@ where
         .bind(data)
         .execute(executor)
         .await?;
+    Ok(())
+}
+
+/// How many events one statement of [`emit_all`] carries: enough that the way
+/// to the database no longer counts, few enough that their payloads stay small
+/// next to what a statement may bring.
+const EVENTS_PER_STATEMENT: usize = 1_000;
+
+/// [`emit`] for each of `data`, in their order, for changes of many rows: a
+/// statement for each thousand instead of one for each event. `key` and
+/// `actor_id` say of each what `emit` is told.
+pub async fn emit_all<T: Serialize>(
+    conn: &mut PgConnection,
+    topic: &str,
+    key: impl Fn(&T) -> Key,
+    actor_id: impl Fn(&T) -> Option<Uuid>,
+    data: &[T],
+) -> AppResult<()> {
+    debug_assert!(is_topic(topic), "event topics look like `domain.entity.verb`: {topic}");
+    for data in data.chunks(EVENTS_PER_STATEMENT) {
+        let payloads: Vec<serde_json::Value> = data
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<_, _>>()
+            .map_err(|e| AppError::internal(anyhow::anyhow!("event serialize: {e}")))?;
+        signal::writing();
+        // `seq`, which the numbering at the commit goes by, is given to the rows as they come out of
+        // the `ORDER BY`: in the order of `data`.
+        sqlx::query(
+            "INSERT INTO outbox (topic, key, actor_id, data)
+             SELECT $1, event.key, event.actor_id, event.data
+             FROM unnest($2::uuid[], $3::uuid[], $4::jsonb[]) WITH ORDINALITY AS event (key, actor_id, data, place)
+             ORDER BY event.place",
+        )
+        .bind(topic)
+        .bind(data.iter().map(|data| key(data).id).collect::<Vec<_>>())
+        .bind(data.iter().map(&actor_id).collect::<Vec<_>>())
+        .bind(payloads)
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(())
 }
 

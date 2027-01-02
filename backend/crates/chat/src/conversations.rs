@@ -993,7 +993,7 @@ pub(crate) async fn delete_conversation(tx: &mut Transaction<'_, Postgres>, conv
         .fetch_all(&mut **tx)
         .await?;
         let message_ids: Vec<Uuid> = batch.iter().map(|(_, id)| *id).collect();
-        outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, &message_ids).await?;
+        outbound::subjects_deleted(tx, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, &message_ids).await?;
         match batch.last() {
             Some(&(seq, _)) if batch.len() as i64 == DELETE_BATCH => after = seq,
             _ => break,

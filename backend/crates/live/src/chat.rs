@@ -543,7 +543,7 @@ pub(crate) async fn announce_erased_chat(tx: &mut Tx<'_>, stream_id: Uuid) -> Ap
         .bind(ERASE_BATCH)
         .fetch_all(&mut **tx)
         .await?;
-        outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, &lines).await?;
+        outbound::subjects_deleted(tx, SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, &lines).await?;
         match lines.last() {
             Some(&last) if lines.len() as i64 == ERASE_BATCH => before = last,
             _ => return Ok(()),
@@ -575,7 +575,7 @@ pub(crate) async fn erase_lines_of(tx: &mut Tx<'_>, user_id: Uuid) -> AppResult<
         .bind(&lines)
         .fetch_all(&mut **tx)
         .await?;
-        outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, &shown).await?;
+        outbound::subjects_deleted(tx, SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, &shown).await?;
     }
 }
 
@@ -937,7 +937,7 @@ impl Live {
             Vec::new()
         };
         let cleared_messages: Vec<Uuid> = cleared.iter().map(|(_, message_id)| *message_id).collect();
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, &cleared_messages).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, &cleared_messages).await?;
         tx.commit().await?;
 
         let mut cleared_streams: Vec<Uuid> = cleared.into_iter().map(|(stream_id, _)| stream_id).collect();

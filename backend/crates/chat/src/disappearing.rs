@@ -459,7 +459,7 @@ impl Chat {
             events::emit(&mut *tx, MESSAGE_DELETED, Key::of("message", message.id), None, &deleted).await?;
         }
         let announced: Vec<Uuid> = news.iter().map(|message| message.id).collect();
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, &announced).await?;
+        outbound::subjects_deleted(&mut tx, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, &announced).await?;
         tx.commit().await?;
 
         let event = pb::MessagesExpired {

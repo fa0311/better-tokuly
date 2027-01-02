@@ -460,10 +460,7 @@ impl Video {
             .bind(channel.id)
             .fetch_all(&mut *tx)
             .await?;
-            for video in &public {
-                // `was_public` forces the write: the document is rewritten or removed.
-                search::sync_video(&mut tx, true, video, channel).await?;
-            }
+            search::resync_videos(&mut tx, &public, channel).await?;
         }
         for playlist_id in listed {
             playlists::sync_search_in(&mut tx, true, playlist_id).await?;

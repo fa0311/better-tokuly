@@ -273,9 +273,11 @@ impl Community {
                 .bind(MAX_REPLY_NOTICES)
                 .fetch_all(&mut *tx)
                 .await?;
-                for recipient in followers {
-                    outbound::notify(&mut *tx, &notices::reply(recipient, &speaker, community, thread, &reply)).await?;
-                }
+                let told: Vec<_> = followers
+                    .into_iter()
+                    .map(|recipient| notices::reply(recipient, &speaker, community, thread, &reply))
+                    .collect();
+                outbound::notify_all(&mut tx, &told).await?;
             } else {
                 self.record_held(&mut tx, community, thread, Some((reply_id, author, thread.anonymous)), &staff)
                     .await?;
