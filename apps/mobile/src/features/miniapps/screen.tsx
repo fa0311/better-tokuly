@@ -26,16 +26,17 @@ import { type Call, type Card, refuse } from "@tokuly/miniapp/protocol";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, BackHandler, Platform, Text, View } from "react-native";
+import { ActivityIndicator, BackHandler, Platform, StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { NotRead } from "#/components/page";
+import { useOnline } from "#/components/offline-note";
+import { EmptyState, NotRead } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { SafeAreaView } from "#/components/safe-area";
 import { goBack, ScreenHeader } from "#/components/screen-header";
@@ -181,6 +182,37 @@ export function MiniAppScreen({
       target={target}
       draft={draft}
     />
+  );
+}
+
+/** Over the web view whose page did not load, in its place and size. It loads again by itself once back online. */
+function PageFailed({ reason, onRetry }: { reason?: string; onRetry: () => void }) {
+  const { t } = useTranslation(["mobile", "common"]);
+  const online = useOnline();
+  const again = useEffectEvent(onRetry);
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) again();
+    wasOnline.current = online;
+  }, [online]);
+  return (
+    <View
+      testID="mini-app-failed"
+      style={StyleSheet.absoluteFill}
+      className="items-center justify-center bg-bg"
+    >
+      <EmptyState
+        alert
+        emoji={online ? "😵‍💫" : "📡"}
+        title={online ? t("mobile:miniApps.notLoaded") : t("common:state.offline")}
+        body={online ? reason : t("common:state.offlineBody")}
+        action={
+          <Button variant="secondary" testID="mini-app-retry" onPress={onRetry}>
+            {t("common:actions.retry")}
+          </Button>
+        }
+      />
+    </View>
   );
 }
 
@@ -701,6 +733,17 @@ function Host({
               <View className="absolute inset-0 items-center justify-center bg-bg">
                 <ActivityIndicator color={colors.brand} />
               </View>
+            )}
+            renderError={(_domain, _code, description) => (
+              <PageFailed
+                // Its developer reads the web view's own reason too: it says what to mend.
+                reason={
+                  draft || (me?.user && miniApp.developer?.id === me.user.id)
+                    ? description
+                    : undefined
+                }
+                onRetry={() => setReloads((n) => n + 1)}
+              />
             )}
             style={{ flex: 1, backgroundColor: "#ffffff" }}
           />

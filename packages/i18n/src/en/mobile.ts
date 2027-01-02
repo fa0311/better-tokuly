@@ -351,6 +351,7 @@ export default {
   },
   miniApps: {
     left: "Pages outside the mini app cannot be opened here",
+    notLoaded: "This mini app didn't load",
   },
   widget: {
     title: "Friends right now",

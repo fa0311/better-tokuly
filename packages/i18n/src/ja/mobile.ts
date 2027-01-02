@@ -347,6 +347,7 @@ export default {
   },
   miniApps: {
     left: "ミニアプリの外のページは開けないよ",
+    notLoaded: "ミニアプリを読み込めなかったよ",
   },
   widget: {
     title: "ともだちのいま",
