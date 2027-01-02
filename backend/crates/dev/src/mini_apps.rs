@@ -26,8 +26,8 @@ use crate::{
     apps::{AppRow, is_loopback},
     clean_name, clean_text,
     images::ImageChange,
-    mini_app_consents::{Authorized, Opened, origin_of, token_scopes},
-    oauth_store::{ConsentKind, MiniAppConsents},
+    mini_app_consents::{Authorized, Ended, Opened, origin_of, queue_clearing, token_scopes},
+    oauth_store::ConsentKind,
     scopes,
 };
 
@@ -268,6 +268,23 @@ fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::co
     }
 }
 
+/// What a moderator approved or rejected, and the address of the copy people had before.
+#[derive(sqlx::FromRow)]
+struct Decided {
+    name: String,
+    launch_url: String,
+    icon: Option<serde_json::Value>,
+    scopes: Vec<String>,
+    adults_only: bool,
+    was: Option<String>,
+}
+
+/// Whether a copy served from `launch_url` is another party than the one that `was` there, if any: what people allowed
+/// that one is not for this.
+fn moved(was: Option<&str>, launch_url: &str) -> bool {
+    was.is_none_or(|was| origin_of(was) != origin_of(launch_url))
+}
+
 impl Dev {
     async fn mini_app_row(&self, app_id: Uuid) -> AppResult<Option<MiniAppRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} WHERE app_id = $1")))
@@ -280,7 +297,7 @@ impl Dev {
         let row =
             self.mini_app_row(app.id).await?.or_not_found("MINI_APP_NOT_FOUND", "this application has no mini app")?;
         let owner = tokuly_identity::summary(&self.core, app.owner_id).await?;
-        Ok(row.to_review(app.to_public(owner)))
+        Ok(row.to_review(app.to_public(owner, self.users_of(app.id).await?)))
     }
 
     /// An application of `owner` that moderation has not taken down.
@@ -460,19 +477,6 @@ impl Dev {
         Ok(MiniAppReview { decisions, ..review })
     }
 
-    /// The approved copy of `app` is for adults only from now on: what others
-    /// allowed it ends.
-    async fn end_for_minors(&self, tx: &mut PgConnection, app: &AppRow) -> AppResult<Vec<String>> {
-        let which = MiniAppConsents {
-            client_ids: &[app.id.to_string()],
-            kinds: &[ConsentKind::MiniApp],
-            not_for_origin: None,
-            not_adults_but: Some(&app.owner_id.to_string()),
-            by: None,
-        };
-        self.end_mini_app_consents(tx, which).await
-    }
-
     /// The members of `candidates` who are friends of `user_id`; nobody
     /// while the server has not connected the social domain.
     async fn friends_among(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<HashSet<Uuid>> {
@@ -531,26 +535,21 @@ impl MiniAppService for Dev {
             };
             let mut tx = self.core.db.begin().await?;
             sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
-            let mut ended = Vec::new();
+            let mut ended = Ended::default();
             if !request.on {
-                // A draft runs in developer mode only, and so do the tokens it got.
-                let owned: Vec<String> = sqlx::query_scalar(
-                    "SELECT m.app_id::text FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1",
+                // A draft runs in developer mode only, and so do the tokens it got. (In the order of their locks.)
+                let owned: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT m.app_id FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1 ORDER BY m.app_id",
                 )
                 .bind(user_id)
                 .fetch_all(&mut *tx)
                 .await?;
-                let which = MiniAppConsents {
-                    client_ids: &owned,
-                    kinds: &[ConsentKind::MiniAppDraft],
-                    not_for_origin: None,
-                    not_adults_but: None,
-                    by: Some(user_id),
-                };
-                ended = self.end_mini_app_consents(&mut tx, which).await?;
+                for app_id in owned {
+                    ended.add(self.end_mini_app(&mut tx, app_id, &[ConsentKind::MiniAppDraft], Some(user_id)).await?);
+                }
             }
             tx.commit().await?;
-            self.forget_tokens(&ended).await;
+            self.forget_ended(&ended).await;
             ok(SetDeveloperModeResponse { on: request.on, ..Default::default() })
         })
         .await
@@ -603,7 +602,7 @@ impl MiniAppService for Dev {
             let mut tx = self.core.db.begin().await?;
             // Any change is a new revision to review; a review under way is abandoned. One that was
             // taken out and put back has the mark staff gave it.
-            sqlx::query(
+            let was: Option<String> = sqlx::query_scalar(
                 "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only, commands, marked_adults_only)
                  VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false), COALESCE($7, '[]'),
                          COALESCE((SELECT kind = 'marked_adults_only' FROM dev_mini_app_decisions
@@ -613,7 +612,8 @@ impl MiniAppService for Dev {
                     SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), adults_only = COALESCE($6, dev_mini_apps.adults_only), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
                         commands = COALESCE($7, dev_mini_apps.commands),
                         revision = dev_mini_apps.revision + 1, review_state = 'draft', review_note = '',
-                        submitted_at = NULL, reviewed_at = NULL, reviewed_by = NULL",
+                        submitted_at = NULL, reviewed_at = NULL, reviewed_by = NULL
+                 RETURNING old.launch_url",
             )
             .bind(app.id)
             .bind(&name)
@@ -622,7 +622,7 @@ impl MiniAppService for Dev {
             .bind(&description)
             .bind(req.adults_only)
             .bind(commands)
-            .execute(&mut *tx)
+            .fetch_one(&mut *tx)
             .await?;
             if let Some(icon) = icon.apply(self, &mut tx, &icon_holder(app.id)).await? {
                 sqlx::query("UPDATE dev_mini_apps SET icon = $2 WHERE app_id = $1")
@@ -632,9 +632,13 @@ impl MiniAppService for Dev {
                     .await?;
             }
             let kind = ConsentKind::MiniAppDraft;
-            let ended = self.mini_app_changed(&mut tx, app.id, kind, &launch_url, &scopes, Some(app.owner_id)).await?;
+            let ended = if moved(was.as_deref(), &launch_url) {
+                self.end_mini_app(&mut tx, app.id, &[kind], Some(app.owner_id)).await?
+            } else {
+                self.mini_app_asks(&mut tx, app.id, kind, &scopes, Some(app.owner_id)).await?
+            };
             tx.commit().await?;
-            self.forget_tokens(&ended).await;
+            self.forget_ended(&ended).await;
             ok(SetMiniAppManifestResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -698,16 +702,11 @@ impl MiniAppService for Dev {
                 sqlx::query("DELETE FROM dev_mini_apps WHERE app_id = $1").bind(app.id).execute(&mut *tx).await?;
             ensure!(deleted.rows_affected() == 1, not_found, "MINI_APP_NOT_FOUND", "this application has no mini app");
             self.release_mini_app_icons(&mut tx, app.id).await?;
-            let which = MiniAppConsents {
-                client_ids: &[app.id.to_string()],
-                kinds: &ConsentKind::MINI_APP,
-                not_for_origin: None,
-                not_adults_but: None,
-                by: None,
-            };
-            let ended = self.end_mini_app_consents(&mut tx, which).await?;
+            let ended = self.end_mini_app(&mut tx, app.id, &ConsentKind::MINI_APP, None).await?;
+            // Also when nobody allowed it anything: people opened it.
+            queue_clearing(&mut tx, app.id, None).await?;
             tx.commit().await?;
-            self.forget_tokens(&ended).await;
+            self.forget_ended(&ended).await;
             ok(DeleteMiniAppResponse::default())
         })
         .await
@@ -733,7 +732,7 @@ impl MiniAppService for Dev {
             let (mini_app, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
             let granted_scopes = self.allowed_scopes(&opened, user_id).await?;
             let mine = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM dev_mini_app_uses WHERE app_id = $1 AND user_id = $2)",
+                "SELECT EXISTS (SELECT 1 FROM dev_mini_app_current_uses WHERE app_id = $1 AND user_id = $2)",
             )
             .bind(opened.app.id)
             .bind(user_id)
@@ -753,8 +752,10 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             self.limit_consent(user_id, limits::DEV_CONSENT_MINI_APP_OPEN, 60).await?;
             let (_, opened) = self.openable_mini_app(request.app_id, user_id, false).await?;
+            // Not of one that was deleted meanwhile: nobody would take that away.
             sqlx::query(
-                "INSERT INTO dev_mini_app_uses (app_id, user_id) VALUES ($1, $2)
+                "INSERT INTO dev_mini_app_uses (app_id, user_id)
+                 SELECT app_id, $2 FROM dev_mini_apps WHERE app_id = $1 FOR KEY SHARE
                  ON CONFLICT (app_id, user_id) DO UPDATE SET used_at = now()",
             )
             .bind(opened.app.id)
@@ -778,7 +779,7 @@ impl MiniAppService for Dev {
             let after: Option<(Time, Uuid)> = page.decode()?;
             let (after_at, after_id) = after.unzip();
             let mut uses: Vec<(Uuid, Time)> = sqlx::query_as(
-                "SELECT app_id, used_at FROM dev_mini_app_uses
+                "SELECT app_id, used_at FROM dev_mini_app_current_uses
                  WHERE user_id = $1 AND ($2::timestamptz IS NULL OR (used_at, app_id) < ($2, $3))
                  ORDER BY used_at DESC, app_id DESC LIMIT $4",
             )
@@ -1046,7 +1047,7 @@ impl MiniAppReviewService for Dev {
             self.core.cache.rate_limit(limits::DEV_MINI_APP_REVIEW, app_id, 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // Only the revision the moderator read, and only while it waits.
-            let decided: Option<(String, String, Option<serde_json::Value>, Vec<String>, bool)> = sqlx::query_as(
+            let decided: Option<Decided> = sqlx::query_as(
                 "UPDATE dev_mini_apps SET review_state = CASE WHEN $3 THEN 'approved' ELSE 'rejected' END,
                         review_note = $4, reviewed_by = $5, reviewed_at = now(),
                         live_name = CASE WHEN $3 THEN name ELSE live_name END,
@@ -1058,7 +1059,7 @@ impl MiniAppReviewService for Dev {
                         live_commands = CASE WHEN $3 THEN commands ELSE live_commands END,
                         approved_at = CASE WHEN $3 THEN now() ELSE approved_at END
                  WHERE app_id = $1 AND revision = $2 AND review_state = 'in_review'
-                 RETURNING name, launch_url, icon, scopes, live_adults_only OR marked_adults_only",
+                 RETURNING name, launch_url, icon, scopes, live_adults_only OR marked_adults_only AS adults_only, old.live_launch_url AS was",
             )
             .bind(app_id)
             .bind(request.revision)
@@ -1067,7 +1068,7 @@ impl MiniAppReviewService for Dev {
             .bind(moderator)
             .fetch_optional(&mut *tx)
             .await?;
-            let (name, launch_url, icon, scopes, adults_only) = decided.ok_or_else(|| {
+            let Decided { name, launch_url, icon, scopes, adults_only, was } = decided.ok_or_else(|| {
                 AppError::precondition("REVIEW_OUTDATED", "the manifest changed or was decided since")
             })?;
             let kind = if request.approve { "approved" } else { "rejected" };
@@ -1108,16 +1109,18 @@ impl MiniAppReviewService for Dev {
             )
             .data(serde_json::json!({ "app_id": app_id, "approved": request.approve }));
             outbound::notify(&mut *tx, &notice).await?;
-            let mut ended = Vec::new();
-            if request.approve {
-                let kind = ConsentKind::MiniApp;
-                ended.extend(self.mini_app_changed(&mut tx, app_id, kind, &launch_url, &scopes, None).await?);
+            let mut ended = Ended::default();
+            let kind = ConsentKind::MiniApp;
+            if request.approve && moved(was.as_deref(), &launch_url) {
+                ended = self.end_mini_app(&mut tx, app_id, &[kind], None).await?;
+            } else if request.approve {
+                ended = self.mini_app_asks(&mut tx, app_id, kind, &scopes, None).await?;
                 if adults_only {
-                    ended.extend(self.end_for_minors(&mut tx, &app).await?);
+                    ended.add(self.end_for_minors(&mut tx, &app).await?);
                 }
             }
             tx.commit().await?;
-            self.forget_tokens(&ended).await;
+            self.forget_ended(&ended).await;
             ok(ReviewMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -1149,7 +1152,7 @@ impl MiniAppReviewService for Dev {
             .bind(request.adults_only)
             .fetch_optional(&mut *tx)
             .await?;
-            let mut ended = Vec::new();
+            let mut ended = Ended::default();
             // Marked as it already is: nobody is told twice.
             if let Some((name, launch_url)) = changed {
                 let kind = if request.adults_only { "marked_adults_only" } else { "unmarked_adults_only" };
@@ -1193,7 +1196,7 @@ impl MiniAppReviewService for Dev {
                 staff.nothing_changed();
             }
             tx.commit().await?;
-            self.forget_tokens(&ended).await;
+            self.forget_ended(&ended).await;
             ok(MarkMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -1232,14 +1235,7 @@ impl MiniAppReviewService for Dev {
             .await?;
             let (name, launch_url) = taken.or_not_found("MINI_APP_NOT_FOUND", "no approved mini app")?;
             // Approved again, it asks people again.
-            let which = MiniAppConsents {
-                client_ids: &[app_id.to_string()],
-                kinds: &[ConsentKind::MiniApp],
-                not_for_origin: None,
-                not_adults_but: None,
-                by: None,
-            };
-            let ended = self.end_mini_app_consents(&mut tx, which).await?;
+            let ended = self.end_mini_app(&mut tx, app_id, &[ConsentKind::MiniApp], None).await?;
             if let Ok(images) = self.images() {
                 images.release(&mut tx, &live_icon_holder(app_id)).await?;
             }
@@ -1258,7 +1254,7 @@ impl MiniAppReviewService for Dev {
             .data(serde_json::json!({ "app_id": app_id }));
             outbound::notify(&mut *tx, &notice).await?;
             tx.commit().await?;
-            self.forget_tokens(&ended).await;
+            self.forget_ended(&ended).await;
             ok(TakeDownMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await

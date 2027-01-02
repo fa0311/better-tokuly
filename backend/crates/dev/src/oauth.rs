@@ -63,7 +63,7 @@ const SECRET_SCHEME: &str = "tokuly-keyed";
 macro_rules! allowed_scopes {
     ($c:literal) => {
         concat!(
-            "ARRAY(SELECT DISTINCT unnest(string_to_array(a.record->>'scope', ' ')) FROM dev_oauth_consents a WHERE a.client_id = ",
+            "ARRAY(SELECT DISTINCT unnest(string_to_array(a.record->>'scope', ' ')) FROM dev_oauth_standing_consents a WHERE a.client_id = ",
             $c,
             ".client_id AND a.subject = ",
             $c,
@@ -486,7 +486,7 @@ impl Dev {
         let owner = tokuly_identity::summary(&self.core, app.owner_id).await?;
         let granted = self.remembered_consent(app.id, user_id).await?;
         Ok(Consent {
-            app: app.to_public(owner).into(),
+            app: app.to_public(owner, self.users_of(app.id).await?).into(),
             scopes: scopes::describe(scopes.as_slice()),
             already_granted: granted.is_some_and(|granted| scopes_of(&granted.scope).covers(scopes)),
             redirect_host: redirect_uri.map(leads_to).unwrap_or_default(),

@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2419` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2422` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is, `2418` where webhooks go and whether it is proved, `2419` the commands of mini apps), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is, `2418` where webhooks go and whether it is proved, `2419` the commands of mini apps, `2420`–`2422` a mini app that ends for everybody at once), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 
@@ -267,7 +267,8 @@ milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage`
 ### Where an access ends
 
 What a domain hands out to a credential and works without it afterwards (a stream key, the address of an
-overlay, a webhook's address) would outlive the access. So every way an access ends passes one place, `core.api_tokens.end_access`, in the transaction that ends it:
+overlay, a webhook's address) would outlive the access. So every way an access ends passes one place, `core.api_tokens.end_access`, in the transaction that ends it, or right after it when it
+ended for everybody at once (below):
 each domain that hands something out registers a `HandedOut` there (`when_access_ends`) and ends what it gave. No event
 and no timer is involved. It is told the credentials (`ApiToken::id`), what is left to them (nothing, nothing while
 suspended, or fewer scopes) and who did it, which decides only whether the person has to be told.
@@ -275,13 +276,25 @@ suspended, or fewer scopes) and who did it, which decides only whether the perso
 | What ends | How |
 |---|---|
 | a personal or bot token | revoked, a changed password, a suspended or deleted account, the bot switched off (`Suspended`), deleted or handed over, `sessions revoke-all`, found past its time by the housekeeping |
-| an authorization | withdrawn, the application deleted, the person suspended or deleted, a mini app's consents narrowed |
+| an authorization | withdrawn, the application deleted, the person suspended or deleted, a mini app's consents narrowed, its mini app ended for everybody |
 | what was given to one that stands | the application taken down or its owner suspended (`Suspended`); a scope no longer asked for; a refresh token or a code used twice, since it is in two hands and nobody can tell whose (RFC 9700, 4.14.2; RFC 6749, 4.1.2); `sessions revoke-all` |
 
 `tests/dev/access_ends.rs` goes through them; a way that does not pass is a bug. To hand something out, a domain holds the
 credential in its transaction first (`core.api_tokens.hold`), so that an end at the same moment finds it. What stops
 giving a scope without anything happening (a token past its time) it asks when what it handed out is used
 (`core.api_tokens.gives`).
+
+**A mini app that is taken down, deleted or moved to another address ends for everybody at once**, and so does a draft
+when its owner moves it or turns developer mode off. However many people allowed it, the call writes one row: a
+barrier of scope `everyone` in `dev_oauth_revocation_barriers`, which says that every consent of that kind given to the
+application until then is over (`OAuthStore::end_for_everyone`). From its commit on none of them stands, nor any token,
+code or refresh token issued from one. The rows stay for a while, and whoever asks what somebody allowed reads the view
+`dev_oauth_standing_consents`. **Read that, not `dev_oauth_consents`, wherever a consent is shown, counted or acts.** A
+verified token is kept in Valkey with the time of its consent, and until when consents have ended is one more kept value a
+mini app. The job `dev.clear_mini_app` then takes the rows away with what was handed out to them (`end_access`, as above): a
+webhook is told nothing and a stream key opens nothing meanwhile, since both ask whether the consent stands. Someone who
+allows the mini app again before that has a new consent, which the job leaves. A barrier is not swept while
+anything it ended is there. A deleted mini app's list of who opened it goes the same way (`dev_mini_app_current_uses`).
 
 ## Payments
 
@@ -450,6 +463,9 @@ delivery, claimed in the database first so it is idempotent), queued in the tran
 records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention,
 OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, destinations no webhook goes to, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
+
+Job `dev.clear_mini_app` (`{ app_id, by }`), one a mini app: takes away, 1,000 people a run, what
+[ended for everybody](#where-an-access-ends), then who opened a mini app that is deleted.
 
 ## Registrations
 

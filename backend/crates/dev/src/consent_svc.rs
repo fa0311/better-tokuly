@@ -175,10 +175,10 @@ impl AuthorizationService for Dev {
                 allowed_scopes!("c"),
                 // An application once, by the first consent it was given.
                 ", to_timestamp(c.granted_at_ns / 1e9),
-                   (SELECT max(o.last_used_at) FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject)
-                 FROM dev_oauth_consents c
+                   (SELECT max(o.last_used_at) FROM dev_oauth_standing_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject)
+                 FROM dev_oauth_standing_consents c
                  WHERE c.subject = $1::text AND ($2::uuid IS NULL OR c.listed_id < $2)
-                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
+                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_standing_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
                                    AND o.listed_id < c.listed_id)
                  ORDER BY c.listed_id DESC LIMIT $3",
             ))
@@ -192,7 +192,7 @@ impl AuthorizationService for Dev {
             let mut apps = self.public_apps(&app_ids).await?;
             // One line stands for every consent of the application, and so for the webhooks of each.
             let consents: Vec<(Uuid, Uuid)> = sqlx::query_as(
-                "SELECT listed_id, client_id::uuid FROM dev_oauth_consents
+                "SELECT listed_id, client_id::uuid FROM dev_oauth_standing_consents
                  WHERE subject = $1::text AND client_id = ANY($2::uuid[]::text[]) ORDER BY listed_id",
             )
             .bind(user_id.to_string())

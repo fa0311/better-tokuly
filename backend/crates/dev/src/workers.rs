@@ -7,7 +7,13 @@ use tokuly_core::{
     prelude::*,
 };
 
-use crate::{Dev, cleanup, delivery::Deliver, events::DeliverJob, fanout};
+use crate::{
+    Dev, cleanup,
+    delivery::Deliver,
+    events::DeliverJob,
+    fanout,
+    mini_app_consents::{ClearMiniApp, ClearMiniAppJob},
+};
 
 /// Removes what is past its keep-by date, every hour.
 struct Housekeeping;
@@ -26,6 +32,12 @@ impl Dev {
         self.core.jobs.serve(Deliver, ServeOptions { concurrency: 16, time_limit }, move |job: DeliverJob| {
             let dev = dev.clone();
             async move { dev.deliver(job.delivery_id).await.map(drop) }
+        });
+        // Run again: it finds what is left.
+        let dev = self.clone();
+        self.core.jobs.serve(ClearMiniApp, ServeOptions::default(), move |job: ClearMiniAppJob| {
+            let dev = dev.clone();
+            async move { dev.clear_mini_app(&job).await.map(drop) }
         });
         let dev = self.clone();
         self.core.jobs.every(Housekeeping, Schedule::HourlyAt(37), move || {

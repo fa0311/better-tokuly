@@ -7,7 +7,10 @@ use crate::{common::*, mini_apps::*};
 use tokuly_proto::dev::*;
 
 /// The tables as migrations 2401 to 2411 left them.
-pub(crate) const BEFORE: &str = "DELETE FROM dev_oauth_consents WHERE kind <> 'screen';
+pub(crate) const BEFORE: &str = "DROP VIEW dev_oauth_standing_consents, dev_mini_app_current_uses;
+     DELETE FROM dev_oauth_revocation_barriers WHERE scope = 'everyone';
+     ALTER TABLE dev_oauth_revocation_barriers DROP CONSTRAINT dev_oauth_revocation_barriers_everyone;
+     DELETE FROM dev_oauth_consents WHERE kind <> 'screen';
      DROP INDEX dev_oauth_consents_one_per_kind;
      ALTER TABLE dev_oauth_consents DROP COLUMN kind, DROP COLUMN for_origin;
      CREATE UNIQUE INDEX dev_oauth_consents_one_per_pair ON dev_oauth_consents (client_id, subject);
@@ -52,6 +55,13 @@ pub(crate) async fn migrate(ctx: &Ctx) {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
+    for later in [
+        include_str!("../../../../migrations/2420_dev_mini_app_ends.sql"),
+        include_str!("../../../../migrations/2421_dev_consents_by_age.sql"),
+        include_str!("../../../../migrations/2422_dev_mini_app_uses_checked.sql"),
+    ] {
+        sqlx::raw_sql(later).execute(&ctx.app.core.db).await.unwrap();
+    }
     // What `tokuly migrate` does next.
     ctx.dev.read_earlier_oauth_records().await.unwrap();
 }

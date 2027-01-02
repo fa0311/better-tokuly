@@ -20,7 +20,9 @@ use crate::{
     bots::{bot_id, bot_token, create_bot},
     common::*,
     mini_app_authorization::{CONFIDENTIAL, PUBLIC, World, redeem_public, world},
-    mini_apps::{LAUNCH_URL, authorize_it, call, developer_mode, grant_draft, manifest, mark, redeem, take_down},
+    mini_apps::{
+        LAUNCH_URL, authorize_it, call, clear, developer_mode, grant_draft, manifest, mark, redeem, take_down,
+    },
     transfers::{accept, offer},
 };
 
@@ -224,6 +226,7 @@ async fn whatever_ends_an_access_passes_the_one_place() {
         let teen = w.ctx.app.user_aged("teen", Some(17)).await;
         let app = w.mini_app(SCOPES, PUBLIC).await;
         let id = id_of(&w, &w.token(&teen, &app, SCOPES).await).await;
+        let app_id = app.id.clone();
         let (rest, by) = match how {
             "asks for less" => {
                 w.approve(&manifest(&app.id, LAUNCH_URL, &["live:read"])).await;
@@ -254,6 +257,11 @@ async fn whatever_ends_an_access_passes_the_one_place() {
                 (Rest::Nothing, None)
             }
         };
+        // For everybody at once: the access is over already, and the job tells of each.
+        if matches!(how, "moved" | "taken down" | "deleted") {
+            assert!(!noted.0.lock().iter().any(|(ended, ..)| *ended == id), "{how}");
+            clear(&w.ctx, &app_id).await;
+        }
         ends(id, rest, by, how);
     }
     // The draft, which only its owner opens.
@@ -277,6 +285,7 @@ async fn whatever_ends_an_access_passes_the_one_place() {
             Rest::Less
         } else {
             developer_mode(&w.ctx, dana, false).await;
+            clear(&w.ctx, &app.id).await;
             Rest::Nothing
         };
         ends(id, rest, Some(dana.id), how);

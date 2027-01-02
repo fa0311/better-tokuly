@@ -285,7 +285,10 @@ pub struct AccessEnd<'a> {
 /// from then on (a key, an address that is called): it ends with the access.
 #[async_trait]
 pub trait HandedOut: Send + Sync + 'static {
-    /// Ends it, in the transaction that ends the access.
+    /// Ends it, in the transaction that ends the access. What a great many
+    /// people allowed can end for all of them at once (a mini app that is taken
+    /// down); each is then told of here soon after. So whatever works without
+    /// the access asks whether that stands when it is used ([`ApiTokens::gives`]).
     async fn access_ended(&self, tx: &mut PgConnection, end: &AccessEnd<'_>) -> AppResult<()>;
 }
 
@@ -358,7 +361,8 @@ impl ApiTokens {
     }
 
     /// Ends what credentials were given besides their access, in the
-    /// transaction that ends that. Whatever ends or narrows an access calls
+    /// transaction that ends that ([`HandedOut::access_ended`] says when it is
+    /// not). Whatever ends or narrows an access calls
     /// this, whoever did it and however; the caller holds the credentials (or
     /// what they hang on) locked, as [`Self::hold`] does from the other side.
     pub async fn end_access(&self, tx: &mut PgConnection, end: &AccessEnd<'_>) -> AppResult<()> {

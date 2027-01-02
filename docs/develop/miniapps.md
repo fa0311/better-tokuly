@@ -563,7 +563,8 @@ have, and three of the mini app's own.
 - **Two consents, one table.** What a person allowed an application on the consent screen (its website, say) and what
   they allowed inside its mini app are two rows of `dev_oauth_consents`, told apart by `kind`; what the owner allowed the
   [draft](#developer-mode) is a third. Every token and code names the one it came from, and a consent ends with exactly what was
-  issued from it, in one transaction. Only the scopes of its own consent count: an application asks on the consent
+  issued from it, in one transaction; what ends a mini app for everybody ends all of it
+  [with one row](../domains/dev.md#where-an-access-ends), and the rows go in the background. Only the scopes of its own consent count: an application asks on the consent
   screen for what it registered, and in its mini app for what the manifest names.
 - **One place to end it.** An application is listed once under `/developers/authorized`, with all it may do. Withdrawing
   there, in the mini app's menu or by removing it from the person's list ends every consent they gave the application.

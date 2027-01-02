@@ -1,5 +1,5 @@
 //! OAuth applications (`dev_apps`) and `AppService`, the developer's side.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -19,7 +19,7 @@ use crate::{
     Dev, clean_name, clean_text,
     images::{ImageChange, app_icon_holder},
     lock_limit,
-    oauth::allowed_scopes,
+    oauth::{allowed_scopes, storage},
     oauth_store::ConsentKind,
     scopes::{self, with_implied},
     secrets::{self, SecretKind},
@@ -49,8 +49,6 @@ pub(crate) struct AppRow {
     pub disabled_reason: String,
     pub created_at: Time,
     pub updated_at: Time,
-    /// Users with an authorization.
-    pub user_count: i64,
     /// Whether the owner's account is in good standing: neither suspended nor gone.
     pub owner_active: bool,
     pub owner_birthdate: Option<chrono::NaiveDate>,
@@ -63,7 +61,6 @@ macro_rules! select_apps {
     () => {
         "SELECT p.id, p.owner_id, p.name, p.description, p.icon, p.homepage_url, p.privacy_policy_url, p.redirect_uris, p.scopes, p.confidential, p.device_flow, \
          p.secret_hash, p.secret_hint, p.previous_secret_hash, p.previous_secret_expires_at, p.status, p.disabled_reason, p.created_at, p.updated_at, \
-         (SELECT count(DISTINCT a.subject) FROM dev_oauth_consents a WHERE a.client_id = p.id::text) AS user_count, \
          COALESCE(w.banned_at IS NULL AND w.deleted_at IS NULL, false) AS owner_active, \
          w.birthdate AS owner_birthdate, COALESCE(w.time_zone, 'UTC') AS owner_time_zone, \
          w.email_verified_at IS NOT NULL AS owner_confirmed \
@@ -94,7 +91,8 @@ impl AppRow {
             && !identity.held_for_email(self.owner_confirmed)
     }
 
-    fn to_proto(&self) -> App {
+    /// `users`: [`Dev::users_of`].
+    fn to_proto(&self, users: i64) -> App {
         App {
             id: self.id.to_string(),
             name: self.name.clone(),
@@ -113,7 +111,7 @@ impl AppRow {
             client_secret_hint: self.secret_hint.clone(),
             status: if self.is_active() { AppStatus::APP_STATUS_ACTIVE } else { AppStatus::APP_STATUS_DISABLED }.into(),
             disabled_reason: self.disabled_reason.clone(),
-            user_count: self.user_count.min(i32::MAX as i64) as i32,
+            user_count: users.min(i32::MAX as i64) as i32,
             created_at: ts(self.created_at),
             updated_at: ts(self.updated_at),
             previous_secret_expires_at: opt_ts(self.previous_secret_expires_at.filter(|at| *at > Utc::now())),
@@ -122,7 +120,8 @@ impl AppRow {
         }
     }
 
-    pub(crate) fn to_public(&self, owner: tokuly_proto::common::UserSummary) -> PublicApp {
+    /// `users`: [`Dev::users_of`].
+    pub(crate) fn to_public(&self, owner: tokuly_proto::common::UserSummary, users: i64) -> PublicApp {
         PublicApp {
             id: self.id.to_string(),
             name: self.name.clone(),
@@ -132,7 +131,7 @@ impl AppRow {
             privacy_policy_url: self.privacy_policy_url.clone(),
             owner: owner.into(),
             created_at: ts(self.created_at),
-            user_count: self.user_count.min(i32::MAX as i64) as i32,
+            user_count: users.min(i32::MAX as i64) as i32,
             ..Default::default()
         }
     }
@@ -251,21 +250,62 @@ impl Dev {
         let app = self.find_app(app_id).await?.filter(|app| app.is_usable(&self.identity));
         let Some(app) = app else { return Ok(None) };
         let owner = tokuly_identity::summary(&self.core, app.owner_id).await?;
-        Ok(Some(app.to_public(owner)))
+        Ok(Some(app.to_public(owner, self.users_of(app.id).await?)))
+    }
+
+    /// How many people allow an application anything now, on its consent
+    /// screen or in its mini app. Counted where it is shown and only there:
+    /// with a million of them that takes a second, and an application is looked
+    /// up with every token that is renewed.
+    pub(crate) async fn users_of(&self, app_id: Uuid) -> AppResult<i64> {
+        Ok(self.users_of_each(&[app_id]).await?.remove(&app_id).unwrap_or_default())
+    }
+
+    /// [`Self::users_of`] for several; one nobody allows anything is left out.
+    async fn users_of_each(&self, app_ids: &[Uuid]) -> AppResult<HashMap<Uuid, i64>> {
+        let ended = self.oauth_store().ended_mini_apps(app_ids).await.map_err(storage)?;
+        let whole: Vec<String> = app_ids.iter().filter(|id| !ended.contains_key(id)).map(Uuid::to_string).collect();
+        let counted: Vec<(Uuid, i64)> = sqlx::query_as(
+            "SELECT client_id::uuid, count(DISTINCT subject) FROM dev_oauth_consents WHERE client_id = ANY($1) GROUP BY client_id",
+        )
+        .bind(whole)
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut users: HashMap<Uuid, i64> = counted.into_iter().collect();
+        // What ended for everybody is there until the job took it away, a million rows of one mini app. Planned with
+        // the moment it ended, the count looks at what came later and not at those.
+        for (app_id, until) in ended {
+            let since = |kind| until.get(&kind).copied().unwrap_or(-1);
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(DISTINCT subject) FROM dev_oauth_consents
+                 WHERE client_id = $1 AND (kind = 'screen' OR (kind = 'mini_app' AND granted_at_ns > $2)
+                                           OR (kind = 'mini_app_draft' AND granted_at_ns > $3))",
+            )
+            .bind(app_id.to_string())
+            .bind(since(ConsentKind::MiniApp))
+            .bind(since(ConsentKind::MiniAppDraft))
+            .persistent(false)
+            .fetch_one(&self.core.db)
+            .await?;
+            users.insert(app_id, count);
+        }
+        Ok(users)
     }
 
     /// Public cards of several applications, by ID.
-    pub(crate) async fn public_apps(&self, app_ids: &[Uuid]) -> AppResult<std::collections::HashMap<Uuid, PublicApp>> {
+    pub(crate) async fn public_apps(&self, app_ids: &[Uuid]) -> AppResult<HashMap<Uuid, PublicApp>> {
         let rows: Vec<AppRow> = sqlx::query_as(concat!(select_apps!(), " WHERE p.id = ANY($1)"))
             .bind(app_ids)
             .fetch_all(&self.core.db)
             .await?;
         let owners: Vec<Uuid> = rows.iter().map(|app| app.owner_id).collect();
         let owners = tokuly_identity::summaries(&self.core, &owners).await?;
-        Ok(rows
-            .into_iter()
-            .map(|app| (app.id, app.to_public(tokuly_identity::users::pick(&owners, app.owner_id))))
-            .collect())
+        let users = self.users_of_each(app_ids).await?;
+        let public = |app: AppRow| {
+            let users = users.get(&app.id).copied().unwrap_or_default();
+            (app.id, app.to_public(tokuly_identity::users::pick(&owners, app.owner_id), users))
+        };
+        Ok(rows.into_iter().map(public).collect())
     }
 
     /// What people allowed an application on the consent screen gives `left`
@@ -360,7 +400,7 @@ impl AppService for Dev {
             }
             tx.commit().await?;
             let app = self.owned_app(app_id, owner).await?;
-            ok(CreateAppResponse { app: app.to_proto().into(), client_secret: secret.unwrap_or_default(), ..Default::default() })
+            ok(CreateAppResponse { app: app.to_proto(0).into(), client_secret: secret.unwrap_or_default(), ..Default::default() })
         })
         .await
     }
@@ -396,7 +436,8 @@ impl AppService for Dev {
             tx.commit().await?;
             // They hold what it asks for from now on.
             self.forget_app_tokens(app.id).await?;
-            ok(UpdateAppResponse { app: self.owned_app(app.id, owner).await?.to_proto().into(), ..Default::default() })
+            let app = self.owned_app(app.id, owner).await?;
+            ok(UpdateAppResponse { app: app.to_proto(self.users_of(app.id).await?).into(), ..Default::default() })
         })
         .await
     }
@@ -409,7 +450,7 @@ impl AppService for Dev {
         handle(async {
             let owner = ctx.user_id()?;
             let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
-            ok(GetAppResponse { app: app.to_proto().into(), ..Default::default() })
+            ok(GetAppResponse { app: app.to_proto(self.users_of(app.id).await?).into(), ..Default::default() })
         })
         .await
     }
@@ -433,8 +474,10 @@ impl AppService for Dev {
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| row.id);
+            let app_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+            let users = self.users_of_each(&app_ids).await?;
             ok(ListAppsResponse {
-                apps: rows.iter().map(AppRow::to_proto).collect(),
+                apps: rows.iter().map(|row| row.to_proto(users.get(&row.id).copied().unwrap_or_default())).collect(),
                 page: info.into(),
                 ..Default::default()
             })
@@ -488,7 +531,9 @@ impl AppService for Dev {
             .await?;
             let attrs = serde_json::json!({ "app_id": app.id, "name": app.name });
             self.identity.log_security_event(owner, "APP_SECRET_ROTATED", &ctx.client(), "", attrs).await;
-            ok(RotateClientSecretResponse { app: self.owned_app(app.id, owner).await?.to_proto().into(), client_secret: secret, ..Default::default() })
+            let app = self.owned_app(app.id, owner).await?;
+            let users = self.users_of(app.id).await?;
+            ok(RotateClientSecretResponse { app: app.to_proto(users).into(), client_secret: secret, ..Default::default() })
         })
         .await
     }
@@ -547,11 +592,11 @@ impl AppService for Dev {
                 "SELECT c.listed_id, c.subject::uuid, ",
                 allowed_scopes!("c"),
                 // A person once, by the consent that was used last.
-                ", to_timestamp((SELECT min(o.granted_at_ns) FROM dev_oauth_consents o
+                ", to_timestamp((SELECT min(o.granted_at_ns) FROM dev_oauth_standing_consents o
                                  WHERE o.client_id = c.client_id AND o.subject = c.subject) / 1e9), c.last_used_at
-                 FROM dev_oauth_consents c
+                 FROM dev_oauth_standing_consents c
                  WHERE client_id = $1::text
-                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
+                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_standing_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
                                    AND (COALESCE(o.last_used_at, '-infinity'), o.listed_id)
                                        > (COALESCE(c.last_used_at, '-infinity'), c.listed_id))
                    AND ($3::uuid IS NULL

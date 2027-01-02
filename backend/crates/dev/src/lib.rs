@@ -55,7 +55,7 @@ pub mod delivery;
 pub mod events;
 pub mod fanout;
 pub mod images;
-mod mini_app_consents;
+pub mod mini_app_consents;
 pub mod mini_apps;
 pub mod notices;
 mod oauth;

@@ -1,4 +1,6 @@
 //! Mini apps: the owner's manifest, staff review and what people grant.
+use tokuly_core::jobs::Kind;
+use tokuly_dev::mini_app_consents::{ClearMiniApp, ClearMiniAppJob};
 use tokuly_proto::dev::*;
 use tokuly_testkit::{RpcError, TestUser};
 use uuid::Uuid;
@@ -323,6 +325,7 @@ async fn deleting_takes_the_mini_app_and_its_grants() {
     let request = DeleteMiniAppRequest { app_id: app_id.clone(), ..Default::default() };
     call::<_, DeleteMiniAppResponse>(&ctx, "DeleteMiniApp", &dana, &request).await.unwrap();
     assert_eq!(open(&ctx, &eve, &app_id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    clear(&ctx, &app_id).await;
     let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_oauth_consents WHERE client_id = $1")
         .bind(&app_id)
         .fetch_one(&ctx.app.core.db)
@@ -1291,6 +1294,18 @@ pub(crate) async fn take_down(ctx: &Ctx, by: &TestUser, app_id: &str, reason: &s
     let request = TakeDownMiniAppRequest { app_id: app_id.into(), reason: reason.into(), ..Default::default() };
     let answer: TakeDownMiniAppResponse = call(ctx, "TakeDownMiniApp", by, &request).await?;
     Ok(answer.review.into_option().unwrap())
+}
+
+/// What the job that waits for the mini app does, to its end.
+pub(crate) async fn clear(ctx: &Ctx, app_id: &str) {
+    let payload: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT payload::jsonb FROM graphile_worker._private_jobs WHERE key = $1")
+            .bind(format!("{}:{app_id}", ClearMiniApp::KIND.name()))
+            .fetch_optional(&ctx.app.core.db)
+            .await
+            .unwrap();
+    let job: ClearMiniAppJob = serde_json::from_value(payload.expect("a job that waits")).unwrap();
+    while ctx.dev.clear_mini_app(&job).await.unwrap() {}
 }
 
 /// The mini app `app_id` as staff see it in `list`, if it is there.

@@ -7,7 +7,9 @@
 //! ([`ConsentKind`]). Its scopes are the manifest's, and it holds for the
 //! origin the copy was served from. Every token and code says which consent
 //! it came from, so whatever ends one ends exactly what was issued from it,
-//! in the same transaction.
+//! in the same transaction. What ends for everybody (the mini app is taken
+//! down, deleted or moved to another address) ends by one row, and the rest is
+//! taken away afterwards ([`ClearMiniApp`]).
 //!
 //! The code is the authorization server's own (`oauth-as`): it is bound to
 //! the application, the PKCE challenge and the session that asked, and is
@@ -16,14 +18,19 @@
 use std::time::Duration;
 
 use oauth_as::ClientId;
-use tokuly_core::prelude::*;
+use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, Postgres, Transaction};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    prelude::*,
+};
 use tokuly_proto::dev::ScopeInfo;
 
 use crate::{
     Dev,
     apps::AppRow,
     oauth::{scope_set, storage},
-    oauth_store::{ConsentKind, MiniAppConsents},
+    oauth_store::ConsentKind,
     scopes,
 };
 
@@ -98,12 +105,62 @@ pub(crate) enum Authorized {
     ToAllow(Vec<ScopeInfo>),
 }
 
+/// What a change of a mini app ended. Hand it to [`Dev::forget_ended`] once the change has committed.
+#[derive(Debug, Default)]
+pub(crate) struct Ended {
+    /// The keyed hashes of the access tokens that went one by one.
+    pub tokens: Vec<String>,
+    /// The mini apps, and the kind of consents, that ended for everybody.
+    pub for_everyone: Vec<(Uuid, ConsentKind)>,
+}
+
+impl Ended {
+    pub(crate) fn add(&mut self, other: Ended) {
+        self.tokens.extend(other.tokens);
+        self.for_everyone.extend(other.for_everyone);
+    }
+}
+
+/// Takes away what has ended for everybody who allowed a mini app, and who
+/// opened one that is deleted, a page a run. None of it counts any more by then
+/// ([`Dev::end_mini_app`]): only the rows are left, and what other domains
+/// handed out to those consents, which asks whether they stand when it is used.
+pub struct ClearMiniApp;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClearMiniAppJob {
+    pub app_id: Uuid,
+    /// Who ended it (`AccessEnd::by`).
+    pub by: Option<Uuid>,
+}
+
+impl Kind for ClearMiniApp {
+    type Payload = ClearMiniAppJob;
+    const KIND: JobKind = JobKind::worker("dev.clear_mini_app");
+
+    fn key(job: &ClearMiniAppJob) -> Option<String> {
+        Some(job.app_id.to_string())
+    }
+}
+
+/// Consents, or people who opened a mini app, that a run takes away.
+const CLEARED_AT_A_TIME: i64 = 1000;
+
+/// Queues [`ClearMiniApp`] for the mini app of `app_id`.
+pub(crate) async fn queue_clearing(
+    tx: &mut Transaction<'_, Postgres>,
+    app_id: Uuid,
+    by: Option<Uuid>,
+) -> AppResult<()> {
+    jobs::enqueue(tx, ClearMiniApp, &ClearMiniAppJob { app_id, by }, EnqueueOptions::default()).await
+}
+
 impl Dev {
     /// What `user_id` allowed the opened copy, of what it asks for. Given for
     /// another origin it counts for nothing: the person is asked again.
     pub(crate) async fn allowed_scopes(&self, opened: &Opened, user_id: Uuid) -> AppResult<Vec<String>> {
         let allowed: Option<Vec<String>> = sqlx::query_scalar(
-            "SELECT string_to_array(record->>'scope', ' ') FROM dev_oauth_consents
+            "SELECT string_to_array(record->>'scope', ' ') FROM dev_oauth_standing_consents
              WHERE client_id = $1 AND subject = $2 AND kind = $3 AND for_origin = $4",
         )
         .bind(opened.app.id.to_string())
@@ -237,53 +294,92 @@ impl Dev {
         Ok(token_scopes(&asked.unwrap_or_default()))
     }
 
-    /// Ends, on the caller's transaction, what `which` names and what was
-    /// issued from it. Hand the result to [`Self::forget_tokens`] once it has
-    /// committed.
-    pub(crate) async fn end_mini_app_consents(
+    /// Ends, on the caller's transaction, what anybody allowed the mini app of
+    /// `app_id` in consents of `kinds`, and what was issued from it. From its
+    /// commit on none of it stands, however many people that is; the job
+    /// `dev.clear_mini_app` takes it away. `by`: who ends it (`AccessEnd::by`).
+    pub(crate) async fn end_mini_app(
         &self,
-        tx: &mut sqlx::PgConnection,
-        which: MiniAppConsents<'_>,
-    ) -> AppResult<Vec<String>> {
-        let removed =
-            self.oauth_store().end_mini_app_consents(tx, which, self.revocation_window()).await.map_err(storage)?;
-        Ok(removed.access_tokens)
+        tx: &mut Transaction<'_, Postgres>,
+        app_id: Uuid,
+        kinds: &[ConsentKind],
+        by: Option<Uuid>,
+    ) -> AppResult<Ended> {
+        let mut ended = Ended::default();
+        for kind in kinds {
+            let store = self.oauth_store().of(*kind);
+            if store.end_for_everyone(tx, &app_id.to_string(), self.revocation_window()).await.map_err(storage)? {
+                ended.for_everyone.push((app_id, *kind));
+            }
+        }
+        if !ended.for_everyone.is_empty() {
+            queue_clearing(tx, app_id, by).await?;
+        }
+        Ok(ended)
     }
 
-    /// A copy of the mini app of `app_id` is served from `launch_url` and asks
-    /// for `asked` from now on, on the caller's transaction. Another origin is
-    /// another party: what people allowed the one before ends. A scope it no
-    /// longer asks for is taken out of what they allowed, and the tokens that
-    /// carry it end, with what they were given by it (webhooks, a stream key); a
-    /// scope it did not ask for before is asked of them when it is needed. `by`:
-    /// who changed it (`AccessEnd::by`). The result as for [`Self::end_mini_app_consents`].
-    pub(crate) async fn mini_app_changed(
+    /// The approved copy of the mini app of `app` is for adults only from now
+    /// on: what others allowed it ends, on the caller's transaction.
+    pub(crate) async fn end_for_minors(&self, tx: &mut PgConnection, app: &AppRow) -> AppResult<Ended> {
+        let (client_id, owner) = (app.id.to_string(), app.owner_id.to_string());
+        let store = self.oauth_store().of(ConsentKind::MiniApp);
+        let removed = store.end_for_minors(tx, &client_id, &owner, self.revocation_window()).await.map_err(storage)?;
+        Ok(Ended { tokens: removed.access_tokens, ..Ended::default() })
+    }
+
+    /// The mini app of `app_id` asks for `asked` from now on and is served from
+    /// where it was, on the caller's transaction. A scope it no longer asks for
+    /// is taken out of what people allowed it, and the tokens that carry it end,
+    /// with what they were given by it (webhooks, a stream key); a scope it did
+    /// not ask for before is asked of them when it is needed. `by`: who changed
+    /// it (`AccessEnd::by`).
+    pub(crate) async fn mini_app_asks(
         &self,
-        tx: &mut sqlx::PgConnection,
+        tx: &mut PgConnection,
         app_id: Uuid,
         kind: ConsentKind,
-        launch_url: &str,
         asked: &[String],
         by: Option<Uuid>,
-    ) -> AppResult<Vec<String>> {
-        let client_id = app_id.to_string();
-        let which = MiniAppConsents {
-            client_ids: std::slice::from_ref(&client_id),
-            kinds: &[kind],
-            not_for_origin: Some(&origin_of(launch_url)),
-            not_adults_but: None,
-            by,
-        };
-        let mut ended = self.end_mini_app_consents(tx, which).await?;
+    ) -> AppResult<Ended> {
         let allowed = scopes::with_implied(asked);
         let carried = token_scopes(&allowed);
+        let (client_id, window) = (app_id.to_string(), self.revocation_window());
         let narrowed = self
             .oauth_store()
-            .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, self.revocation_window(), by)
+            .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, window, by)
             .await
             .map_err(storage)?;
-        ended.extend(narrowed.access_tokens);
-        Ok(ended)
+        Ok(Ended { tokens: narrowed.access_tokens, ..Ended::default() })
+    }
+
+    /// The body of the job `dev.clear_mini_app`: takes away a page of what has
+    /// ended for everybody, or of who opened a mini app that is deleted, and
+    /// queues the next. Whether there was any.
+    pub async fn clear_mini_app(&self, job: &ClearMiniAppJob) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let store = self.oauth_store();
+        let mut cleared =
+            store.clear_ended(&mut tx, &job.app_id.to_string(), CLEARED_AT_A_TIME, job.by).await.map_err(storage)?;
+        if cleared == 0 {
+            // A mini app the application has had since keeps its own.
+            let uses = sqlx::query(
+                "DELETE FROM dev_mini_app_uses WHERE app_id = $1 AND user_id IN (
+                     SELECT u.user_id FROM dev_mini_app_uses u
+                     WHERE u.app_id = $1 AND NOT EXISTS (
+                         SELECT 1 FROM dev_mini_apps m WHERE m.app_id = u.app_id AND m.created_at <= u.used_at)
+                     ORDER BY u.user_id LIMIT $2 FOR UPDATE)",
+            )
+            .bind(job.app_id)
+            .bind(CLEARED_AT_A_TIME)
+            .execute(&mut *tx)
+            .await?;
+            cleared = uses.rows_affected() as usize;
+        }
+        if cleared > 0 {
+            queue_clearing(&mut tx, job.app_id, job.by).await?;
+        }
+        tx.commit().await?;
+        Ok(cleared > 0)
     }
 }
 
