@@ -11,7 +11,7 @@ import { NewPartyFields, type PartyOf } from "../party/party-form";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/map/fresh-fix", () => ({ reportFreshFix: async () => null }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ user: { id: "me" } }),
@@ -67,15 +67,13 @@ async function start(of: PartyOf | undefined, choose = async () => {}) {
 it("lets guests in unless the host turns it off", async () => {
   const of = { video: videoChoice(summary), position: () => 0 };
   expect(await start(of)).toMatchObject({ offered: true, allowed: true, videoId: "v1" });
-  // The party takes the place of the video it was started beside.
+  // Its room takes the place of the video it was started beside (`party-place.test.tsx`).
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/party/abc"));
-  expect(router.back).toHaveBeenCalledTimes(1);
 });
 
 it("has the video picked first when it is not opened beside one", async () => {
   expect(await start(undefined)).toMatchObject({ offered: true, allowed: true, videoId: "v1" });
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/party/abc"));
-  expect(router.back).not.toHaveBeenCalled();
 });
 
 it("is where its host is unless they switch that off, and nowhere while the setting is off", async () => {
