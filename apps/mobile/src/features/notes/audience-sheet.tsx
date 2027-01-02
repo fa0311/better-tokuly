@@ -1,5 +1,7 @@
-import { common } from "@tokuly/api";
+import { useQuery } from "@tanstack/react-query";
+import { common, social } from "@tokuly/api";
 import { type AudienceOffer, NOTE_FOR } from "@tokuly/core/audience";
+import { customCirclesQuery } from "@tokuly/core/friends";
 import {
   AUDIENCE_OPTIONS,
   type Audience,
@@ -14,7 +16,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
-import { useCustomCircles } from "./data";
+import { api } from "#/lib/api";
 import { NamedPeople } from "./named-people";
 
 /**
@@ -44,7 +46,8 @@ export function AudienceSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
-  const lists = useCustomCircles(true);
+  // The one the field picks from: once a list is offered, which one it is stands with it.
+  const lists = useQuery(customCirclesQuery(() => api().service(social.CircleService)));
   const current = value && audienceOption(value).key;
   // A list is offered to who has one.
   const { circle, ...others } = NOTE_FOR;
