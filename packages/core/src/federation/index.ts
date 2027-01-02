@@ -6,7 +6,7 @@
  */
 
 import type { InfiniteData } from "@tanstack/query-core";
-import { federation } from "@tokuly/api";
+import { answerLimitMs, federation } from "@tokuly/api";
 import { followKeys } from "../friends/keys";
 import { hostOf } from "../links/own";
 import { type ClientSource, nextCursor } from "../query";
@@ -95,6 +95,7 @@ export const federationQueries = {
   /** An account elsewhere, looked up on its server (WebFinger). */
   account: (client: Federation, address: string) => ({
     queryKey: federationKeys.account(address),
+    meta: { limitMs: answerLimitMs(federation.FederationService.method.lookUpRemoteAccount) },
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       client().lookUpRemoteAccount({ address }, { signal }),
     // Each lookup may ask another server: not again on every focus.
