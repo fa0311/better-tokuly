@@ -219,7 +219,8 @@ before the network answers, and at all without one:
   ([`ui.md`](../../docs/develop/ui.md#words-not-sent-yet)).
 
 Error reports on their way (`src/platform/pending-reports.ts`, at most ten, already cleaned) belong to the phone and not to an
-account: an error that ends the app is written down first and sent at the next start.
+account: an error that ends the app is written down first and sent at the next start, before anything else of the app runs (`index.ts`).
+An app that fails at every start says so at every start: it ends only once its reports were sent, or after three seconds.
 
 The home-screen widget keeps what it shows ([below](#the-home-screen-widget)).
 
