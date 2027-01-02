@@ -18,6 +18,7 @@ import {
   createAccount,
   failToLoad,
   failToLoadPart,
+  movesOnTheWayOut,
   needs,
   permissionSays,
   pressInToast,
@@ -355,13 +356,14 @@ test("a message sent here arrives live in the other person's open conversation, 
   await theirs.context().close();
 });
 
-test("a toast lies on nothing of the composer of a talk, not while it comes or goes either", async ({
+test("a toast lies on nothing of the composer of a talk, not while it comes or goes either, nor from behind another", async ({
   page,
   request,
   me,
 }) => {
   const { conversationId } = await withFriend(request, me);
   const stranger = await createAccount(request, "ren");
+  const next = await createAccount(request, "kai");
   await openConversation(page, conversationId);
   // Several lines: taller than the tab bar that toasts keep off on other pages.
   await composer(page).fill("あ\nい\nう\nえ");
@@ -398,15 +400,21 @@ test("a toast lies on nothing of the composer of a talk, not while it comes or g
     };
     look();
   });
-  await rpc(
-    request,
-    "tokuly.social.v1.FriendService/SendFriendRequest",
-    { userId: me.userId },
-    stranger,
-  );
+  const ask = (from: Account) =>
+    rpc(request, "tokuly.social.v1.FriendService/SendFriendRequest", { userId: me.userId }, from);
+  await ask(stranger);
   const toast = page.locator("[data-sonner-toast]", { hasText: "ren" });
   await expect(toast).toBeVisible();
+  const moved = await movesOnTheWayOut(page);
+  await ask(next);
+  await expect(page.locator("[data-sonner-toast]", { hasText: "kai" })).toBeVisible();
+  await expect(toast).toHaveAttribute("data-front", "false");
+  // On a wide screen nobody has opened the stack; a phone has them one under the other.
+  if ((page.viewportSize()?.width ?? 0) >= 768)
+    await expect(toast).toHaveAttribute("data-expanded", "false");
   await expect(toast).toHaveCount(0);
+  // Behind the other one it fades where it stands, too.
+  expect(await moved()).toBeLessThan(1);
   const seen = await page.evaluate(
     () => (window as unknown as { seen: { frames: number; onComposer: number } }).seen,
   );
