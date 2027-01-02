@@ -720,9 +720,12 @@ async fn what_waits_for_a_suspension_without_an_end_does_not_pile_up() {
     }
     ctx.deliver_all(&yui).await;
     let undo = remote.activity("dave", "Undo", &remote.follow("dave", &url));
+    // The pass of another test would take away what this one's is to.
+    let before_the_pass = no_pass().await;
     ctx.send(remote.signed("dave", "/ap/inbox", &undo)).await;
     let waiting = async || (held_deliveries(&ctx, &yui).await, held_notes(&ctx, &yui).await);
     assert_eq!(waiting().await, (3, 1));
+    drop(before_the_pass);
     ctx.purge().await;
     assert_eq!(waiting().await, (2, 1), "the answer to who left");
     for table in ["federation_deliveries WHERE user_id", "federation_held_notes WHERE author_id"] {

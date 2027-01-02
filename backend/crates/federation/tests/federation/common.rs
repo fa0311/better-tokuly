@@ -364,7 +364,8 @@ pub struct Ctx {
 }
 
 /// The hourly pass goes over every account of the database the tests share, and waits for a row that one of them
-/// holds. A test that counts who waits for its row keeps the pass out for that time ([`no_pass`]).
+/// holds. A test that counts who waits for its row, or what the pass has not taken away yet, keeps the pass out for
+/// that time ([`no_pass`]).
 static PASS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
 /// The hourly pass, alone.
