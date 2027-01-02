@@ -38,7 +38,11 @@ export function useDeletion(me: identity.Me): Deletion {
       adoptMe({ ...me, deletionScheduledAt: undefined });
       return true;
     },
-    say: (done) => say(SETTINGS_ANSWERS, `data.deletion.${done}`),
+    say: (done) =>
+      say(
+        SETTINGS_ANSWERS,
+        done === "requested" ? "data.deletion.requested" : "data.deletion.cancelled",
+      ),
   };
 }
 
