@@ -67,10 +67,13 @@ function reasonText(entry: FeedEntry, t: TFunction<"shorts">, nameOf: NameOf): s
  * likes, holding plays at double speed.
  */
 export function ShortSlide({
+  slide,
   entry,
   load,
   source,
 }: {
+  /** Its key in the feed. */
+  slide: string;
   entry: FeedEntry;
   load: Exclude<SlideLoad, "empty">;
   source: shorts.PlaybackSource;
@@ -295,6 +298,7 @@ export function ShortSlide({
         </div>
         <ActionRail
           short={short}
+          slide={slide}
           active={active}
           // The columns fill from the end of the line, so they run against the writing.
           className="pointer-events-none box-content grid w-(--columns) shrink-0 auto-cols-(--column) grid-flow-col grid-rows-[repeat(auto-fit,var(--row))] content-end items-start gap-x-(--column-gap) gap-y-(--row-gap) self-stretch ps-3 pb-5 ltr:[direction:rtl] rtl:[direction:ltr] *:pointer-events-auto *:last:self-end low-stage:*:last:self-start"

@@ -66,3 +66,40 @@ it("has a page as it was left when it is come back to, and nothing of it after a
   expect(next.now.place!.left).toBeUndefined();
   await next.leave();
 });
+
+/** A list with something in it once or more, each with its sheet. */
+function list() {
+  const sheets: Record<string, ReturnType<typeof useVisitSheet<string>>> = {};
+  function Copy({ name }: { name: string }) {
+    sheets[name] = useVisitSheet<string>("comments of one short");
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  return {
+    draw: (...names: string[]) =>
+      act(async () => root.render(names.map((name) => <Copy key={name} name={name} />))),
+    open: (name: string) => act(async () => sheets[name]!.show("the comments")),
+    close: (name: string) => act(async () => sheets[name]!.show(undefined)),
+    shown: () => Object.keys(sheets).filter((name) => sheets[name]!.shown !== undefined),
+    leave: () => act(async () => root.unmount()),
+  };
+}
+
+it("has a sheet open once for what is in a list twice, whenever the other comes", async () => {
+  const feed = list();
+  await feed.draw("first");
+  await feed.open("first");
+  // It comes round again under the open sheet.
+  await feed.draw("first", "again");
+  expect(feed.shown()).toEqual(["first"]);
+  await feed.leave();
+
+  // Come back to with both there, one of them has it.
+  const back = list();
+  await back.draw("first", "again");
+  expect(back.shown()).toEqual(["first"]);
+  await back.close("first");
+  await back.draw("first", "again", "third");
+  expect(back.shown()).toEqual([]);
+  await back.leave();
+});
