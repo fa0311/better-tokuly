@@ -20,7 +20,7 @@ import { Button } from "#/components/ui/button";
 import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -79,7 +79,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
       try {
         const created = await bookmarkClient().createCollection({ name: value.name.trim() });
         if (created.collection) await bookmark.save(created.collection.id);
-        formApi.reset();
+        sentFields(formApi, value, ["name"]);
         await Promise.all([reread(), refreshBookmarks(queryClient)]);
       } catch (error) {
         showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");

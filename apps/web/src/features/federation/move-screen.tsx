@@ -19,7 +19,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Button, buttonLook } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -151,7 +151,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
         const answer = await federationClient().addAccountAlias({
           account: typedAccount(value.account),
         });
-        formApi.reset();
+        sentFields(formApi, value, ["account"]);
         say(FEDERATION_ANSWERS, "move.in.added");
         await saved(answer.settings);
       } catch (error) {

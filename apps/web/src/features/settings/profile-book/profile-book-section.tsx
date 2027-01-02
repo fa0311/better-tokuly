@@ -57,7 +57,7 @@ import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FieldRow, TextField } from "#/components/ui/field";
-import { goesOn, reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { goesOn, reasonOf, refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { PlainButton } from "#/components/ui/plain-button";
@@ -1065,7 +1065,7 @@ function SongGroup({ extras }: { extras: identity.ProfileExtras }) {
   const form = useAppForm({
     defaultValues: { track: "" },
     onSubmit: async ({ value, formApi }) => {
-      if (await pin({ track: value.track })) formApi.reset();
+      if ((await pin({ track: value.track })) && savedWhole(formApi, value)) formApi.reset();
     },
   });
   const track = useStore(form.store, (state) => state.values.track);

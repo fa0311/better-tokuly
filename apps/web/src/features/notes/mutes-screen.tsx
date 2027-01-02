@@ -14,7 +14,7 @@ import { UserRow } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -57,7 +57,7 @@ export function MutesScreen() {
     onSubmit: async ({ value, formApi }) => {
       try {
         await saveWords.mutateAsync([...plain, { text: value.word.trim(), regex: value.regex }]);
-        formApi.reset({ ...value, word: "" }, { keepDefaultValues: true });
+        sentFields(formApi, value, ["word"]);
       } catch (error) {
         showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, "notes");
       }

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Fact, Facts } from "#/components/ui/facts";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -674,7 +674,7 @@ function Notes({
     onSubmit: async ({ value, formApi }) => {
       try {
         await moderationClient().addCaseNote({ caseId, body: value.body.trim() });
-        formApi.reset();
+        sentFields(formApi, value, ["body"]);
         toast.success(t("moderation.toast.noteAdded"));
         await onAdded();
       } catch (error) {

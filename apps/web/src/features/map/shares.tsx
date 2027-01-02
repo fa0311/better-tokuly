@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
@@ -48,8 +48,7 @@ export function SharesPart() {
     onSubmit: async ({ value, formApi }) => {
       try {
         const share = await createShare(queryClient, locationClient, value);
-        // The time stays as chosen for the next one.
-        formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
+        sentFields(formApi, value, ["label"]);
         if (share && (await copyText(shareLink(share))))
           say(COPY_ANSWERS, "map:shares.createdCopied");
         else say(MAP_ANSWERS, "shares.created");

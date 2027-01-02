@@ -4,7 +4,7 @@ import { quoted } from "@tokuly/core/format";
 import { freeAreaPath } from "@tokuly/core/map";
 import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
-import { FREE_ANSWER_MAX } from "@tokuly/core/plans/rules";
+import { FREE_ANSWER_MAX, freeAnswerRule } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
 import { useState } from "react";
@@ -12,12 +12,12 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { sentFields, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { messageFriend } from "#/features/friends/message";
 import { hrefOf } from "#/features/navigation/destinations";
 import { openHref } from "#/features/navigation/tabs-under";
@@ -56,26 +56,27 @@ export function FreeFriendSheet({
   const answer = useAnswerFree();
   // Unread is quiet: the switch of an extra waits; the screen of ひま says it, with another try.
   const alerts = useFreeAlerts();
-  const [message, setMessage] = useState("");
   const [answered, setAnswered] = useState(draft);
+  const form = useAppForm({
+    defaultValues: { message: "" },
+    onSubmit: ({ value, formApi }) =>
+      answer.mutateAsync({ status, message: value.message }).then(
+        (response) => {
+          if (!response) return;
+          setAnswered(response.planDraft);
+          sentFields(formApi, value, ["message"]);
+          say(PLANS_ANSWERS, "free.sent", { name: nameOf({ user: status.user }) });
+        },
+        // Said in a toast by the answer itself.
+        () => undefined,
+      ),
+  });
   const { user } = status;
   if (!user) return null;
   const name = nameOf({ user });
   // By the name they gave it; a rough area opens on the map.
   const area = freeAreaPath(status);
   const where = status.areaName || (area && t("map:actions.showOnMap"));
-  const send = () =>
-    answer.mutate(
-      { status, message },
-      {
-        onSuccess: (response) => {
-          if (!response) return;
-          setAnswered(response.planDraft);
-          setMessage("");
-          say(PLANS_ANSWERS, "free.sent", { name });
-        },
-      },
-    );
 
   return (
     <Sheet visible onClose={onClose} testID="free-friend-sheet">
@@ -117,17 +118,22 @@ export function FreeFriendSheet({
           </Text>
         ) : null}
         <View className="gap-2">
-          <TextField
-            testID="free-message"
-            label={t("free.friend.message")}
-            placeholder={t("free.friend.messagePlaceholder")}
-            value={message}
-            onChangeText={setMessage}
-            maxLength={FREE_ANSWER_MAX}
-          />
-          <Button testID="free-send" variant="lime" block loading={answer.isPending} onPress={send}>
-            {status.answeredByMe ? t("free.friend.again") : t("free.asobo")}
-          </Button>
+          <form.AppField name="message" validators={{ onChange: freeAnswerRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="plans"
+                testID="free-message"
+                label={t("free.friend.message")}
+                placeholder={t("free.friend.messagePlaceholder")}
+                maxLength={FREE_ANSWER_MAX}
+              />
+            )}
+          </form.AppField>
+          <form.AppForm>
+            <form.SubmitButton testID="free-send" variant="lime" block>
+              {status.answeredByMe ? t("free.friend.again") : t("free.asobo")}
+            </form.SubmitButton>
+          </form.AppForm>
           {/* Its room is there before it: what stands under it is not pushed down by the answer. */}
           <View
             style={{ opacity: status.answeredByMe ? 1 : 0 }}

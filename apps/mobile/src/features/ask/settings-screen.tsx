@@ -22,7 +22,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  reasonOf,
+  SentFields,
+  sentFields,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { LoadMore } from "#/components/load-more";
@@ -239,7 +246,7 @@ function MutedWords({
       const added = parseMutedWords(value.words).filter((word) => !words.includes(word));
       try {
         if (added.length > 0) await onChange([...words, ...added]);
-        formApi.reset();
+        sentFields(formApi, value, ["words"]);
       } catch (error) {
         showRefusal(formApi, error, MUTED_WORDS_FIELD_OF_REASON, "ask");
       }

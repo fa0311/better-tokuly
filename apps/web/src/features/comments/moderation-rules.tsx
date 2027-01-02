@@ -20,7 +20,7 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -152,7 +152,7 @@ function AddWords({
       const words = newWords(parseBlockedWords(value.words), held);
       try {
         if (words.length > 0) await onAdd(words);
-        formApi.reset();
+        sentFields(formApi, value, ["words"]);
       } catch (error) {
         showRefusal(formApi, error, BLOCKED_WORDS_FIELD_OF_REASON, "comments");
       }

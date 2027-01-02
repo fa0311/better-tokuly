@@ -9,7 +9,7 @@ import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { useBurst } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useDraft } from "#/lib/use-draft";
@@ -66,9 +66,9 @@ export function SendForm({
           signed: allowSigned && value.signed,
           imageAssetId: image.assetId ?? "",
         });
-        draft.save("");
+        sentFields(formApi, value, ["text"]);
+        draft.save(formApi.state.values.text);
         fire();
-        formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
         image.clear();
       } catch (error) {
         showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");

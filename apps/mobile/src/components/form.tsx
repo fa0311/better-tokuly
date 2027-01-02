@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-form";
 import {
   asPressed,
+  cutsOf,
   FORM_OPTIONS,
   isBroken,
   isUnsaved,
@@ -58,8 +59,9 @@ import { detailText, errorMessage, reasonText } from "#/lib/errors";
  * a field whose every character counts (a handle). A submit that is refused takes the person to the
  * first field that is wrong, and one press is one submit. `onSubmit` catches what the server says
  * and gives it to `refuseFields` (or `showRefusal`), which puts it under its field. A form that changes
- * something closes only if `savedWhole` says so, and one that stays goes on with `goesOn`: what was typed
- * while it was being saved is never thrown away.
+ * something closes only if `savedWhole` says so, and one that stays goes on with `goesOn`; one that adds to a list
+ * and stays for the next one gives its fields to `sentFields`: what was typed while it was being saved is never
+ * thrown away.
  *
  * Every field but `Control` has its place on the screen (`useFieldPlace`), which is how the layer
  * finds the first one: there is no `<form>` element to ask. What scrolls to it is the page or the
@@ -75,6 +77,7 @@ export {
   reasonOf,
   refuseField,
   savedWhole,
+  sentFields,
 } from "@tokuly/core/form";
 export { useFieldContext, useFormContext };
 
@@ -228,6 +231,8 @@ export function FormTextField({
   Said & { sends?: boolean; next?: string }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
+  // Asked as the form changes: nothing of it is drawn with the count itself.
+  const cuts = useStore(field.form.store, () => cutsOf(field.form));
   const error = useErrorProp({ live, namespace });
   const { frame, input } = useFieldPlace(error.error);
   return (
@@ -246,6 +251,7 @@ export function FormTextField({
       frame={frame}
       ref={input}
       value={value}
+      cuts={cuts}
       onChangeText={field.handleChange}
       onBlur={(event) => {
         field.handleBlur();

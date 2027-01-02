@@ -41,7 +41,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -507,7 +507,7 @@ export function DayOverridesDialog({
         });
         refreshSchool(queryClient, "timetable");
         // The kind and the day stay for the next one.
-        formApi.reset({ ...value, name: "", endDate: "" }, { keepDefaultValues: true });
+        sentFields(formApi, value, ["name"], ["endDate"]);
       } catch (error) {
         showRefusal(
           formApi,

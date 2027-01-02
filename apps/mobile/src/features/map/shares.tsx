@@ -13,7 +13,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, sentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FormError } from "#/components/text-field";
@@ -48,8 +48,7 @@ export function SharesPanel({ now }: { now: number }) {
     onSubmit: async ({ value, formApi }) => {
       try {
         const share = await create.mutateAsync(value);
-        // The time stays as chosen for the next one.
-        formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
+        sentFields(formApi, value, ["label"]);
         const copy = share && canCopy();
         if (copy) await copyText(shareLink(share));
         if (copy) say(COPY_ANSWERS, "map:shares.createdCopied");

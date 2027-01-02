@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -61,7 +61,7 @@ export function BlockedTerms() {
           "search",
         );
       }
-      formApi.reset();
+      sentFields(formApi, value, ["term", "note"]);
       await refresh();
     },
   });

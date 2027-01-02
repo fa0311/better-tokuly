@@ -9,7 +9,7 @@ import { MessageCircle, NotebookPen, Send, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
@@ -275,7 +275,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
         if (!answer) return;
         store(answer.settings);
         say(CHAT_ANSWERS, "aiSettings.keySaved");
-        formApi.reset();
+        if (savedWhole(formApi, value)) formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, API_KEY_FIELD_OF_REASON, "chat");
       }

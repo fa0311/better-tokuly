@@ -23,7 +23,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { FitText } from "#/components/fit-text";
-import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
+import { refuseFields, SentFields, sentFields, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
@@ -212,7 +212,7 @@ function NewLink({ links, onMade }: { links: RoomLinks; onMade(link: InviteLink)
         const made = await asAccount(() => links.make({ ...value, note: value.note.trim() }));
         if (!made) return;
         linksChanged(queryClient, links, { made });
-        formApi.setFieldValue("note", "");
+        sentFields(formApi, value, ["note"]);
         onMade(made);
       } catch (e) {
         setError(refuseFields(formApi, e, INVITE_FIELD_OF_REASON, links.namespace));

@@ -15,7 +15,7 @@ import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rul
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Page, Section } from "#/components/page";
@@ -104,7 +104,6 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
 function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation("wallet");
   const save = useSetSpendingLimit((limitYen) => {
-    form.reset();
     say(WALLET_ANSWERS, limitYen === null ? "limit.cleared" : "limit.saved", {
       amount: limitYen === null ? undefined : formatYen(limitYen, i18n.language),
     });
@@ -118,7 +117,8 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
     defaultValues: { amount: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(BigInt(value.amount));
+        const answer = await save.mutateAsync(BigInt(value.amount));
+        if (answer && savedWhole(formApi, value)) formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, OWN_LIMIT_FIELD_OF_REASON, "wallet");
       }

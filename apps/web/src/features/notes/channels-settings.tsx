@@ -11,7 +11,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -87,7 +87,7 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
           channelId: channel.id,
           userId: profile!.user!.id,
         });
-        formApi.reset();
+        sentFields(formApi, value, ["handle"]);
         say(NOTES_ANSWERS, "channels:manage.added");
         void reload();
       } catch (error) {

@@ -23,7 +23,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { IconTile } from "#/components/ui/icon-tile";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -187,6 +187,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
     onSubmit: async ({ value, formApi }) => {
       try {
         await save.mutateAsync(BigInt(value.amount));
+        if (!savedWhole(formApi, value)) return;
         formApi.reset();
         toOwn();
       } catch (error) {

@@ -25,7 +25,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import type { MenuAction } from "#/components/ui/menu";
 import { RowMore } from "#/components/ui/row-more";
@@ -76,7 +76,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
           text: value.text.trim(),
         });
         patch(item);
-        formApi.reset();
+        sentFields(formApi, value, ["text"]);
       } catch (error) {
         showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
       }

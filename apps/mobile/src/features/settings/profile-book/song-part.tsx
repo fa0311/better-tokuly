@@ -32,9 +32,10 @@ export function SongPart({ extras }: PartProps) {
         await account.api.service(identity.AccountService).pinSong(request);
         return refreshMe(account);
       }),
-    onSuccess: (done) => {
+    onSuccess: (done, sent) => {
       if (!done) return;
-      setTrack("");
+      // A link typed since is for the next press.
+      setTrack((now) => (now.trim() === sent.track ? "" : now));
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
       say(SETTINGS_ANSWERS, "profileBook:saved");
     },

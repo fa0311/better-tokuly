@@ -26,7 +26,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FitText } from "#/components/ui/fit-text";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -245,7 +245,7 @@ export function LinksPanel({ room, links }: { room: InviteRoom; links: RoomLinks
           note: value.note.trim(),
         });
         linksChanged(queryClient, links, { made });
-        formApi.setFieldValue("note", "");
+        sentFields(formApi, value, ["note"]);
         if (made) show(made);
       } catch (error) {
         showRefusal(formApi, error, INVITE_FIELD_OF_REASON, links.namespace);

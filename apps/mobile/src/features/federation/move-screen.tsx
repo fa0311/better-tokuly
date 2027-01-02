@@ -20,7 +20,13 @@ import { useTranslation } from "react-i18next";
 import { Keyboard, Share, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  refuseFields,
+  sentFields,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { UserFace } from "#/components/identity";
 import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { NotRead, Page, Row, RowBlock, Section } from "#/components/page";
@@ -147,7 +153,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
           service(account.api).addAccountAlias({ account: typedAccount(value.account) }),
         );
         if (!answer) return;
-        formApi.reset();
+        sentFields(formApi, value, ["account"]);
         say(FEDERATION_ANSWERS, "move.in.added");
         saved(answer.settings);
       } catch (error) {

@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page, Section, Skeleton } from "#/components/page";
@@ -59,10 +59,10 @@ export function MutesScreen() {
   const words: Word[] = (settings.data?.words ?? []).map(({ text, regex }) => ({ text, regex }));
   const form = useAppForm({
     defaultValues: { word: "", regex: false },
-    onSubmit: async ({ value: { word, regex }, formApi }) => {
+    onSubmit: async ({ value, formApi }) => {
       try {
-        if (await saveWords([...words, { text: word.trim(), regex }]))
-          formApi.reset({ word: "", regex }, { keepDefaultValues: true });
+        if (await saveWords([...words, { text: value.word.trim(), regex: value.regex }]))
+          sentFields(formApi, value, ["word"]);
       } catch (error) {
         showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, "notes");
       }

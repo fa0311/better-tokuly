@@ -11,7 +11,7 @@ import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { FlashList } from "#/components/list";
@@ -121,7 +121,7 @@ function AddWords({
       const words = newWords(parseBlockedWords(value.words), held);
       try {
         if (words.length > 0 && !(await onAdd(words))) return;
-        formApi.reset();
+        sentFields(formApi, value, ["words"]);
       } catch (error) {
         showRefusal(formApi, error, BLOCKED_WORDS_FIELD_OF_REASON, "comments");
       }
