@@ -31,6 +31,7 @@ import { CacheExpiration, ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
+import { isWebKit } from "../src/lib/device";
 import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
 import { dropOldest, type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
 import { inPlaceOfPages, type LateWrites, type Renewal } from "./late-writes";
@@ -79,7 +80,9 @@ self.addEventListener("activate", (event) => {
  * files come straight from the cache, or from the network where it lacks one: a page
  * asks for hundreds of them before it draws, and one by one through the worker they made
  * the second visit slower than the first. Where the browser cannot be told (no static
- * routing), the routes below do the same.
+ * routing), the routes below do the same. WebKit is not told of that cache: with one kept in
+ * memory, as of a private window, its network process ends at the first file it finds there and
+ * the page stays white (27.2); and the worker answers it faster than that routing does.
  */
 /** Static routing (`InstallEvent.addRoutes`), where the browser has it. */
 type RoutingInstallEvent = ExtendableEvent & {
@@ -103,10 +106,14 @@ function addRoutes(event: RoutingInstallEvent): void {
             condition: { urlPattern: under(prefix) },
             source: "network" as const,
           })),
-          {
-            condition: { urlPattern: under("/assets/"), requestMethod: "GET" },
-            source: { cacheName: ASSETS_CACHE },
-          },
+          ...(isWebKit(navigator.userAgent)
+            ? []
+            : [
+                {
+                  condition: { urlPattern: under("/assets/"), requestMethod: "GET" },
+                  source: { cacheName: ASSETS_CACHE },
+                },
+              ]),
         ])
         .catch(() => {}),
     );

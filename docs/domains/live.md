@@ -92,6 +92,13 @@ asked of Media Capabilities (`encodingInfo`, type `webrtc`) where there is one: 
 encoder for it, and then sends no picture. A Safari that does not play VP9 in HLS
 has no picture of such a broadcast there.
 
+**The size of the picture.** A browser that sends over WebRTC begins small and changes the size with the connection. HLS
+names the size in the initialization segment, and MediaMTX serves segments of two sizes under one: WebKit cannot decode
+past the change ("Media failed to decode"), so in Safari the stream's own quality stands still there until the player has
+opened the stream again. The lower qualities are encoded anew in one size and are not touched. Asking the sender to keep
+the size (`degradationPreference`, `maintain-resolution`) is no way out: Safari then sent keyframes up to 64 seconds
+apart, and a segment ends only at one.
+
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic
 credentials from `authHTTPAddress`, or `Bearer`); `?secret=` is refused so the secret stays out of access logs. A wrong
 secret is `403`; a peer that presents wrong secrets repeatedly gets `429` for the rest of the minute. The hook secret and

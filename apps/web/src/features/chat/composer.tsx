@@ -215,7 +215,7 @@ export function Composer({
   // ── Commands of mini apps ──
   const open = (offered: OfferedCommand) => {
     signal.stop();
-    field.put("");
+    field.sent();
     openCommand(offered, trimmed, { place: { kind: "conversation", id: conversation.id } });
   };
   const suggestions = mayBeCommand
@@ -337,7 +337,7 @@ export function Composer({
     held.current = [];
     setFiles([]);
     signal.sent();
-    field.put("");
+    field.sent();
     field.focus();
   };
 

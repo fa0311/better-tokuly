@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator } from "@playwright/test";
-import { type Account, expect, rpc, test } from "./support";
+import { type Account, expect, pressFocused, rpc, test } from "./support";
 
 // ── A day's worth of history, through the API ───────────────────────────
 // Visits come from stays: positions within 80 m of each other for five
@@ -275,7 +275,7 @@ test("everything can be deleted at once, footprints included", async ({ page, re
     .getByRole("button", { name: "ぜんぶ削除する", includeHidden: true })
     .dispatchEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
   await expect(sure).toHaveCount(0);
-  await first.click();
+  await pressFocused(first);
   await expect(sure).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sure).toHaveCount(0);

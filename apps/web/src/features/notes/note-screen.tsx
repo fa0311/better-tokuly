@@ -9,6 +9,7 @@ import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useSt
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { useNewest } from "#/components/identity";
+import { useComposerField } from "#/components/message";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button, buttonLook } from "#/components/ui/button";
@@ -235,27 +236,28 @@ function ReplyBox({ note }: { note: notes.Note }) {
   const queryClient = useQueryClient();
   const rules = useNoteRules();
   // The composer's own draft of an answer to this note.
-  const draft = useDraft(draftKey.note({ replyTo: note }));
-  const [text, setText] = useState(draft.text);
+  const key = draftKey.note({ replyTo: note });
+  const draft = useDraft(key);
+  const field = useComposerField({ draft: key });
+  const { text, input } = field;
   const composing = useCompose(({ open }) => open);
   // What the composer did with the words is so here too; it keeps them as it closes.
   useEffect(() => {
-    if (!composing) setText(draft.text);
+    if (!composing && draft.text !== text) field.put(draft.text);
   }, [composing, draft.text]);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
-  const field = useRef<HTMLTextAreaElement>(null);
   const length = charCount(text.trim());
   const over = length > NOTE_MAX_CHARS;
   const agreed = rules.data?.agreed ?? false;
 
-  useGrowing(field, text);
+  useGrowing(input, text);
 
   const send = useMutation({
-    mutationFn: () =>
-      postNote(queryClient, { text: text.trim(), replyToId: note.id, idempotencyKey }),
+    mutationFn: async () => {
+      await postNote(queryClient, { text: text.trim(), replyToId: note.id, idempotencyKey });
+      field.sent();
+    },
     onSuccess: () => {
-      setText("");
-      draft.save("");
       setIdempotencyKey(crypto.randomUUID());
       say(NOTES_ANSWERS, "toast.replied");
     },
@@ -284,7 +286,7 @@ function ReplyBox({ note }: { note: notes.Note }) {
     >
       <Avatar user={me.user} size="sm" className="mb-0.5" />
       <textarea
-        ref={field}
+        ref={input}
         rows={1}
         value={text}
         readOnly={!agreed}
@@ -297,8 +299,7 @@ function ReplyBox({ note }: { note: notes.Note }) {
         // Before the rules are agreed to, the field leads to the composer, which shows them.
         onFocus={agreed ? undefined : openFull}
         onChange={(event) => {
-          setText(event.target.value);
-          draft.save(event.target.value);
+          field.typed(event.target.value, event.target.selectionStart);
         }}
         data-kept=""
         onKeyDown={onKeyDown}

@@ -141,8 +141,8 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   const post = useMutation({
     mutationKey: commentKeys.writing(thread.subject),
     onMutate: () => replyCounts(queryClient, thread.subject),
-    mutationFn: () =>
-      commentClient().createComment({
+    mutationFn: async () => {
+      const answer = await commentClient().createComment({
         subject: thread.subject,
         parentId: replyTo?.id ?? "",
         text: text.trim(),
@@ -150,13 +150,15 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
         imageAssetId: image?.assetId ?? "",
         timestampSeconds: moment ?? undefined,
         channelId: channel?.id ?? "",
-      }),
+      });
+      if (answer.comment) field.sent();
+      return answer;
+    },
     onSuccess: ({ comment }, _sent, before) => {
       if (!comment) return;
       const published = comment.status === engagement.CommentStatus.PUBLISHED;
       addOwnComment(queryClient, thread.subject, comment, before);
       if (!published) say(COMMENTS_ANSWERS, "composer.held");
-      field.put("");
       setStamp(null);
       setImage(null);
       setMoment(null);

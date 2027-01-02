@@ -1,4 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { holdAnswers } from "./answers";
 import { createCommunity, createThread, firstChannelId, join, unique } from "./communities";
 import { keepAsIs } from "./media";
 import { promptReached } from "./moment-prompt";
@@ -87,6 +88,8 @@ const PLACES: Record<string, Place> = {
     at: (request, _, other) => commented(request, other),
     field: (page) => comments(page).getByLabel("コメントを書く…"),
     send: (page) => comments(page).getByRole("button", { name: "コメント", exact: true }).click(),
+    // It may stand in the thread before the answer to its sending is here; until then the words are kept.
+    sent: (page) => expect(comments(page).getByLabel("コメントを書く…")).toHaveValue(""),
   },
   "an answer to a comment": {
     at: (request, _, other) => commented(request, other),
@@ -102,6 +105,8 @@ const PLACES: Record<string, Place> = {
         .last()
         .getByRole("button", { name: "返信", exact: true })
         .click(),
+    // As above; then the field goes.
+    sent: (page) => expect(comments(page).getByLabel("返信を書く…")).toBeHidden(),
   },
   "an answer in a community's thread": {
     at: async (request, me, other) => (await threadOf(request, me, other)).path,
@@ -311,6 +316,31 @@ for (const [what, { at, field, open, send, sent, once }] of Object.entries(PLACE
     if (once) return;
     await come();
     await expect(field(page)).toHaveValue("");
+  });
+
+for (const [what, method] of [
+  ["a comment", `${COMMENTS}/CreateComment`],
+  ["an answer in a community's thread", `${BOARD}/CreateReply`],
+  ["the quick answer under a note", `${NOTES}/CreateNote`],
+] as const)
+  test(`what is typed while ${what} is on its way stays when it arrives`, async ({
+    page,
+    server,
+    me,
+    request,
+  }) => {
+    const { at, field, send } = PLACES[what]!;
+    await page.goto(await at(request, me, await createAccount(request, "other")));
+    await field(page).fill("まだとちゅう");
+    const answers = await holdAnswers(server, method);
+    await send!(page);
+    await expect.poll(answers.held).toBe(1);
+    await field(page).press("End");
+    await field(page).pressSequentially("、それと");
+    await answers.release();
+    await expect(field(page)).toHaveValue("、それと");
+    await page.reload();
+    await expect(field(page)).toHaveValue("、それと");
   });
 
 const BOX = "tokuly.ask.v1.QuestionBoxService";
