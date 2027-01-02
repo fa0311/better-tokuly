@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Request, Route } from "@playwright/test";
 import { likedNote } from "./notes";
-import { type Server, standIn, underWorker, withoutPongs } from "./server";
+import { type Server, standIn, underWorker } from "./server";
 import { expect, needs, test } from "./support";
 
 // The tabs of a browser and its service worker have one refresh token, and the server ends the session when a
@@ -155,7 +155,6 @@ test("a write left to the worker goes with the token another tab was given", asy
 }) => {
   needs(page, "askedByWorker");
   const { path, liked } = await likedNote(request, me);
-  await withoutPongs(page);
   const leaving = await openTab(page, path);
   await leaving.waitForFunction(() => navigator.serviceWorker.controller);
   // Opened last: no other tab's answer is on its way to it.

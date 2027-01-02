@@ -1,5 +1,4 @@
 import { fromBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { renderHook } from "@testing-library/react-native";
 import { create, geo, identity, toMillis } from "@tokuly/api";
 import { useSessionStore } from "#/features/session/store";
@@ -82,7 +81,7 @@ beforeEach(async () => {
     create(identity.AuthResponseSchema, {
       accessToken: "access-alice",
       refreshToken: "rt-alice",
-      accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+      accessTokenExpiresInSeconds: 15 * 60,
       sessionId: "s-alice",
       me: { user: { id: "alice", handle: "alice" } },
     }),

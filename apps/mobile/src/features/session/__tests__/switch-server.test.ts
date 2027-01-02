@@ -1,4 +1,3 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, identity } from "@tokuly/api";
 import { reloadAppAsync } from "expo";
 import * as SecureStore from "expo-secure-store";
@@ -37,7 +36,7 @@ const answer = (user: string) =>
   create(identity.AuthResponseSchema, {
     accessToken: `access-${user}`,
     refreshToken: `rt-${user}`,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId: `s-${user}`,
     me: { user: { id: user, handle: user } },
   });

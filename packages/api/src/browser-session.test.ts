@@ -169,8 +169,8 @@ it("tells the others what it was given, and not itself", async () => {
       resolve(answer);
     });
   });
-  one.tell({ accessToken: "at", sessionId: "s1" });
-  expect(await heard).toEqual({ accessToken: "at", sessionId: "s1" });
+  one.tell({ accessToken: "at", sessionId: "s1", cameAtMs: 0 });
+  expect(await heard).toEqual({ accessToken: "at", sessionId: "s1", cameAtMs: 0 });
   expect(own).not.toHaveBeenCalled();
   endOwn();
 });
@@ -214,7 +214,7 @@ describe("a message that arrives after the turn has passed on", () => {
     const first = work(log, "first");
     void one.alone(async () => {
       await first.run();
-      one.tell({ accessToken: "at", sessionId: "s1" });
+      one.tell({ accessToken: "at", sessionId: "s1", cameAtMs: 0 });
     });
     await settle();
     void other.alone(async () => log.push("second"));
@@ -235,7 +235,7 @@ describe("a message that arrives after the turn has passed on", () => {
     const first = work(log, "first");
     void one.alone(async () => {
       await first.run();
-      one.tell({ sessionId: "s1" });
+      one.tell({ sessionId: "s1", cameAtMs: 0 });
     });
     // Asked for before the page has its turn: a turn of its own.
     void one.alone(async () => log.push("its own"));

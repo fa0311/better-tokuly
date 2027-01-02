@@ -41,7 +41,7 @@ function world(link: Link) {
         cookie = given;
         return create(AuthResponseSchema, {
           accessToken: `at-${given}`,
-          accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * MINUTE),
+          accessTokenExpiresInSeconds: 15 * 60,
           sessionId: "s1",
           me: { user: { id: "alice" }, serverTime: timestampFromMs(Date.now() + AHEAD) },
         });
@@ -76,10 +76,13 @@ function world(link: Link) {
       };
       const told: number[] = [];
       clocks[at] = told;
-      return new Session(transport, undefined, undefined, shared ? browser : undefined, {
-        note: (serverMs, deviceMs = Date.now()) => told.push(serverMs - deviceMs),
-        now: Date.now,
-      });
+      return new Session(
+        transport,
+        undefined,
+        undefined,
+        shared ? browser : undefined,
+        (serverMs, deviceMs = Date.now()) => told.push(serverMs - deviceMs),
+      );
     });
   };
   return { server, tabs, clocks, cookie: () => cookie };
@@ -181,14 +184,16 @@ it("goes on with what another tab was given, without asking", async () => {
   expect(second!.peekAccessToken()).toBe("at-2");
 });
 
-it("learns what time it is on the server from what another tab was given, however late it hears of it", async () => {
+it("counts from when another tab was given an answer, however late it hears of it", async () => {
   const { server, tabs, clocks } = world([]);
   const pages = tabs(2, true, 5 * MINUTE);
   for (const page of pages) void page.restore();
   await vi.advanceTimersByTimeAsync(6 * MINUTE);
   expect(server.asked).toHaveLength(2);
-  // Each by the other's answer: its own are the client's to tell of.
+  // What time it is on the server, each by the other's answer: its own are the client's to tell of.
   expect(clocks).toEqual([[AHEAD], [AHEAD]]);
+  // A token lasts 15 minutes and is replaced in its last one: 6 are over, not the one since it was heard of.
+  expect(pages.map((page) => Math.round(page.renewalInMs()! / MINUTE))).toEqual([8, 8]);
 });
 
 it("does not take the tokens of another session, nor sign a signed-out tab in", async () => {
@@ -196,7 +201,7 @@ it("does not take the tokens of another session, nor sign a signed-out tab in", 
   const [told, other, out] = tabs(3, true);
   const bob = create(AuthResponseSchema, {
     accessToken: "at-bob",
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * MINUTE),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId: "s2",
     me: { user: { id: "bob" } },
   });

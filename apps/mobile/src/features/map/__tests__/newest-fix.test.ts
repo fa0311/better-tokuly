@@ -1,4 +1,3 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { act, renderHook } from "@testing-library/react-native";
 import { create, type geo, identity } from "@tokuly/api";
 import type { OwnPosition } from "@tokuly/core/map";
@@ -64,7 +63,7 @@ it("has one fix on its way and sends the newest after it, never those between", 
     create(identity.AuthResponseSchema, {
       accessToken: "access-alice",
       refreshToken: "rt-alice",
-      accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+      accessTokenExpiresInSeconds: 15 * 60,
       sessionId: "s-alice",
       me: { user: { id: "alice", handle: "alice" } },
     }),

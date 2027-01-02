@@ -72,7 +72,6 @@ const SIGN_OUT_BATCH: i64 = 500;
 pub struct Issued {
     pub session_id: Uuid,
     pub access_token: String,
-    pub access_expires_at: DateTime<Utc>,
     pub refresh_token: String,
 }
 
@@ -330,8 +329,8 @@ impl Identity {
         }
         self.sessions_revoked(RevokedSessions::of(replaced)).await?;
 
-        let (access_token, access_expires_at) = core.tokens.issue(user.id, session_id, 0)?;
-        Ok(Issued { session_id, access_token, access_expires_at, refresh_token })
+        let access_token = core.tokens.issue(user.id, session_id, 0)?;
+        Ok(Issued { session_id, access_token, refresh_token })
     }
 
     /// Exchanges a refresh token for a new token pair.
@@ -403,8 +402,8 @@ impl Identity {
             Rotation::Gone => return Err(invalid()),
         };
 
-        let (access_token, access_expires_at) = core.tokens.issue(user.id, row.id, rotation)?;
-        Ok((Issued { session_id: row.id, access_token, access_expires_at, refresh_token }, user))
+        let access_token = core.tokens.issue(user.id, row.id, rotation)?;
+        Ok((Issued { session_id: row.id, access_token, refresh_token }, user))
     }
 
     /// Rotates a session's refresh token, or repeats the last rotation for

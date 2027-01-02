@@ -272,7 +272,11 @@ message AuthResponse {
   string access_token = 1;
   // Empty for web clients (stored in an HttpOnly cookie instead).
   string refresh_token = 2;
-  google.protobuf.Timestamp access_token_expires_at = 3;
+  reserved 3;
+  reserved "access_token_expires_at";
+  // For how long the access token is good, counted from when this answer comes
+  // (OAuth's `expires_in`, RFC 6749 section 5.1).
+  int32 access_token_expires_in_seconds = 7;
   Me me = 4;
   // Set instead of tokens when a second factor is needed.
   bool mfa_required = 5;

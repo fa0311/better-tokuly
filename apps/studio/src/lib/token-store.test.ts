@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { identity, type RefreshTokenStore, Session } from "@tokuly/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -310,7 +309,7 @@ describe("while the system asks the person before the keychain answers", () => {
     const tokens = (refreshToken: string) =>
       create(identity.AuthResponseSchema, {
         accessToken: `access-${refreshToken}`,
-        accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+        accessTokenExpiresInSeconds: 15 * 60,
         refreshToken,
         sessionId: "again",
         me: { user: { id: "alice" } },

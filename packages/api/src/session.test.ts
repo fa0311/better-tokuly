@@ -1,5 +1,4 @@
 import { create, toJson } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -24,7 +23,7 @@ const MINUTE = 60_000;
 function tokens(userId: string, sessionId = "s1", validMs = 15 * MINUTE): AuthResponse {
   return create(AuthResponseSchema, {
     accessToken: `at-${userId}-${Date.now()}`,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + validMs),
+    accessTokenExpiresInSeconds: validMs / 1000,
     refreshToken: `rt-${userId}-${Date.now()}`,
     sessionId,
     me: { user: { id: userId } },
@@ -173,10 +172,10 @@ describe("Session", () => {
       it("has the worker ask, and is never signed out by it", async () => {
         const { fake, transport } = server();
         fake.answer = () => Promise.resolve(create(AuthResponseSchema));
-        const { session, states, asked } = page(
-          transport,
-          async () => toJson(AuthResponseSchema, tokens("alice")) as SessionAnswer,
-        );
+        const { session, states, asked } = page(transport, async () => ({
+          ...(toJson(AuthResponseSchema, tokens("alice")) as Omit<SessionAnswer, "cameAtMs">),
+          cameAtMs: Date.now(),
+        }));
         expect(await session.restore()).toBe(true);
         expect(asked).toHaveBeenCalledOnce();
         expect(states).toEqual(["signedIn"]);
@@ -450,9 +449,9 @@ describe("Session", () => {
       expect(session.renewalInMs()).toBe(4 * MINUTE);
       vi.advanceTimersByTime(6 * MINUTE);
       expect(session.renewalInMs()).toBe(-2 * MINUTE);
-      // Another tab's, heard of after it had run out.
-      await session.adopt(tokens("alice", "s1", -MINUTE));
-      expect(session.renewalInMs()).toBe(-2 * MINUTE);
+      // The next one lasts from when it comes.
+      await session.adopt(tokens("alice", "s1", 5 * MINUTE));
+      expect(session.renewalInMs()).toBe(4 * MINUTE);
       await session.signOut();
       expect(session.renewalInMs()).toBeUndefined();
     });

@@ -42,12 +42,6 @@ const answered = (page: Page): Server => ({
   unroute: (url) => page.unroute(url),
 });
 
-/**
- * For a test that lets time pass for `page` alone: its realtime connection, which says what time it is on the server
- * with every pong, never comes about. Called before the page loads anything.
- */
-export const withoutPongs = (page: Page) => page.routeWebSocket(/\/rt\/ws/, () => {});
-
 /** What Playwright reads the body of an answer from. In another encoding it hands the body over as it came. */
 const READ_BY_PLAYWRIGHT = "gzip, deflate, br";
 

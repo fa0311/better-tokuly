@@ -1,5 +1,4 @@
 import { createApi, identity } from "@tokuly/api";
-import { serverClock } from "@tokuly/core/server/clock";
 import { API_URL } from "./config";
 import i18n from "./i18n";
 
@@ -9,7 +8,6 @@ export const asNobody = createApi({
   client: "desktop",
   fetch: (input, init) => globalThis.fetch(input, { ...init, credentials: "omit" }),
   language: () => i18n.language,
-  clock: serverClock,
 });
 asNobody.session.assumeSignedOut();
 

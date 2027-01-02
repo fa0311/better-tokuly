@@ -1,5 +1,4 @@
 import { toBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { onlineManager } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, fromDate, identity } from "@tokuly/api";
@@ -37,7 +36,7 @@ async function mockServer(input: string): Promise<Response> {
         create(identity.AuthResponseSchema, {
           accessToken: "access-me",
           refreshToken: "rt-me-2",
-          accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+          accessTokenExpiresInSeconds: 15 * 60,
           sessionId: "s-me",
           me: { user: { id: "me", handle: "me" } },
         }),

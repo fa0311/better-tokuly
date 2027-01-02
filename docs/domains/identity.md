@@ -173,6 +173,10 @@ beside rotating refresh tokens.
   HttpOnly cookie, `tokuly_ra`. The server never links the accounts. Security
   log entries `ACCOUNT_SWITCHED` and `SIGN_IN` with `added_account`; the
   model and threat model are in `crates/identity/src/device_accounts.rs`.
+- **How long an access token lasts.** The answer that brings one says for how many seconds it is good, as OAuth's
+  `expires_in` does ([RFC 6749, 5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1)). The client counts them from
+  when the answer came and renews in the last minute; a call refused with `TOKEN_EXPIRED` all the same is sent once more
+  with the next token.
 - **Refreshing.** Every `RefreshToken` rotates the session's refresh token. Until its answer is known to have arrived, the
   client that made the rotation may present the replaced token again and gets the same new one, however often and
   however much later: the answer may have been lost on its way, and a device can be offline for days. An access token
@@ -420,8 +424,7 @@ its date, suspended or not. A suspension that is lifted meanwhile leaves the dat
 (`AccountSuspended`) carries what the page needs for it: the handle, whether there is a password, and the date where the
 deletion was asked for. Every answer that says the date (`Me`, `AccountSuspended`, `RequestAccountDeletionResponse`) says
 in `server_time` when it was given: the days that are left are counted from that, not by the device's clock
-(`serverClock` of `@tokuly/core/server/clock`, which `createApi` is given; `deletionDaysLeft`). The access token ends by the
-same clock, so a device whose own is off gets one token for as long as it lasts. A session handed to another tab of the
+(`onServerTime` of `createApi`, `deletionDaysLeft` of `@tokuly/core/settings`). A session handed to another tab of the
 browser carries it on, with the time it came at by the device's clock.
 
 Consumed:

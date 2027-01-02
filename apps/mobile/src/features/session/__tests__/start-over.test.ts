@@ -1,5 +1,4 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, identity } from "@tokuly/api";
 import { VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
@@ -17,7 +16,7 @@ const answer = (user: string, refreshToken: string) =>
   create(identity.AuthResponseSchema, {
     accessToken: `access-${user}`,
     refreshToken,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId: `s-${user}`,
     me: { user: { id: user, handle: user } },
   });

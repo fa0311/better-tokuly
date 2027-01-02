@@ -1,4 +1,3 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, identity } from "@tokuly/api";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -36,7 +35,7 @@ const signedInAs = (user: string) =>
   create(identity.AuthResponseSchema, {
     accessToken: `access-${user}`,
     refreshToken: `rt-${user}`,
-    accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+    accessTokenExpiresInSeconds: 15 * 60,
     sessionId: `s-${user}`,
     me: { user: { id: user, handle: user } },
   });
