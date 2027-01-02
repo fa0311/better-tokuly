@@ -403,6 +403,37 @@ test("a sheet counts a drag from where the finger went down, however few moves t
   await expect(list).toBeVisible();
 });
 
+test("a sheet that leaves takes no press from what is under it, until it is gone", async ({
+  page,
+  me: _,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has a card in its place");
+  await page.goto("/settings/account");
+  await page.getByRole("combobox", { name: "ことば" }).click();
+  const sheet = page.getByRole("dialog", { name: "ことば" });
+  // Standing still.
+  await sheet.hover({ trial: true });
+  // From the moment it is told to leave, in every frame until it is gone: whether a press in the middle of its
+  // place would meet it.
+  const watched = await sheet.evaluateHandle((element) => ({
+    met: new Promise<boolean[]>((resolve) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const seen: boolean[] = [];
+      const look = () => {
+        if (!element.isConnected) return resolve(seen);
+        const at = document.elementFromPoint(left + width / 2, top + height / 2);
+        if (element.hasAttribute("data-closed")) seen.push(element.contains(at));
+        requestAnimationFrame(look);
+      };
+      look();
+    }),
+  }));
+  await page.keyboard.press("Escape");
+  const met = await watched.evaluate((it) => it.met);
+  expect(met.length).toBeGreaterThan(0);
+  expect(met).not.toContain(true);
+});
+
 test("a select closes by back without leaving the page", async ({ page, me: _ }) => {
   await page.goto("/settings/account");
   await page.getByRole("combobox", { name: "ことば" }).click();

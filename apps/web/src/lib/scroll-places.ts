@@ -1,4 +1,4 @@
-import type { ParsedLocation } from "@tanstack/react-router";
+import type { AnyRouter, ParsedLocation } from "@tanstack/react-router";
 
 /**
  * How far each page of the history was scrolled is the router's to keep: in memory, and in `sessionStorage` as the
@@ -13,6 +13,31 @@ const mark = () => (signedOut ? `after ${signedOut} ` : "");
 /** The name a page's places are kept under (`getScrollRestorationKey` of the router): its own until a sign-out. */
 export const placesKey = (location: ParsedLocation) =>
   mark() + (location.state.__TSR_key || location.href);
+
+/**
+ * Whether the router puts a page it has drawn in its place (`scrollRestoration` of the router). One the server drew is
+ * in its place before its code runs (the router's script in the document), and the person may have scrolled it since:
+ * until they go to another page, it stays where they have it. A page the code draws (`ssr` of its route) is put in its place
+ * as it appears.
+ */
+export function pagePlacing() {
+  let router: AnyRouter | undefined;
+  let left = false;
+  return {
+    /** `scrollRestoration` of the router. On the server it says that the document carries the router's script. */
+    places: (): boolean =>
+      !router ||
+      left ||
+      router.state.matches.some(({ ssr }) => ssr === false || ssr === "data-only"),
+    /** Called in the browser, once the router is made. */
+    follow(made: AnyRouter): void {
+      router = made;
+      made.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+        if (fromLocation && placesKey(fromLocation) !== placesKey(toLocation)) left = true;
+      });
+    },
+  };
+}
 
 /** As the document goes, after the router wrote down all it has: what is since the sign-out stays, by its own name. */
 function writeOwn(): void {

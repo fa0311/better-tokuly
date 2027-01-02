@@ -825,6 +825,8 @@ nobody can see is not worth work.
   top too, new notes wait behind the word, and a note of one's own written on another device does not. What waits goes on
   waiting when one posts meanwhile. Posting leads to the top; what comes there by itself moves nothing for who reads
   further down. A talk has a way of its own.
+- A page the server drew stays where the person has scrolled it as its code arrives (`lib/scroll-places.ts`): they read
+  and press it before that.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
@@ -858,6 +860,8 @@ nobody can see is not worth work.
   `@tokuly/core/actions`), which rejects or resolves with `REFUSED` when refused; `onConfirm` is for a yes that opens or
   asks something next and for a form, which is busy by itself. `tools/ci/sent-questions.mjs` fails on a question that is
   not told what became of its yes; one that has to be otherwise says why above it (`Sends by itself: …`).
+- **On the web a sheet that leaves takes no press**: from the moment it closes, a press is for what it uncovers, so nothing
+  slides in between a finger's going down and its coming up (`Sheet` of `components/ui/sheet.tsx`).
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 - **Photos and films fill the screen in one viewer per client**: `MediaViewer` of `features/media`, in the app and on the
   web, whatever they are part of (a message, a note, a comment, a post, a moment, a drop). A place that shows them
