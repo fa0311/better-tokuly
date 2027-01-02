@@ -7,6 +7,7 @@ import { AppState, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
+import { KeepsHeight } from "#/components/keeps-height";
 import { Page } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
 import { FormError } from "#/components/text-field";
@@ -89,7 +90,13 @@ function TooYoung({ me }: { me: identity.Me }) {
         >
           {t("tooYoung.correct")}
         </Button>
-        {me.deletionScheduledAt ? <DeletionScheduled deletion={deletion} /> : <Deletion me={me} />}
+        <KeepsHeight testID="too-young-deletion" tall={me.deletionScheduledAt !== undefined}>
+          {me.deletionScheduledAt ? (
+            <DeletionScheduled deletion={deletion} scheduledAt={me.deletionScheduledAt} />
+          ) : (
+            <Deletion me={me} />
+          )}
+        </KeepsHeight>
         <Button
           testID="too-young-sign-out"
           variant="ghost"
@@ -154,6 +161,7 @@ function Deletion({ me }: { me: identity.Me }) {
               kind="password"
               namespace="settings"
               testID="too-young-password"
+              sends
               label={t("account.password.current")}
             />
           )}

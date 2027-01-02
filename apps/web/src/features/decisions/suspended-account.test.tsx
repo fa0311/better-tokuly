@@ -31,10 +31,29 @@ vi.mock("#/components/auth-layout", () => ({
   ),
 }));
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+/** jsdom lays nothing out: what the page observes is told these heights. */
+const observers = new Map<Element, ResizeObserverCallback>();
+class Observer {
+  constructor(private readonly tell: ResizeObserverCallback) {}
+  observe(element: Element) {
+    observers.set(element, this.tell);
+  }
+  disconnect() {
+    for (const [element, tell] of observers) if (tell === this.tell) observers.delete(element);
+  }
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: Observer });
+/** The deletion's card, of which only the height while the date is shown is followed. */
+const laidOut = (height: number) =>
+  act(async () => {
+    for (const [element, tell] of observers)
+      if (element.contains(scheduled()))
+        tell([{ borderBoxSize: [{ blockSize: height }] }] as never, undefined as never);
+  });
 let root: Root;
 beforeEach(() => {
   vi.clearAllMocks();
+  observers.clear();
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 afterEach(async () => {
@@ -104,6 +123,20 @@ it("asks for the deletion with its token, shows the date in place of the button,
   await press("deletion.cancel");
   await until(() => expect(button("deletion.start")).toBeDefined());
   expect(service.cancelAccountDeletion).toHaveBeenCalledWith({ appealToken: "sealed" });
+});
+
+it("keeps the height the card had with its date once the deletion is taken back", async () => {
+  await show({ deletionScheduledAt: timestampFromDate(new Date(Date.now() + 12 * 86_400_000)) });
+  await until(() => expect(scheduled()).not.toBeNull());
+  const card = scheduled()!.closest("section")!.parentElement!;
+  await laidOut(264);
+  // Another width, and its words on more lines: the last one counts.
+  await laidOut(288);
+  expect(card.style.minHeight).toBe("");
+  await press("deletion.cancel");
+  await until(() => expect(button("deletion.start")).toBeDefined());
+  expect(card.contains(button("deletion.start")!)).toBe(true);
+  expect(card.style.minHeight).toBe("288px");
 });
 
 it("shows the date of a deletion that was asked for before, and asks no password of an account without one", async () => {

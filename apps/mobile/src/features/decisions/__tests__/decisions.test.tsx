@@ -196,6 +196,9 @@ test("a suspended account has itself deleted from the sign-in screen, and takes 
   expect(screen.getByText("アカウントを削除しますか？")).toBeOnTheScreen();
   await fireEvent.changeText(screen.getByTestId("deletion-password"), "wrong");
   expect(screen.getByTestId("deletion-confirm")).toBeDisabled();
+  // Nor does the keyboard's own key ask for it before the handle is there.
+  await fireEvent(screen.getByTestId("deletion-handle"), "submitEditing");
+  expect(requestAccountDeletion).not.toHaveBeenCalled();
   await fireEvent.changeText(screen.getByTestId("deletion-handle"), "@Haru");
   requestAccountDeletion.mockRejectedValueOnce(
     new ConnectError("no", Code.Unauthenticated, { "x-tokuly-error": "INVALID_CREDENTIALS" }),
@@ -214,8 +217,13 @@ test("a suspended account has itself deleted from the sign-in screen, and takes 
     reason: "",
   });
 
+  // Taken back, its part keeps the height it had with the date: the screen does not get shorter under the finger.
+  const part = screen.getByTestId("deletion-section");
+  await fireEvent(part, "layout", { nativeEvent: { layout: { height: 288 } } });
+  expect(part).not.toHaveStyle({ minHeight: 288 });
   await fireEvent.press(screen.getByTestId("deletion-cancel"));
   expect(await screen.findByTestId("deletion-start")).toBeOnTheScreen();
+  expect(screen.getByTestId("deletion-section")).toHaveStyle({ minHeight: 288 });
   expect(cancelAccountDeletion).toHaveBeenCalledWith({ appealToken: "sealed" });
 });
 

@@ -157,6 +157,7 @@ function ChangeEmailSheet({
               kind="email"
               namespace="settings"
               testID="account-new-email"
+              {...(hasPassword ? { next: "password" } : { sends: true })}
               label={t("settings:account.email.newEmail")}
             />
           )}
@@ -169,6 +170,7 @@ function ChangeEmailSheet({
                 reveals
                 namespace="settings"
                 testID="account-email-password"
+                sends
                 label={t("settings:account.password.current")}
               />
             )}

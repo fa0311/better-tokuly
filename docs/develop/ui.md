@@ -703,6 +703,10 @@ nobody can see is not worth work.
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
   its entries from the start. A count that comes later is on the corner (`badge` of `Tabs` and `ChoiceChips`),
   not between the words and the next one.
+- **A part that gets shorter when something in it is pressed keeps the height it had**, until the page is left: the end
+  of the page, and what stands under the part, would move up under the finger. It stands in a `KeepsHeight`
+  (`#/components/ui/keeps-height`, in the app `#/components/keeps-height`), which is told when it is `tall`: the card of
+  an account's deletion, once the deletion is taken back.
 - **A field that can be wrong keeps the room for saying so from the start**, under it; hint and error share that
   room, so neither comes nor goes with a move. It is one line, or the hint's own lines when it has more; a hint
   that changes is a `SteadyText`. An error is short: one line of a phone, two at most, and the second is written
@@ -733,7 +737,8 @@ nobody can see is not worth work.
   letters. That button stands under the form's own, so that field and main button are whole over the keyboard.
 - **The keyboard's own key goes on to the next field, and from the last one that is typed it sends the form.** A
   browser does it by itself; in the app a field says `next` (the name of the one after it) or `sends`, which also keep
-  the keyboard up for what comes in the form's place.
+  the keyboard up for what comes in the form's place. In a field of several lines the key begins a new
+  line, as in a browser.
 - **An error that belongs to no field has its room over the button from the start**: a refusal of the server that is
   about no field, a rule between fields (an end before its start). In the app it is a `FormError`
   (`#/components/text-field`), which is always rendered, with nothing in it while nothing is wrong, and never put

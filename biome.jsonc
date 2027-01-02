@@ -322,7 +322,7 @@
       "plugins": ["./apps/mobile/lint/no-bare-scroll.grit"]
     },
     {
-      // The last four only ask which field has the focus.
+      // The last five only ask which field has the focus.
       "includes": [
         "apps/mobile/src/**",
         "apps/mobile/app/**",
@@ -331,7 +331,8 @@
         "!apps/mobile/src/components/form.tsx",
         "!apps/mobile/src/components/keyboard.tsx",
         "!apps/mobile/src/components/native-sheet.android.tsx",
-        "!apps/mobile/src/components/scroll-view.tsx"
+        "!apps/mobile/src/components/scroll-view.tsx",
+        "!apps/mobile/src/testing/keyboard.ts"
       ],
       "plugins": ["./apps/mobile/lint/no-bare-input.grit"]
     },

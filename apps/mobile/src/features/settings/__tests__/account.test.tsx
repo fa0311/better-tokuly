@@ -9,6 +9,7 @@ import { api } from "#/lib/api";
 import { reasonText } from "#/lib/errors";
 import i18n, { LANGUAGE_KEY } from "#/lib/i18n";
 import { readSecureNow, writeSecure } from "#/platform/secure-storage";
+import { keyIn } from "#/testing/keyboard";
 import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -97,6 +98,34 @@ afterEach(() => {
 });
 
 describe("account settings", () => {
+  it("goes through the new address and the new password by the keyboard's own key, and sends them", async () => {
+    const main = account();
+    await open(main);
+    expect(await keyIn("account-password-current")).toBe("account-password-new");
+    await fireEvent.changeText(screen.getByTestId("account-password-current"), "secret-pass");
+    await fireEvent.changeText(screen.getByTestId("account-password-new"), "a better secret");
+    await keyIn("account-password-new");
+    await waitFor(() => expect(main.calls.map(({ method }) => method)).toEqual(["changePassword"]));
+
+    await fireEvent.press(screen.getByTestId("account-email-change"));
+    await fireEvent.changeText(screen.getByTestId("account-new-email"), "new@example.com");
+    expect(await keyIn("account-new-email")).toBe("account-email-password");
+    await fireEvent.changeText(screen.getByTestId("account-email-password"), "secret-pass");
+    await keyIn("account-email-password");
+    await waitFor(() =>
+      expect(main.calls.map(({ method }) => method)).toEqual(["changePassword", "changeEmail"]),
+    );
+  });
+
+  it("sends the new address by the keyboard's own key where no password follows", async () => {
+    const main = account();
+    await open(main, { hasPassword: false });
+    await fireEvent.press(screen.getByTestId("account-email-change"));
+    await fireEvent.changeText(screen.getByTestId("account-new-email"), "new@example.com");
+    await keyIn("account-new-email");
+    await waitFor(() => expect(main.calls.map(({ method }) => method)).toEqual(["changeEmail"]));
+  });
+
   it("reads the account again when it opens, for an email verified outside the app", async () => {
     const main = account({
       getMe: async () => ({ me: { hasPassword: true, emailVerified: true } }),

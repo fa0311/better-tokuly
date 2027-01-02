@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { chooseBirthday } from "#/testing/birthday";
+import { keyIn } from "#/testing/keyboard";
 import { testQueryClient } from "#/testing/query";
 import { BirthdateGate } from "../birthdate-gate";
 import { TooYoungGate } from "../too-young-gate";
@@ -47,6 +48,7 @@ function account() {
         deletionScheduledAt: timestampFromDate(new Date(Date.now() + 30 * 24 * 3600 * 1000)),
       };
     },
+    cancelAccountDeletion: async () => ({}),
   };
   jest
     .mocked(api)
@@ -109,6 +111,24 @@ describe("the too-young gate", () => {
     await waitFor(() => expect(screen.getByText("アプリ")).toBeTruthy());
     expect(screen.queryByTestId("too-young-screen")).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes the account by the keyboard's own key, and keeps the room of the date when it is taken back", async () => {
+    const { calls } = account();
+    signIn({ birthdate: "2016-05-05", tooYoung: true, hasPassword: true });
+    await open();
+    await fireEvent.press(screen.getByTestId("too-young-delete"));
+    await fireEvent.changeText(screen.getByTestId("too-young-password"), "secret pass");
+    await keyIn("too-young-password");
+    await screen.findByTestId("deletion-scheduled");
+    expect(calls).toEqual(["delete secret pass"]);
+
+    await fireEvent(screen.getByTestId("too-young-deletion"), "layout", {
+      nativeEvent: { layout: { height: 264 } },
+    });
+    await fireEvent.press(screen.getByTestId("deletion-cancel"));
+    await screen.findByTestId("too-young-delete");
+    expect(screen.getByTestId("too-young-deletion")).toHaveStyle({ minHeight: 264 });
   });
 
   it("deletes the account with the password", async () => {

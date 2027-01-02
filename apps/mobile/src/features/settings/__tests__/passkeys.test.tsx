@@ -12,6 +12,7 @@ import { useSessionStore } from "#/features/session/store";
 import { api, authClient } from "#/lib/api";
 import { platform } from "#/platform/device";
 import { type FromSheet, makePasskey, usesPasskeys } from "#/platform/passkeys";
+import { keyIn } from "#/testing/keyboard";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PasskeysSection } from "../passkeys-section";
@@ -97,6 +98,17 @@ async function add() {
 }
 
 describe("passkeys in the app", () => {
+  it("goes from the name to the password by the keyboard's own key, and sends from there", async () => {
+    const service = await open();
+    await waitFor(() => expect(screen.getByTestId("passkey-add")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("passkey-add"));
+    await screen.findByTestId("passkey-name");
+    expect(await keyIn("passkey-name")).toBe("passkey-password");
+    await fireEvent.changeText(screen.getByTestId("passkey-password"), "secret-pass");
+    await keyIn("passkey-password");
+    await waitFor(() => expect(service.finishPasskeyRegistration).toHaveBeenCalled());
+  });
+
   it("makes one with the phone's sheet, for the name and with the password", async () => {
     const service = await open();
     await add();

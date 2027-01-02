@@ -69,6 +69,7 @@ export function PasswordSection({ me }: { me: identity.Me }) {
                   reveals
                   namespace="settings"
                   testID="account-password-current"
+                  next="next"
                   label={t("account.password.current")}
                 />
               )}
@@ -80,6 +81,7 @@ export function PasswordSection({ me }: { me: identity.Me }) {
                 reveals
                 namespace="settings"
                 testID="account-password-new"
+                sends
                 label={t("account.password.new")}
                 owner={accountOwner(me)}
               />

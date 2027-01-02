@@ -1,17 +1,25 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
-import { identity, toDate } from "@tokuly/api";
+import { identity, type Timestamp, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
+import { onClockCorrected } from "@tokuly/core/server/clock";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
-import { DELETION_POINTS, DELETION_SAID, type Deletion } from "@tokuly/core/settings";
+import {
+  DELETION_POINTS,
+  DELETION_SAID,
+  type Deletion,
+  deletionDaysLeft,
+  namesAccount,
+} from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react-native";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
+import { KeepsHeight } from "#/components/keeps-height";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -21,8 +29,6 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { adoptMe } from "./data";
-
-const DAY_MS = 24 * 3600 * 1000;
 
 /** The signed-in account's deletion. */
 export function useDeletion(me: identity.Me): Deletion {
@@ -50,7 +56,13 @@ export function useDeletion(me: identity.Me): Deletion {
 }
 
 /** When the account will be erased, and the way to keep it after all. */
-export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
+export function DeletionScheduled({
+  deletion,
+  scheduledAt,
+}: {
+  deletion: Deletion;
+  scheduledAt: Timestamp;
+}) {
   const { i18n } = useTranslation("settings");
   const { word, keep, errors } = deletion;
   const cancel = useMutation({
@@ -59,9 +71,7 @@ export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
       if (kept) deletion.say?.("cancelled");
     },
   });
-  const scheduled = toDate(deletion.scheduledAt);
-  if (!scheduled) return null;
-  const daysLeft = Math.max(0, Math.ceil((scheduled.getTime() - Date.now()) / DAY_MS));
+  const count = useSyncExternalStore(onClockCorrected, () => deletionDaysLeft(scheduledAt));
   return (
     <View className="gap-3">
       <View testID="deletion-scheduled" className="flex-row gap-3 rounded-3xl bg-sun p-4">
@@ -69,11 +79,11 @@ export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
         <View className="min-w-0 flex-1 gap-1">
           <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
             {word("scheduled", {
-              date: formatDate(i18n.language, scheduled, "dateLong"),
+              date: formatDate(i18n.language, toDate(scheduledAt), "dateLong") ?? "",
             })}
           </Text>
           <Text className="text-sm leading-relaxed" style={{ color: INK_ON_BRIGHT }}>
-            {word("scheduledBody", { count: daysLeft })}
+            {word("scheduledBody", { count })}
           </Text>
         </View>
       </View>
@@ -98,25 +108,26 @@ export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
  * period, and can be kept by cancelling before that.
  */
 export function DeletionSection({ deletion }: { deletion: Deletion }) {
-  const { word } = deletion;
+  const { word, scheduledAt } = deletion;
   const [asking, setAsking] = useState(false);
-  const scheduled = deletion.scheduledAt !== undefined;
   return (
-    <Section title={word("title")} lead={scheduled ? undefined : word("lead")}>
-      <View className="p-4">
-        {scheduled ? (
-          <DeletionScheduled deletion={deletion} />
-        ) : (
-          <Button testID="deletion-start" variant="danger" onPress={() => setAsking(true)}>
-            {word("start")}
-          </Button>
+    <KeepsHeight testID="deletion-section" tall={scheduledAt !== undefined}>
+      <Section title={word("title")} lead={scheduledAt ? undefined : word("lead")}>
+        <View className="p-4">
+          {scheduledAt ? (
+            <DeletionScheduled deletion={deletion} scheduledAt={scheduledAt} />
+          ) : (
+            <Button testID="deletion-start" variant="danger" onPress={() => setAsking(true)}>
+              {word("start")}
+            </Button>
+          )}
+        </View>
+        {/* Mounted anew each time: a password typed and thought better of does not stay. */}
+        {asking && !scheduledAt && (
+          <DeletionSheet deletion={deletion} onClose={() => setAsking(false)} />
         )}
-      </View>
-      {/* Mounted anew each time: a password typed and thought better of does not stay. */}
-      {asking && !scheduled && (
-        <DeletionSheet deletion={deletion} onClose={() => setAsking(false)} />
-      )}
-    </Section>
+      </Section>
+    </KeepsHeight>
   );
 }
 
@@ -133,6 +144,8 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
   const form = useAppForm({
     defaultValues: { reason: "", password: "", typedHandle: "" },
     onSubmit: async ({ value, formApi }) => {
+      // The keyboard's own key is there before the button can be pressed.
+      if (!namesAccount(deletion, value.typedHandle)) return;
       setRefused(undefined);
       try {
         const asked = await deletion.ask({
@@ -149,10 +162,8 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
   });
   const { submitting } = useSubmitting(form);
   // Typing the handle makes sure this is the account the person means to delete.
-  const confirmed = useStore(
-    form.store,
-    ({ values }) =>
-      values.typedHandle.trim().replace(/^@/, "").toLowerCase() === handle.toLowerCase(),
+  const confirmed = useStore(form.store, ({ values }) =>
+    namesAccount(deletion, values.typedHandle),
   );
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="deletion-sheet">
@@ -212,6 +223,7 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
                 reveals
                 namespace={errors}
                 testID="deletion-password"
+                next="typedHandle"
                 label={t("account.password.current")}
               />
             )}
@@ -222,6 +234,7 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
             <field.TextField
               kind="handle"
               testID="deletion-handle"
+              sends
               label={word("typeHandle", { handle })}
             />
           )}

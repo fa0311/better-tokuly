@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
+import { TextInput } from "react-native";
 import * as Controller from "react-native-keyboard-controller";
 import { measure } from "react-native-reanimated";
 
@@ -27,4 +28,13 @@ export function clearOfKeyboard(testID: string) {
   let room = screen.getByTestId(testID).parent;
   while (room && room.props.testID !== "keyboard-room") room = room.parent;
   return room?.parent;
+}
+
+const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
+
+/** Presses the keyboard's own key in a field, and says which field it went on to. */
+export async function keyIn(testID: string): Promise<string | undefined> {
+  focus.mockClear();
+  await fireEvent(screen.getByTestId(testID), "submitEditing");
+  return focus.mock.contexts[0]?.props.testID;
 }

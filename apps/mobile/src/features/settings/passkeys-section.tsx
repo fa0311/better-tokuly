@@ -217,6 +217,7 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
             {(field) => (
               <field.TextField
                 testID="passkey-name"
+                {...(me?.hasPassword ? { next: "password" } : { sends: true })}
                 label={t("settings:security.passkeys.name")}
                 hint={t("settings:security.passkeys.nameHint")}
                 maxLength={60}
@@ -232,6 +233,7 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
                   reveals
                   namespace="settings"
                   testID="passkey-password"
+                  sends
                   label={t("settings:account.password.current")}
                 />
               )}
