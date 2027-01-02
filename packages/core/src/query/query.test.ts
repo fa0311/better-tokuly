@@ -30,6 +30,12 @@ describe("shouldRetry", () => {
     expect(shouldRetry(0, new ConnectError("gone", Code.NotFound))).toBe(false);
     expect(shouldRetry(0, new ConnectError("no", Code.PermissionDenied))).toBe(false);
   });
+
+  it("never makes somebody wait again as long as a call had", () => {
+    expect(shouldRetry(0, new ConnectError("no answer in time", Code.DeadlineExceeded))).toBe(
+      false,
+    );
+  });
 });
 
 describe("shouldRetryMutation", () => {

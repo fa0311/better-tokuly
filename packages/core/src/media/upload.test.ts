@@ -186,6 +186,7 @@ describe("processing", () => {
     const streams = [
       [asset(media.AssetStatus.PROCESSING)],
       new ConnectError("gone", Code.Unavailable),
+      new ConnectError("no answer in time", Code.DeadlineExceeded),
       [asset(media.AssetStatus.READY)],
     ];
     const client = {

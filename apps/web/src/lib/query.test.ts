@@ -6,7 +6,9 @@ import {
   QueryObserver,
   type QueryObserverOptions,
 } from "@tanstack/react-query";
+import { Code, ConnectError } from "@tokuly/api";
 import { journal } from "@tokuly/core/query";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useSessionStore } from "#/stores/session";
 import { answersOf, createQueryClient, takeAnswers } from "./query";
@@ -54,6 +56,24 @@ describe("the app's query client", () => {
     const read = watch(createQueryClient(), { queryKey: ["read"], queryFn });
     await vi.waitFor(() => expect(read.getCurrentResult().isLoadingError).toBe(true));
     expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks once for what is not answered in time, keeps what was read and says that it is from before", async () => {
+    const said = vi.spyOn(toast, "message").mockReturnValue("");
+    const late = vi.fn(async () => {
+      throw new ConnectError("no answer in time", Code.DeadlineExceeded);
+    });
+    const client = createQueryClient();
+    client.setQueryData(["kept"], "before", { updatedAt: 1 });
+    const kept = watch(client, { queryKey: ["kept"], queryFn: late });
+    await vi.waitFor(() => expect(kept.getCurrentResult().isRefetchError).toBe(true));
+    expect(kept.getCurrentResult().data).toBe("before");
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenCalledTimes(1);
+    // With nothing to show, the screen says it.
+    const first = watch(client, { queryKey: ["first"], queryFn: late });
+    await vi.waitFor(() => expect(first.getCurrentResult().isLoadingError).toBe(true));
+    expect(said).toHaveBeenCalledTimes(1);
   });
 
   it("keeps what was read when it cannot be read again", async () => {

@@ -7,6 +7,7 @@ import {
   QueryObserver,
 } from "@tanstack/react-query";
 import { Code, ConnectError } from "@tokuly/api";
+import { federationQueries } from "@tokuly/core/federation";
 import { journal } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import { AppState, type AppStateStatus } from "react-native";
@@ -147,6 +148,28 @@ describe("the query cache follows the phone", () => {
       await jest.advanceTimersByTimeAsync(2_000);
       expect(observer.getCurrentResult().isLoadingError).toBe(true);
       expect(reads).toBe(1);
+      off();
+      queryClient.clear();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("gives a read that makes a slow call the time that call has", async () => {
+    jest.useFakeTimers();
+    try {
+      const queryClient = createQueryClient();
+      const observer = new QueryObserver(queryClient, {
+        ...federationQueries.account(
+          () => ({ lookUpRemoteAccount: () => new Promise(() => {}) }) as never,
+          "@yuki@example.test",
+        ),
+      });
+      const off = observer.subscribe(() => {});
+      await jest.advanceTimersByTimeAsync(59_000);
+      expect(observer.getCurrentResult().isPending).toBe(true);
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect(observer.getCurrentResult().isLoadingError).toBe(true);
       off();
       queryClient.clear();
     } finally {

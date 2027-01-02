@@ -157,6 +157,7 @@
         "!apps/web/src/features/wallet/background.tsx",
         "!apps/web/src/lib/api.ts",
         "!apps/web/src/lib/errors.ts",
+        "!apps/web/src/lib/query.ts",
         "!apps/web/src/lib/say.ts",
         "!apps/web/src/routes/__root.tsx"
       ],

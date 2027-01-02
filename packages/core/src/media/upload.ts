@@ -1,5 +1,5 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { ConnectError, errorReason, media } from "@tokuly/api";
+import { ConnectError, errorReason, media, ranOutOfTime } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "../errors";
 import { type ClientSource, retryDelay, shouldRetry } from "../query";
 import { learnRecordingLimit } from "./limits";
@@ -280,7 +280,9 @@ export async function waitForAsset(
     } catch (error) {
       signal?.throwIfAborted();
       // Only a lost connection is made again: what else is thrown comes from the asset or the caller.
-      if (!(error instanceof ConnectError) || !shouldRetry(0, error)) throw error;
+      const lostWord =
+        error instanceof ConnectError && (shouldRetry(0, error) || ranOutOfTime(error));
+      if (!lostWord) throw error;
       broken = error;
     }
     signal?.throwIfAborted();

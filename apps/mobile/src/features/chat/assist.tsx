@@ -24,9 +24,6 @@ import { useAssistAgreement } from "./assist-consent";
  * asks for it, and only once they agreed to who receives it (`./assist-consent`).
  */
 
-/** How long an answer is waited for: the server gives the AI service 45 seconds, and says so if it takes longer. */
-const ASSIST_LIMIT_MS = 60_000;
-
 /** The toast with the undo of a rewriting: it goes with what it would undo. */
 const REWRITTEN = "assist-rewritten";
 
@@ -78,10 +75,7 @@ export function useAssistant({
   const rewriting = useMutation({
     mutationFn: (tone: chat.RewriteTone) =>
       agreement.use((agreedRecipient) =>
-        assistClient().rewriteDraft(
-          { text: text.trim(), tone, agreedRecipient },
-          { timeoutMs: ASSIST_LIMIT_MS },
-        ),
+        assistClient().rewriteDraft({ text: text.trim(), tone, agreedRecipient }),
       ),
   });
   const rewrite = (tone: chat.RewriteTone) => {
@@ -115,10 +109,7 @@ export function useAssistant({
   const suggesting = useMutation({
     mutationFn: () =>
       agreement.use((agreedRecipient) =>
-        assistClient().suggestReplies(
-          { conversationId, agreedRecipient },
-          { timeoutMs: ASSIST_LIMIT_MS },
-        ),
+        assistClient().suggestReplies({ conversationId, agreedRecipient }),
       ),
   });
 
