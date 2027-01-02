@@ -838,7 +838,9 @@ nobody can see is not worth work.
   the screen and scrolls.
 - In the app, a list whose length the server decides (it pages: a feed, a timeline, members, a ledger) is a
   `FlashList`, which draws only the rows near the screen; its gaps are an `ItemSeparatorComponent` and its
-  padding a `contentContainerStyle`. `FlatList` is for a list with a known small end: a rail, a picker's
+  padding a `contentContainerStyle`. So is a page with a `Section` that can be long (the devices signed in to an
+  account): what stands over and under that section is the list's header and footer, and each of its rows
+  is in a `SectionSlice` (`components/row.tsx`). `FlatList` is for a list with a known small end: a rail, a picker's
   grid, a pager that snaps (the shorts feed), a room's chat pinned to its end.
 - Focusing a field never moves the page unless the person tapped that field. On the web a field that takes
   the focus as it appears does so through `focusOnOpen` (`lib/focus.ts`; `TextField` and `TextArea` use it

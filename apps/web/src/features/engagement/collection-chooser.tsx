@@ -157,7 +157,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
                       "grid size-6 shrink-0 place-items-center rounded-lg border-2",
                       collection.containsSubject
                         ? "border-ink bg-lime text-[#17122b]"
-                        : "border-line",
+                        : "border-ink-faint",
                     )}
                   >
                     {collection.containsSubject && <Check className="size-4" strokeWidth={3.5} />}

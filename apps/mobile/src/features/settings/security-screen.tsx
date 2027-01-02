@@ -21,9 +21,12 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
-import { Held } from "#/components/held";
-import { NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
+import { FillsDown, Held, HeldBack, HeldScope } from "#/components/held";
+import { FlashList } from "#/components/list";
+import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { SectionSlice } from "#/components/row";
+import { SafeAreaView } from "#/components/safe-area";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -40,29 +43,86 @@ import { securityKeys } from "./security-keys";
 import { RecentSecurityEvents } from "./security-log";
 import { IconTile } from "./setting-icon";
 
+/** What stands in the devices' box: a device, or under them the button that signs all others out. */
+type DeviceRow = { id: string; session?: identity.Session };
+
 /**
  * How the account is protected: passkeys, two-step verification and the devices
  * signed in to it, approving another device's sign-in, and what happened
- * to its sign-in lately, as on the web.
+ * to its sign-in lately, as on the web. It is one list, whose rows are the devices: an account
+ * may have hundreds, and only those near the screen are drawn.
  */
 export function SecurityScreen() {
   const { t } = useTranslation("settings");
+  const { read, sessions, others, revoke, askFirst } = useSessions();
+  const rows: DeviceRow[] = sessions.map((session) => ({ id: session.id, session }));
+  if (others.length > 1) rows.push({ id: "others" });
   return (
-    <Page testID="security-screen">
-      <PasskeysSection />
-      <TotpSection />
-      <SessionsSection />
-      <Section>
-        <Row
-          testID="security-device"
-          leading={<IconTile icon={MonitorSmartphone} tint="lime" />}
-          title={t("security.device.linkTitle")}
-          note={t("security.device.linkHint")}
-          onPress={() => router.push("/settings/device-login")}
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      {/* What the list begins with holds back its rows and its end, as the parts of a `Page` do what is under them. */}
+      <HeldScope>
+        <FlashList
+          testID="security-screen"
+          data={rows}
+          keyExtractor={(row) => row.id}
+          getItemType={(row) => (row.session ? "device" : "others")}
+          ListHeaderComponent={
+            <View className={`gap-4 px-4 pt-4 ${notRead(read) ? "" : "pb-2"}`}>
+              <FillsDown>
+                <PasskeysSection />
+                <TotpSection />
+                <DevicesHead read={read} />
+              </FillsDown>
+            </View>
+          }
+          renderItem={({ item: { session }, index }) => (
+            <HeldBack className="px-4">
+              <SectionSlice first={index === 0} last={index === rows.length - 1}>
+                {session ? (
+                  <SessionRow
+                    session={session}
+                    disabled={revoke.isPending}
+                    onRevoke={(name) =>
+                      askFirst(t("security.sessions.revokeTitle", { name }), [session])
+                    }
+                  />
+                ) : (
+                  <View className="items-start px-2 py-2">
+                    <Button
+                      testID="session-revoke-others"
+                      size="sm"
+                      variant="ghost"
+                      tint="danger"
+                      disabled={revoke.isPending}
+                      onPress={() => askFirst(t("security.sessions.revokeOthersTitle"), others)}
+                    >
+                      {t("security.sessions.revokeOthers")}
+                    </Button>
+                  </View>
+                )}
+              </SectionSlice>
+            </HeldBack>
+          )}
+          ListFooterComponent={
+            <HeldBack className="gap-4 px-4 pt-4 pb-12">
+              {/* What is read for down here holds back nothing over it. */}
+              <HeldScope>
+                <Section>
+                  <Row
+                    testID="security-device"
+                    leading={<IconTile icon={MonitorSmartphone} tint="lime" />}
+                    title={t("security.device.linkTitle")}
+                    note={t("security.device.linkHint")}
+                    onPress={() => router.push("/settings/device-login")}
+                  />
+                </Section>
+                <RecentSecurityEvents />
+              </HeldScope>
+            </HeldBack>
+          }
         />
-      </Section>
-      <RecentSecurityEvents />
-    </Page>
+      </HeldScope>
+    </SafeAreaView>
   );
 }
 
@@ -169,8 +229,8 @@ function platformIcon(platform = common.Platform.UNSPECIFIED) {
   return platform === common.Platform.DESKTOP ? Laptop : Globe;
 }
 
-/** Devices signed in to the account, this one first; any other can be signed out. */
-function SessionsSection() {
+/** The devices signed in to the account, this one first; any other can be signed out. */
+function useSessions() {
   const { t } = useTranslation(["settings", "common"]);
   const query = useQueryClient();
   const read = useQuery({
@@ -214,82 +274,79 @@ function SessionsSection() {
       Number(b.current) - Number(a.current) || toMillis(b.lastActiveAt) - toMillis(a.lastActiveAt),
   );
   const others = sessions.filter((session) => !session.current);
-  return (
-    <Section
-      title={t("settings:security.sessions.title")}
-      lead={t("settings:security.sessions.lead")}
-    >
-      {/* A list that could not be read is not "no devices". */}
-      {notRead(read) && (
-        <NotRead
-          query={read}
-          namespace="settings"
-          compact
-          loading={
-            <Held>
-              <Spinner />
-            </Held>
-          }
-        />
-      )}
-      {sessions.map((session) => {
-        const name = session.client?.deviceName || t("settings:security.unknownDevice");
-        const place = session.location || session.ip;
-        const when = session.current
-          ? t("settings:security.sessions.activeNow")
-          : compactAge(i18n, toMillis(session.lastActiveAt));
-        return (
-          <Row
-            key={session.id}
-            testID="session-row"
-            leading={<IconTile icon={platformIcon(session.client?.platform)} tint="sky" />}
-            title={name}
-            note={place ? `${place} · ${when}` : when}
-            below={
-              (session.addedBySwitch || session.parked) && (
-                <View className="mt-1 flex-row flex-wrap gap-1">
-                  {session.addedBySwitch && (
-                    <Chip tone="gray">{t("settings:security.sessions.addedBySwitch")}</Chip>
-                  )}
-                  {session.parked && (
-                    <Chip tone="sun">{t("settings:security.sessions.parked")}</Chip>
-                  )}
-                </View>
-              )
-            }
-          >
-            {session.current ? (
-              <Chip tone="lime">{t("settings:security.sessions.current")}</Chip>
-            ) : (
-              <Button
-                testID={`session-revoke-${session.id}`}
-                size="sm"
-                variant="secondary"
-                disabled={revoke.isPending}
-                onPress={() =>
-                  askFirst(t("settings:security.sessions.revokeTitle", { name }), [session])
-                }
-              >
-                {t("settings:security.sessions.revoke")}
-              </Button>
-            )}
-          </Row>
-        );
-      })}
-      {others.length > 1 && (
-        <View className="items-start px-2 py-2">
-          <Button
-            testID="session-revoke-others"
-            size="sm"
-            variant="ghost"
-            tint="danger"
-            disabled={revoke.isPending}
-            onPress={() => askFirst(t("settings:security.sessions.revokeOthersTitle"), others)}
-          >
-            {t("settings:security.sessions.revokeOthers")}
-          </Button>
-        </View>
-      )}
+  return { read, sessions, others, revoke, askFirst };
+}
+
+/** The heading over the devices, and what stands in their place until they are there. */
+function DevicesHead({ read }: { read: ReturnType<typeof useSessions>["read"] }) {
+  const { t } = useTranslation("settings");
+  const words = { title: t("security.sessions.title"), lead: t("security.sessions.lead") };
+  // A list that could not be read is not "no devices".
+  return notRead(read) ? (
+    <Section {...words}>
+      <NotRead
+        query={read}
+        namespace="settings"
+        compact
+        loading={
+          <Held>
+            <Spinner />
+          </Held>
+        }
+      />
     </Section>
+  ) : (
+    <Heading level={4} lead={words.lead}>
+      {words.title}
+    </Heading>
+  );
+}
+
+function SessionRow({
+  session,
+  disabled,
+  onRevoke,
+}: {
+  session: identity.Session;
+  disabled: boolean;
+  onRevoke(name: string): void;
+}) {
+  const { t } = useTranslation("settings");
+  const name = session.client?.deviceName || t("security.unknownDevice");
+  const place = session.location || session.ip;
+  const when = session.current
+    ? t("security.sessions.activeNow")
+    : compactAge(i18n, toMillis(session.lastActiveAt));
+  return (
+    <Row
+      testID="session-row"
+      leading={<IconTile icon={platformIcon(session.client?.platform)} tint="sky" />}
+      title={name}
+      note={place ? `${place} · ${when}` : when}
+      below={
+        (session.addedBySwitch || session.parked) && (
+          <View className="mt-1 flex-row flex-wrap gap-1">
+            {session.addedBySwitch && (
+              <Chip tone="gray">{t("security.sessions.addedBySwitch")}</Chip>
+            )}
+            {session.parked && <Chip tone="sun">{t("security.sessions.parked")}</Chip>}
+          </View>
+        )
+      }
+    >
+      {session.current ? (
+        <Chip tone="lime">{t("security.sessions.current")}</Chip>
+      ) : (
+        <Button
+          testID={`session-revoke-${session.id}`}
+          size="sm"
+          variant="secondary"
+          disabled={disabled}
+          onPress={() => onRevoke(name)}
+        >
+          {t("security.sessions.revoke")}
+        </Button>
+      )}
+    </Row>
   );
 }

@@ -256,7 +256,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
                     <span
                       className={cn(
                         "grid size-7 shrink-0 place-items-center rounded-lg border-2",
-                        on ? "border-ink bg-lime text-[#17122b]" : "border-line",
+                        on ? "border-ink bg-lime text-[#17122b]" : "border-ink-faint",
                       )}
                     >
                       {on && <Check className="size-4" strokeWidth={3} />}

@@ -192,7 +192,7 @@ export function Tick({ checked }: { checked: boolean }) {
     <span
       className={cn(
         "grid size-7 shrink-0 place-items-center rounded-full border-2",
-        checked ? "border-ink bg-lime text-[#17122b]" : "border-line",
+        checked ? "border-ink bg-lime text-[#17122b]" : "border-ink-faint",
       )}
     >
       {checked && <Check className="size-4" strokeWidth={3} />}
