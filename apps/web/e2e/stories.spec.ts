@@ -517,6 +517,8 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   // Rename it from the manage list, then delete it.
   await highlights.getByRole("button", { name: "編集", exact: true }).click();
   await page.getByRole("button", { name: `「${name}1」を編集` }).click();
+  // What the last save said stays for as long as the pointer rests on it: this one's is waited for alone.
+  await expect(page.getByText("ハイライトを保存したよ！")).toHaveCount(0);
   await page.getByRole("dialog").getByLabel("なまえ").fill(`${name}2`);
   // What the first save said has gone: what is seen then is said of this one.
   const saved = page.getByText("ハイライトを保存したよ！");
