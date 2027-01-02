@@ -22,7 +22,7 @@ use crate::{
     mini_app_consents::queue_clearing,
     oauth::{allowed_scopes, storage},
     oauth_store::ConsentKind,
-    scopes::{self, with_implied},
+    scopes,
     secrets::{self, SecretKind},
 };
 
@@ -312,7 +312,7 @@ impl Dev {
     /// What people allowed an application on the consent screen gives `left`
     /// at most from now on, in the transaction that changed its row: whoever
     /// hands something out to one holds that row (`ApiTokens::hold`). Its mini
-    /// app asks by its manifest (`OAuthStore::narrow_mini_app_consents`) and
+    /// app asks by its manifest (`Dev::mini_app_asks`) and
     /// is suspended with it.
     pub(crate) async fn end_access_of_app(
         &self,
@@ -321,19 +321,17 @@ impl Dev {
         left: Left<'_>,
         by: Option<Uuid>,
     ) -> AppResult<()> {
-        let kept = match left {
-            Left::Scopes(scopes) => Some(with_implied(scopes.as_slice())),
-            Left::Nothing | Left::Suspended => None,
+        // Whoever handed something out knows which scope it takes: which consents hold that one is not asked.
+        let kinds: Vec<&str> = match left {
+            Left::Scopes(_) => vec![ConsentKind::Screen.as_str()],
+            Left::Nothing | Left::Suspended => ConsentKind::ALL.map(ConsentKind::as_str).to_vec(),
         };
-        let consents: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT listed_id FROM dev_oauth_consents
-             WHERE client_id = $1 AND ($3::text[] IS NULL OR (kind = $2 AND NOT string_to_array(record->>'scope', ' ') <@ $3))",
-        )
-        .bind(app_id.to_string())
-        .bind(ConsentKind::Screen.as_str())
-        .bind(kept)
-        .fetch_all(&mut *tx)
-        .await?;
+        let consents: Vec<Uuid> =
+            sqlx::query_scalar("SELECT listed_id FROM dev_oauth_consents WHERE client_id = $1 AND kind = ANY($2)")
+                .bind(app_id.to_string())
+                .bind(kinds)
+                .fetch_all(&mut *tx)
+                .await?;
         self.core.api_tokens.end_access(tx, &AccessEnd { ids: &consents, left, by }).await
     }
 
@@ -433,7 +431,7 @@ impl AppService for Dev {
                 .bind(req.device_flow)
                 .fetch_one(&mut *tx)
                 .await?;
-            if scopes::asks_for_less(&asked, fields.scopes.as_slice()) {
+            if !scopes::dropped(&asked, fields.scopes.as_slice()).is_empty() {
                 self.end_access_of_app(&mut tx, app.id, Left::Scopes(&fields.scopes), Some(owner)).await?;
             }
             if let Some(icon) = icon.apply(self, &mut tx, &app_icon_holder(app.id)).await? {

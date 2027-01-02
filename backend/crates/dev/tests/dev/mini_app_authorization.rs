@@ -299,6 +299,10 @@ async fn rows(w: &World, app: &OAuthApp) -> (i64, i64) {
     .unwrap()
 }
 
+async fn granted(w: &World, person: &TestUser, app: &OAuthApp) -> Vec<String> {
+    open(&w.ctx, person, &app.id).await.unwrap().granted_scopes
+}
+
 async fn list_mine(w: &World, person: &TestUser) -> Vec<String> {
     let mine: ListMyMiniAppsResponse =
         call(&w.ctx, "ListMyMiniApps", person, &ListMyMiniAppsRequest::default()).await.unwrap();
@@ -676,4 +680,83 @@ async fn withdrawing_from_one_mini_app_leaves_the_others_and_other_people() {
     w.me(&w.eve, &kept).await.unwrap();
     w.me(&w.dana, &theirs).await.unwrap();
     assert_eq!(open(&w.ctx, &w.eve, &Uuid::now_v7().to_string()).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+}
+
+/// An approved update that asks for less: however many people allowed what it no longer asks for, that is over at the
+/// answer, and stays over when it is asked for again. What it still asks for goes on, and nobody is asked for it.
+#[tokio::test]
+async fn nothing_works_by_a_scope_no_longer_asked_for_before_the_job_has_run() {
+    let w = world().await;
+    let people = 100_000;
+    let asked = ["identity:write", "chat:read", "account"];
+    let app = w.mini_app(&asked, PUBLIC).await;
+    let other = w.mini_app(&asked, PUBLIC).await;
+    let others = w.token(&w.eve, &other, &asked).await;
+    let bob = w.ctx.app.user("bob").await;
+    let of_bob = w.token(&bob, &app, &["chat:read"]).await;
+    let (used, unused) = (w.token(&w.eve, &app, &asked).await, w.token(&w.eve, &app, &asked).await);
+    let reads = w.token(&w.eve, &app, &["identity:read", "account"]).await;
+    for token in [&used, &reads] {
+        w.me(&w.eve, token).await.expect("it stands");
+    }
+    let (verifier, challenge) = pkce();
+    let code = authorize_it(&w.ctx, &w.eve, &app.id, &["chat:read"], &challenge).await.unwrap().code;
+    let tokens = &w.ctx.app.core.api_tokens;
+    let (of_eve, of_bobs) = (tokens.verify(&used).await.unwrap().id, tokens.verify(&of_bob).await.unwrap().id);
+    crowd(&w, &app, people).await;
+    sqlx::query(
+        "UPDATE dev_oauth_consents SET record = CASE WHEN granted_at_ns % 2 = 0 THEN '{\"scope\": \"chat:read\"}'
+             ELSE '{\"scope\": \"chat:read identity:write\"}' END::jsonb WHERE client_id = $1 AND granted_at_ns <= $2",
+    )
+    .bind(&app.id)
+    .bind(i64::from(people))
+    .execute(&w.ctx.app.core.db)
+    .await
+    .unwrap();
+
+    w.approve(&manifest(&app.id, LAUNCH_URL, &["identity:read", "account"])).await;
+    assert_eq!(rows(&w, &app).await, (i64::from(people) + 2, i64::from(people) + 4), "all of it is still there");
+    for token in [&used, &unused] {
+        w.is_over(&w.eve, token, "it carries what is no longer asked for").await;
+    }
+    assert!(tokens.verify(&of_bob).await.is_err());
+    assert_eq!(redeem_public(&w.ctx, &app, &code, &verifier).await.error(), "invalid_grant");
+    for (consent, scope) in [(of_eve, "chat:read"), (of_eve, "identity:write"), (of_bobs, "chat:read")] {
+        assert!(!tokens.gives(consent, scope).await.unwrap(), "{scope}");
+    }
+    assert!(tokens.gives(of_eve, "identity:read").await.unwrap());
+    w.me(&w.eve, &reads).await.expect("still asked for");
+    w.me(&w.eve, &others).await.expect("another mini app");
+    assert_eq!(granted(&w, &w.eve, &app).await, ["account", "identity:read"], "writing leaves reading");
+    assert!(granted(&w, &bob, &app).await.is_empty());
+    assert!(to_allow(&w.ctx, &w.eve, &app.id, &["identity:read", "account"]).await.is_empty(), "nobody is asked again");
+
+    // Asked for again while the old rows are there.
+    w.approve(&manifest(&app.id, LAUNCH_URL, &asked)).await;
+    w.is_over(&w.eve, &unused, "what ended stays over").await;
+    assert_eq!(
+        to_allow(&w.ctx, &w.eve, &app.id, &["chat:read", "identity:write"]).await,
+        ["chat:read", "identity:write"]
+    );
+    assert_eq!(to_allow(&w.ctx, &bob, &app.id, &["chat:read"]).await, ["chat:read"]);
+    let anew = w.token(&w.eve, &app, &["chat:read", "identity:read"]).await;
+    for cleared in [false, true] {
+        if cleared {
+            clear(&w.ctx, &app.id).await;
+            let half = i64::from(people / 2);
+            assert_eq!(rows(&w, &app).await, (half + 1, half + 2), "who allowed something it asked for all along");
+        }
+        assert!(tokens.verify(&anew).await.unwrap().scopes.allows("chat:read"), "allowed since");
+        w.me(&w.eve, &anew).await.expect("allowed since");
+        w.me(&w.eve, &reads).await.expect("never ended");
+        w.is_over(&w.eve, &used, "what ended stays over").await;
+        assert_eq!(granted(&w, &w.eve, &app).await, ["account", "chat:read", "identity:read"]);
+        assert!(granted(&w, &bob, &app).await.is_empty());
+    }
+    let dropped: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_oauth_dropped_scopes WHERE client_id = $1")
+        .bind(&app.id)
+        .fetch_one(&w.ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(dropped, 0);
 }

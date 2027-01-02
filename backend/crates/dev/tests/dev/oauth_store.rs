@@ -518,6 +518,56 @@ async fn a_barrier_for_minors_goes_by_the_day_it_was_made() {
     assert_eq!(rows, 3);
 }
 
+/// A scope that goes, comes back and goes again while the consents are still as they were written: each holds what its
+/// person allowed since, and the same once the job has written it down.
+#[tokio::test]
+async fn a_scope_dropped_twice_is_out_of_what_was_allowed_before_each_time() {
+    let Ctx { app, .. } = start().await;
+    let (db, client) = (&app.core.db, uuid::Uuid::now_v7().to_string());
+    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone(), app.core.api_tokens.clone())
+        .of(ConsentKind::MiniApp);
+    let [both, once, late] = [(); 3].map(|()| uuid::Uuid::now_v7().to_string());
+    let drop = async |scopes: &[&str]| {
+        let scopes: Vec<String> = scopes.iter().map(|scope| (*scope).to_owned()).collect();
+        let mut tx = db.begin().await.unwrap();
+        let written = store.drop_scopes(&mut tx, &client, &scopes, window()).await.unwrap();
+        tx.commit().await.unwrap();
+        written
+    };
+    let held = async |subject: &str| -> Option<String> {
+        sqlx::query_scalar(
+            "SELECT record->>'scope' FROM dev_oauth_standing_consents WHERE client_id = $1 AND subject = $2",
+        )
+        .bind(&client)
+        .bind(subject)
+        .fetch_optional(db)
+        .await
+        .unwrap()
+    };
+    assert!(!drop(&["chat:write"]).await, "nobody allowed anything");
+    for person in [&both, &once] {
+        allow(db, &store, &client, person, "account chat:write").await;
+    }
+    assert!(drop(&["account", "chat:write"]).await);
+    for person in [&both, &once] {
+        assert_eq!(held(person).await.as_deref(), Some("chat:read"), "writing leaves reading");
+    }
+    allow(db, &store, &client, &both, "chat:write").await;
+    allow(db, &store, &client, &late, "account").await;
+    assert_eq!(held(&both).await.as_deref(), Some("chat:read chat:write"), "allowed since");
+    assert!(drop(&["chat:read", "chat:write"]).await);
+    for cleared in [false, true] {
+        if cleared {
+            clear(db, &store, &client).await.unwrap();
+        }
+        assert_eq!(held(&both).await, None);
+        assert_eq!(held(&once).await, None);
+        assert_eq!(held(&late).await.as_deref(), Some("account"), "dropped before it was allowed");
+    }
+    allow(db, &store, &client, &once, "chat:write").await;
+    assert_eq!(held(&once).await.as_deref(), Some("chat:write"));
+}
+
 /// A redemption that was under way when a mini app's consent ended or lost a
 /// scope writes nothing, and one for the consent screen's consent of the same
 /// person is not in its way.
@@ -538,11 +588,7 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
     let (reads, writes, web) = (of_mini_app("chat:read"), of_mini_app("chat:write"), of_mini_app("chat:write"));
 
     let mut tx = app.core.db.begin().await.unwrap();
-    let left = ["chat:read".to_owned()];
-    mini_app
-        .narrow_mini_app_consents(&mut tx, &client, ConsentKind::MiniApp, &left, &left, window(), None)
-        .await
-        .unwrap();
+    assert!(mini_app.drop_scopes(&mut tx, &client, &["chat:write".to_owned()], window()).await.unwrap());
     tx.commit().await.unwrap();
     assert_eq!(mini_app.put_token(writes).await.unwrap(), WriteOutcome::RefusedRevoked, "the scope is gone");
     assert_eq!(mini_app.put_token(reads.clone()).await.unwrap(), WriteOutcome::Applied, "this one is not");

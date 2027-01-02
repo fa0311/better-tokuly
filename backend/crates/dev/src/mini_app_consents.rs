@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use oauth_as::ClientId;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
@@ -317,25 +317,33 @@ impl Dev {
 
     /// The mini app of `app_id` asks for `asked` from now on and is served from
     /// where it was, on the caller's transaction. A scope it no longer asks for
-    /// is taken out of what people allowed it, and the tokens that carry it end,
-    /// with what they were given by it (webhooks, a stream key); a scope it did
-    /// not ask for before is asked of them when it is needed. `by`: who changed
+    /// is out of what people allowed it, and the tokens that carry it are over,
+    /// with what they were given by it (webhooks, a stream key), however many
+    /// people that is: one row a scope, and the job `dev.clear_mini_app` writes
+    /// it into the consents. Call [`Dev::forget_app`] after it. A scope it did
+    /// not ask for before, or did and dropped, is asked of them when it is needed. `by`: who changed
     /// it (`AccessEnd::by`).
     pub(crate) async fn mini_app_asks(
         &self,
-        tx: &mut PgConnection,
+        tx: &mut Transaction<'_, Postgres>,
         app_id: Uuid,
         kind: ConsentKind,
+        was: &[String],
         asked: &[String],
         by: Option<Uuid>,
     ) -> AppResult<()> {
-        let allowed = scopes::with_implied(asked);
-        let carried = token_scopes(&allowed);
-        let (client_id, window) = (app_id.to_string(), self.revocation_window());
-        self.oauth_store()
-            .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, window, by)
-            .await
-            .map_err(storage)?;
+        let mut dropped = scopes::dropped(was, asked);
+        // Under the names a token has for them too.
+        dropped.extend(token_scopes(&dropped));
+        dropped.sort();
+        dropped.dedup();
+        if dropped.is_empty() {
+            return Ok(());
+        }
+        let store = self.oauth_store().of(kind);
+        if store.drop_scopes(tx, &app_id.to_string(), &dropped, self.revocation_window()).await.map_err(storage)? {
+            queue_clearing(tx, app_id, by).await?;
+        }
         Ok(())
     }
 

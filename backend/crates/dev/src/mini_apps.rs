@@ -637,8 +637,9 @@ impl MiniAppService for Dev {
             let kind = ConsentKind::MiniAppDraft;
             if moved(was.as_deref(), &launch_url) {
                 self.end_mini_app(&mut tx, app.id, &[kind], Some(app.owner_id)).await?;
-            } else if scopes::asks_for_less(&asked.unwrap_or_default(), &scopes) {
-                self.mini_app_asks(&mut tx, app.id, kind, &scopes, Some(app.owner_id)).await?;
+            } else {
+                let was = asked.unwrap_or_default();
+                self.mini_app_asks(&mut tx, app.id, kind, &was, &scopes, Some(app.owner_id)).await?;
             }
             tx.commit().await?;
             self.forget_app(app.id).await;
@@ -1116,9 +1117,7 @@ impl MiniAppReviewService for Dev {
             if request.approve && moved(was.as_deref(), &launch_url) {
                 self.end_mini_app(&mut tx, app_id, &[kind], None).await?;
             } else if request.approve {
-                if scopes::asks_for_less(&asked.unwrap_or_default(), &scopes) {
-                    self.mini_app_asks(&mut tx, app_id, kind, &scopes, None).await?;
-                }
+                self.mini_app_asks(&mut tx, app_id, kind, &asked.unwrap_or_default(), &scopes, None).await?;
                 if adults_only {
                     self.end_for_minors(&mut tx, &app).await?;
                 }

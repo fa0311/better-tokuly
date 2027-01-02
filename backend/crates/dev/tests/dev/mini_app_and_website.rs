@@ -1,6 +1,7 @@
 //! One application, two consents: what a person allowed its website on the
 //! consent screen, and what they allowed its mini app inside it. Each ends by
 //! itself, with exactly what was issued from it.
+use tokuly_dev::mini_app_consents::ClearMiniAppJob;
 use tokuly_proto::dev::*;
 use tokuly_testkit::TestUser;
 
@@ -222,13 +223,19 @@ async fn agreeing_while_the_scopes_change_leaves_nothing_that_is_not_asked_for()
         if let Err(refused) = granted {
             assert_eq!(refused.reason, "SCOPE_NOT_REQUESTED", "round {round}");
         }
-        let held: Vec<String> =
-            sqlx::query_scalar("SELECT record->>'scope' FROM dev_oauth_consents WHERE client_id = $1")
-                .bind(&app.id)
-                .fetch_all(&w.ctx.app.core.db)
-                .await
-                .unwrap();
-        assert!(held.iter().all(|scope| scope == "identity:read"), "round {round}: {held:?}");
+        // At the answer, and in the table once the job has been there.
+        for consents in ["dev_oauth_standing_consents", "dev_oauth_consents"] {
+            let held: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT record->>'scope' FROM {consents} WHERE client_id = $1"
+            )))
+            .bind(&app.id)
+            .fetch_all(&w.ctx.app.core.db)
+            .await
+            .unwrap();
+            assert!(held.iter().all(|scope| scope == "identity:read"), "round {round}, {consents}: {held:?}");
+            let job = ClearMiniAppJob { app_id: app.id.parse().unwrap(), by: None };
+            while w.ctx.dev.clear_mini_app(&job).await.unwrap() {}
+        }
     }
 }
 
@@ -255,6 +262,7 @@ async fn renewing_while_the_scope_goes_leaves_no_token_that_carries_it() {
                 assert_eq!(answer.error(), "invalid_grant", "round {round}");
             }
         }
+        clear(&w.ctx, &app.id).await;
         let left: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM (SELECT client_id, scopes FROM dev_oauth_access_tokens
                  UNION ALL SELECT client_id, scopes FROM dev_oauth_refresh_tokens) t
