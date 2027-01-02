@@ -24,6 +24,20 @@ This rule comes before every other rule and every requirement in this repository
 - A brief, a review and a pull request apply it: a reviewer rejects a workaround, and a delegate that finds the
   design in the way rebuilds it and says so in its pull request.
 
+## A fault at the edge is mended the usual way, or left
+
+The owner's rule (2 January 2027): a fault that only a rare case meets (a device whose clock is wrong, an input
+nobody types, an order of events seen once in a hundred runs) is not mended by a method of our own.
+
+- Mend it the way software usually does: the option the library has for it, what the standard says, what ordinary
+  apps do. If that is a small change, make it.
+- If the usual way does not cover it, leave it: one line in the issue or the report says what was seen and that it
+  stays. No new mechanism, type, setting or rule is designed for it, and no slot is given to it while a release waits.
+- This does not loosen [No patchwork](#no-patchwork): a requirement, or a fault people meet in ordinary use, still
+  gets the design it needs. It says where that effort is not spent.
+- A brief, a review and a pull request apply it: a delegate that finds such a fault reports it under "nearby" and
+  goes on; a reviewer sends back a cure that invents its own way for one.
+
 ## Rules are kept
 
 A rule in this repository is kept every time, by every agent. Keeping them comes before speed and before the
