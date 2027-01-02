@@ -73,6 +73,7 @@ it("is how the web sends its calls, and only the web", async () => {
     const api = createApi({
       baseUrl: "https://tokuly.test",
       client,
+      clock: { note: () => {}, now: Date.now },
       fetch: (async (input: string, init: RequestInit) => {
         kept[input.split("/").pop() ?? ""] = init.keepalive ?? false;
         return Response.json({ code: "unauthenticated" }, { status: 401 });

@@ -1,5 +1,5 @@
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
-import type { Server } from "./server";
+import { type Server, withoutPongs } from "./server";
 import {
   type Account,
   answerSignOut,
@@ -40,6 +40,7 @@ async function signedInForLong(
   me: Account,
 ): Promise<string> {
   const { page } = server;
+  await withoutPongs(page);
   await signInOnce(page, me);
   // Before the page has its session there is nobody to sign out: a quiet network does not say so, since
   // a slow machine is still reading the page's code then.

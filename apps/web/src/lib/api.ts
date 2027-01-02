@@ -1,6 +1,6 @@
 import { type Api, createApi, identity } from "@tokuly/api";
 import { browserSession } from "@tokuly/api/browser-session";
-import { noteServerTime } from "@tokuly/core/server/clock";
+import { serverClock } from "@tokuly/core/server/clock";
 import i18n from "#/lib/i18n";
 import { renewedByWorker } from "#/lib/late-writes";
 import { owedSignOut } from "#/lib/owed-sign-out";
@@ -29,7 +29,7 @@ export function api(): Api {
       owedSignOut,
       browserSession: { ...browserSession(), outside },
       language: () => i18n.language,
-      onServerTime: noteServerTime,
+      clock: serverClock,
     });
   }
   return instance;

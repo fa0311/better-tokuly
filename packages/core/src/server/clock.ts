@@ -1,4 +1,4 @@
-import { type realtime, toMillis } from "@tokuly/api";
+import { type realtime, type ServerClock, toMillis } from "@tokuly/api";
 import type { TopicFrame } from "../query";
 
 /**
@@ -39,6 +39,9 @@ export function noteFrameTime({ body }: Pick<TopicFrame, "body">): void {
 export function serverNow(deviceMs: number = Date.now()): number {
   return deviceMs + offsetMs;
 }
+
+/** This clock for `createApi`, whose answers tell the time and whose session ends by it. */
+export const serverClock: ServerClock = { note: noteServerTime, now: () => serverNow() };
 
 /** Calls `listener` when the device's clock turns out to be off (again); returns what ends it. */
 export function onClockCorrected(listener: () => void): () => void {

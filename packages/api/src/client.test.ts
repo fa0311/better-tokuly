@@ -20,7 +20,7 @@ import {
   WatchAssetResponseSchema,
 } from "./gen/tokuly/media/v1/media_pb.js";
 import { ANSWER_LIMIT_MS } from "./limits.js";
-import type { SessionAnswer } from "./session.js";
+import type { ServerClock, SessionAnswer } from "./session.js";
 import { API_VERSION } from "./version.js";
 
 /** A server that takes the second token it hands out and refuses the first as expired. */
@@ -62,10 +62,32 @@ function server() {
   return { sent, fetch };
 }
 
+/** The server's clock as an app knows it: by the last answer that said the time. */
+function serverClock(): ServerClock {
+  let ahead = 0;
+  return {
+    note: (serverMs, deviceMs = Date.now()) => {
+      ahead = serverMs - deviceMs;
+    },
+    now: () => Date.now() + ahead,
+  };
+}
+
+/** An answer of the server's. */
+const said = <Desc extends DescMessage>(schema: Desc, init: MessageInitShape<Desc>) =>
+  new Response(toBinary(schema, create(schema, init)) as BodyInit, {
+    headers: { "content-type": "application/proto" },
+  });
+
 describe("a stream refused for its token", () => {
   it("fails, and is let in when it is opened again", async () => {
     const { sent, fetch } = server();
-    const api = createApi({ baseUrl: "https://tokuly.test", client: "web", fetch });
+    const api = createApi({
+      clock: serverClock(),
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch,
+    });
     const watch = async () => {
       for await (const _ of api.service(MediaService).watchAsset({ assetId: "a" })) {
         // Nothing is sent here.
@@ -101,10 +123,6 @@ describe("the server's time", () => {
       });
     },
   };
-  const said = <Desc extends DescMessage>(schema: Desc, init: MessageInitShape<Desc>) =>
-    new Response(toBinary(schema, create(schema, init)) as BodyInit, {
-      headers: { "content-type": "application/proto" },
-    });
 
   it("is told of by every answer and refusal that says it, before whoever asked has it", async () => {
     const told: number[] = [];
@@ -113,7 +131,7 @@ describe("the server's time", () => {
       client: "web",
       fetch: (async (input: RequestInfo | URL) =>
         answers[String(input).split("/").pop() ?? ""]!()) as typeof globalThis.fetch,
-      onServerTime: (ms) => told.push(ms),
+      clock: { note: (ms) => told.push(ms), now: Date.now },
     });
     const toldBy = async (call: () => Promise<unknown>) => {
       told.length = 0;
@@ -129,12 +147,70 @@ describe("the server's time", () => {
   });
 });
 
+describe("a device whose clock is off", () => {
+  const MINUTE = 60_000;
+  const DAY = 24 * 60 * MINUTE;
+  afterEach(() => void vi.useRealTimers());
+
+  for (const [clock, off] of [
+    ["right", 0],
+    ["a day ahead", DAY],
+    ["a day behind", -DAY],
+  ] as const)
+    it(`gets one token for as long as it lasts, its clock ${clock}`, async () => {
+      vi.useFakeTimers();
+      const serverNow = () => Date.now() - off;
+      const sent: string[] = [];
+      let ends = 0;
+      const api = createApi({
+        clock: serverClock(),
+        baseUrl: "https://tokuly.test",
+        client: "web",
+        fetch: (async (input: RequestInfo | URL) => {
+          const call = String(input).split("/").pop() ?? "";
+          sent.push(call);
+          const me = { user: { id: "alice" }, serverTime: timestampFromMs(serverNow()) };
+          if (call === "RefreshToken") {
+            ends = serverNow() + 15 * MINUTE;
+            return said(AuthResponseSchema, {
+              accessToken: "at",
+              accessTokenExpiresAt: timestampFromMs(ends),
+              sessionId: "s1",
+              me,
+            });
+          }
+          if (serverNow() < ends) return said(GetMeResponseSchema, { me });
+          return Response.json(
+            { code: "unauthenticated", message: "sign in again" },
+            { status: 401, headers: { "x-tokuly-error": "TOKEN_EXPIRED" } },
+          );
+        }) as typeof globalThis.fetch,
+      });
+      const ask = () => api.service(AccountService).getMe({});
+      await api.session.restore();
+      for (let minute = 0; minute < 14; minute++) {
+        await ask();
+        vi.advanceTimersByTime(MINUTE);
+      }
+      expect(sent.filter((call) => call === "RefreshToken")).toHaveLength(1);
+      // Its last minute: replaced behind the scenes, and no call is refused for a token that ran out.
+      vi.advanceTimersByTime(1);
+      await ask();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.advanceTimersByTime(2 * MINUTE);
+      await ask();
+      expect(sent.filter((call) => call === "RefreshToken")).toHaveLength(2);
+      expect(sent.filter((call) => call === "GetMe")).toHaveLength(16);
+    });
+});
+
 describe("who listens to the answers", () => {
   const listening = async () => {
     const answers: string[] = [];
     let arrive = () => {};
     let held: Promise<void> | undefined;
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: (async (input: RequestInfo | URL) => {
@@ -212,6 +288,7 @@ describe("who listens to the answers", () => {
       ),
     );
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -245,6 +322,7 @@ describe("the version of the API", () => {
     const said: (string | null)[] = [];
     const { fetch } = server();
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: (input, init) => {
@@ -263,6 +341,7 @@ describe("the version of the API", () => {
   it("does not end the session of a client the server refuses for it", async () => {
     const stored = { token: "refresh" as string | null };
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "android",
       refreshTokenStore: {
@@ -299,7 +378,12 @@ describe("a call that needs a refresh nobody answers", () => {
       // A connection that is neither answered nor refused, under a fetch that ignores its signal.
       return new Promise<Response>(() => {});
     }) as typeof globalThis.fetch;
-    const api = createApi({ baseUrl: "https://tokuly.test", client: "web", fetch });
+    const api = createApi({
+      clock: serverClock(),
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch,
+    });
     const call = expect(api.service(MediaService).getAsset({ assetId: "a" })).rejects.toMatchObject(
       {
         cause: expect.any(TypeError),
@@ -332,6 +416,7 @@ describe("a call nobody answers", () => {
       return new Promise<Response>(() => {});
     }) as typeof globalThis.fetch;
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: silent,
@@ -453,7 +538,12 @@ describe("a server that refuses the version", () => {
         headers: { "content-type": "application/json", "x-tokuly-error": fake.reason },
       });
     }) as typeof globalThis.fetch;
-    const api = createApi({ baseUrl: "https://tokuly.test", client: "web", fetch: answer });
+    const api = createApi({
+      clock: serverClock(),
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: answer,
+    });
     return { fake, api };
   }
 
@@ -502,6 +592,7 @@ describe("a write that waits for the next token", () => {
       renew = resolve;
     });
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: (async (input: string, init?: RequestInit) => {
@@ -530,6 +621,7 @@ describe("a write that waits for the next token", () => {
     const { sent, fetch } = server();
     const asked = vi.fn(outside);
     const api = createApi({
+      clock: serverClock(),
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: (async (input: string, init?: RequestInit) => {

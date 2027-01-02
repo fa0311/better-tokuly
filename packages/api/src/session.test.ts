@@ -450,9 +450,9 @@ describe("Session", () => {
       expect(session.renewalInMs()).toBe(4 * MINUTE);
       vi.advanceTimersByTime(6 * MINUTE);
       expect(session.renewalInMs()).toBe(-2 * MINUTE);
-      // A clock ahead of the server's: the next one would be over as soon.
+      // Another tab's, heard of after it had run out.
       await session.adopt(tokens("alice", "s1", -MINUTE));
-      expect(session.renewalInMs()).toBeUndefined();
+      expect(session.renewalInMs()).toBe(-2 * MINUTE);
       await session.signOut();
       expect(session.renewalInMs()).toBeUndefined();
     });
