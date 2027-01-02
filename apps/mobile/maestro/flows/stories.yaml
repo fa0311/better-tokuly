@@ -59,15 +59,44 @@ env:
 - extendedWaitUntil:
     visible: { id: "${'story-unseen-' + output.friend}" }
     timeout: 20000
-# This is the only reel: the viewer closes by itself after its last picture. The taps do not wait for the screen to settle (the progress bar keeps moving).
+# The pictures go on by themselves only on a device with animations (CI's emulator has none), so the
+# flow goes through them by hand, and both end alike: while an answer is written the story waits, and
+# only a tap goes on. The taps do not wait for the screen to settle (the progress bar keeps moving).
 - tapOn:
     id: "${'story-ring-' + output.friend}"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "maestro day"
     timeout: 5000
-# While an answer is written the story waits, and takes a reaction too; the answer goes out as a
-# message to the friend.
+- tapOn:
+    id: "composer-input"
+    waitToSettleTimeoutMs: 500
+# Three pictures, and it is the only reel: the third tap closes the viewer. Above the keyboard, and
+# right of the third of the picture that goes back.
+- repeat:
+    times: 2
+    commands:
+      - tapOn:
+          point: "75%,30%"
+          waitToSettleTimeoutMs: 500
+      - assertVisible: { id: "story-viewer" }
+- tapOn:
+    point: "75%,30%"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    notVisible: { id: "story-viewer" }
+    timeout: 15000
+# Watched: the ring is no longer the unseen one.
+- extendedWaitUntil:
+    notVisible: { id: "${'story-unseen-' + output.friend}" }
+    timeout: 15000
+# Seen again, it takes a reaction and an answer, which goes out as a message to the friend.
+- tapOn:
+    id: "${'story-ring-' + output.friend}"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "maestro day"
+    timeout: 5000
 - tapOn:
     id: "composer-input"
     waitToSettleTimeoutMs: 500
@@ -78,13 +107,12 @@ env:
 - tapOn:
     id: "composer-send"
     waitToSettleTimeoutMs: 500
-# Watched: the viewer is gone once its three pictures have played (15 seconds), and the ring is no
-# longer the unseen one.
+# The first of its pictures is up again, with fifteen seconds to go where they move on.
+- tapOn:
+    id: "story-close"
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     notVisible: { id: "story-viewer" }
-    timeout: 30000
-- extendedWaitUntil:
-    notVisible: { id: "${'story-unseen-' + output.friend}" }
     timeout: 15000
 # The answer is in the chat with the friend (the toast that says so is gone too soon to look for).
 - tapOn: { id: "tab-chats" }
