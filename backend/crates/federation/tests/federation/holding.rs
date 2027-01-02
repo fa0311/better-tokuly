@@ -8,9 +8,13 @@ use crate::common::*;
 
 /// The inboxes that hold `note`, as far as is known here.
 async fn held_at(ctx: &Ctx, note: Uuid) -> Vec<String> {
+    held_in(&mut ctx.app.core.db.acquire().await.unwrap(), note).await
+}
+
+async fn held_in(conn: &mut sqlx::PgConnection, note: Uuid) -> Vec<String> {
     sqlx::query_scalar("SELECT inbox FROM federation_note_inboxes WHERE note_id = $1 ORDER BY inbox")
         .bind(note)
-        .fetch_all(&ctx.app.core.db)
+        .fetch_all(conn)
         .await
         .unwrap()
 }
@@ -330,14 +334,16 @@ async fn what_the_delivery_log_still_knows_is_brought_along() {
     let (sent, _) = published(&ctx, &yui).await;
     let waiting = ctx.post(&yui, "まだ", "VISIBILITY_PUBLIC").await;
     ctx.fed.note_posted(waiting, yui.id).await.unwrap();
-    let db = &ctx.app.core.db;
-    sqlx::query("DELETE FROM federation_note_inboxes WHERE note_id = $1").bind(sent).execute(db).await.unwrap();
+    // Rolled back: it goes over the notes of every test, and what another one withdrew would count as held again.
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("DELETE FROM federation_note_inboxes WHERE note_id = $1").bind(sent).execute(&mut *tx).await.unwrap();
     sqlx::raw_sql(include_str!("../../../../migrations/2616_federation_note_inboxes_known.sql"))
-        .execute(db)
+        .execute(&mut *tx)
         .await
         .unwrap();
-    assert_eq!(held_at(&ctx, sent).await, [shared_inbox(&remote)]);
-    assert!(held_at(&ctx, waiting).await.is_empty(), "it was not tried yet");
+    assert_eq!(held_in(&mut tx, sent).await, [shared_inbox(&remote)]);
+    assert!(held_in(&mut tx, waiting).await.is_empty(), "it was not tried yet");
+    tx.rollback().await.unwrap();
 }
 
 /// The account is locked after the note was read and before it is published. Whoever hears of the lock then finds
