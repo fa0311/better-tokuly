@@ -3,11 +3,10 @@ import { type HostInstance, View } from "react-native";
 import { Button } from "#/components/button";
 import { useFitsBesideTitle } from "#/components/header-room";
 
-/** The air before the controls of the header, between them, and at the screen's edge: after a pill, after an icon. */
-const BEFORE = 8;
+/** The air round the controls of the header, by what stands at the screen's edge, and between them. */
+const AROUND_PILL = 20;
+const AROUND_ICON = 12;
 const BETWEEN = 4;
-const AFTER_PILL = 12;
-const AFTER_ICON = 4;
 
 /** The button of a header that has words: where they would leave the title too little room, its icon stands alone. */
 export interface WordedButton {
@@ -39,15 +38,14 @@ export function HeaderControls({
   useLayoutEffect(() => {
     inWhole.current?.measure((_x, _y, width) => setWhole(width));
   });
-  const edge = after ? AFTER_ICON : AFTER_PILL;
+  const around = after ? AROUND_ICON : AROUND_PILL;
   const beside = (width: number) => (width ? width + BETWEEN : 0);
-  const fits = useFitsBesideTitle(BEFORE + beside(widthBefore) + whole + beside(widthAfter) + edge);
+  const fits = useFitsBesideTitle(around + beside(widthBefore) + whole + beside(widthAfter));
   return (
     // A view of its own, with the button's shadow in it: what the native header holds is cut at its edge.
     <View
       collapsable={false}
-      className="flex-row items-center py-1.5"
-      style={{ gap: BETWEEN, paddingLeft: BEFORE, paddingRight: edge }}
+      className={`flex-row items-center gap-1 py-1.5 pl-2 ${after ? "pr-1" : "pr-3"}`}
     >
       {before && <Icons onWidth={setWidthBefore}>{before}</Icons>}
       {button && (
@@ -91,8 +89,7 @@ function Icons({ onWidth, children }: { onWidth(width: number): void; children: 
   return (
     <View
       ref={row}
-      className="flex-row items-center"
-      style={{ gap: BETWEEN }}
+      className="flex-row items-center gap-1"
       onLayout={({ nativeEvent }) => onWidth(nativeEvent.layout.width)}
     >
       {children}
