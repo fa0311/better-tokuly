@@ -29,20 +29,21 @@ export function SwitchRow({
 }) {
   return (
     // Drawn by hand: the one line with a switch.
-    <View
-      className={`min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 ${disabled ? "opacity-50" : ""}`}
-    >
+    <View className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3">
       <View className="flex-1">
         <ShortText className="text-base font-bold text-ink">{label}</ShortText>
         {hint && <Text className="text-xs text-ink-soft">{hint}</Text>}
       </View>
-      <Switch
-        testID={testID}
-        accessibilityLabel={label}
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-      />
+      {/* Only the switch fades, as on the web: the words say why it cannot be turned. */}
+      <View className={disabled ? "opacity-50" : ""}>
+        <Switch
+          testID={testID}
+          accessibilityLabel={label}
+          value={value}
+          disabled={disabled}
+          onValueChange={onChange}
+        />
+      </View>
     </View>
   );
 }

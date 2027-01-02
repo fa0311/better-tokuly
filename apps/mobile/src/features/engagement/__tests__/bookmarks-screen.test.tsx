@@ -167,6 +167,17 @@ describe("bookmarks", () => {
     expect(await screen.findByTestId("bookmark-n2")).toBeOnTheScreen();
   });
 
+  it("says where the list ends, in both lists", async () => {
+    serve();
+    await show();
+    await screen.findByText("朝のノート、全文");
+    expect(screen.getByText("ここまでで全部だよ！")).toBeOnTheScreen();
+    await screen.unmount();
+    await show("reactions");
+    await screen.findByText("いいノート");
+    expect(screen.getByText("ここまでで全部だよ！")).toBeOnTheScreen();
+  });
+
   it("shows no row before its note is there, so nothing under it moves", async () => {
     let arrive = () => {};
     const readNotes = jest.fn(
@@ -180,6 +191,7 @@ describe("bookmarks", () => {
     await waitFor(() => expect(readNotes).toHaveBeenCalled());
     expect(screen.queryByTestId("bookmark-n1")).toBeNull();
     expect(screen.queryByTestId("bookmark-remove-n1")).toBeNull();
+    expect(screen.queryByText("ここまでで全部だよ！")).toBeNull();
     await act(async () => arrive());
     expect(await screen.findByText("朝のノート、全文")).toBeOnTheScreen();
     expect(screen.getByTestId("bookmark-remove-n1")).toBeOnTheScreen();

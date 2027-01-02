@@ -172,7 +172,7 @@ function Reacted() {
           <Nothing of="reactions" />
         )
       }
-      ListFooterComponent={<LoadMore query={query} />}
+      ListFooterComponent={<LoadMore query={query} showEnd={kept.rows.length > 0} />}
       renderItem={({ item }) => {
         const subject = subjectOf(item.subject);
         return item.subject && subject ? (

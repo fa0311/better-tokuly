@@ -40,7 +40,7 @@ export function CommentsSheet({ open: asked, onOpenChange, place, ...thread }: C
       title={
         <>
           {t("title")}
-          {count > 0 && (
+          {data && (
             <span
               className="ml-2 text-base font-bold text-ink-soft tabular-nums"
               data-testid="comment-count"

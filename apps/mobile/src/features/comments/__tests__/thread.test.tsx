@@ -108,7 +108,7 @@ function server({
   const listed = () => ({
     comments,
     page: { nextCursor: "" },
-    totalCount: 1n,
+    totalCount: BigInt(comments.length),
     commentsEnabled: enabled,
   });
   Object.assign(service, {
@@ -522,6 +522,12 @@ describe("CommentThread", () => {
     await act(() => fireEvent.press(screen.getByTestId("comment-replies-more-c1")));
     expect(await screen.findByText("またね")).toBeOnTheScreen();
     expect(screen.queryByTestId("comment-replies-more-c1")).toBeNull();
+  });
+
+  it("says its count beside the title, also when nobody wrote yet", async () => {
+    server({ listed: [] });
+    await show(<CommentThread subject={SUBJECT} />);
+    expect(await screen.findByText(/0件/)).toBeOnTheScreen();
   });
 
   it("says a thread did not arrive and reads it again, instead of saying nobody wrote", async () => {

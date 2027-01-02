@@ -35,7 +35,7 @@ export function ElsewhereScreen({ url }: { url: string }) {
             title={t("elsewhere.title", { host: shownName(host) })}
             body={t("elsewhere.body", { host: ownName(new URL(SERVER_URL).host) })}
             action={
-              <View className="gap-3">
+              <View className="items-center gap-3">
                 <Button
                   testID="elsewhere-open"
                   size="lg"

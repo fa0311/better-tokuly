@@ -210,7 +210,7 @@ export function Tick({ checked }: { checked: boolean }) {
   return (
     <View
       className={`size-7 items-center justify-center rounded-full border-2 ${
-        checked ? "border-ink bg-lime" : "border-line"
+        checked ? "border-ink bg-lime" : "border-ink-faint"
       }`}
     >
       {checked && <Check size={16} strokeWidth={3} color={INK_ON_BRIGHT} />}
