@@ -218,6 +218,9 @@ before the network answers, and at all without one:
   (`src/features/session/drafts.ts`): back in the field when the same thing is opened again
   ([`ui.md`](../../docs/develop/ui.md#words-not-sent-yet)).
 
+A file that is written over goes through `src/platform/whole-file.ts`: the text is written beside it and renamed over it, so
+an app that ends while it writes leaves the text before or the new one, never half of one.
+
 Error reports on their way (`src/platform/pending-reports.ts`, at most ten, already cleaned) belong to the phone and not to an
 account: an error that ends the app is written down first and sent at the next start.
 
