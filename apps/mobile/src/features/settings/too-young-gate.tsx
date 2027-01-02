@@ -1,21 +1,19 @@
-import { identity } from "@tokuly/api";
+import type { identity } from "@tokuly/api";
 import { isTooYoung, tooYoungUntil, watchTooYoung } from "@tokuly/core/session";
-import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
+import type { Deletion as DeletionOf } from "@tokuly/core/settings";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { KeepsHeight } from "#/components/keeps-height";
 import { Page } from "#/components/page";
 import { SafeAreaView } from "#/components/safe-area";
-import { FormError } from "#/components/text-field";
 import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { BirthdateChange } from "./birthdate-screen";
-import { DeletionScheduled, useDeletion } from "./deletion";
+import { DeletionScheduled, DeletionSheet, useDeletion } from "./deletion";
 
 /**
  * An account under the minimum age by the birthdate it gave sees only why it cannot use
@@ -90,13 +88,6 @@ function TooYoung({ me }: { me: identity.Me }) {
         >
           {t("tooYoung.correct")}
         </Button>
-        <KeepsHeight testID="too-young-deletion" tall={me.deletionScheduledAt !== undefined}>
-          {me.deletionScheduledAt ? (
-            <DeletionScheduled deletion={deletion} scheduledAt={me.deletionScheduledAt} />
-          ) : (
-            <Deletion me={me} />
-          )}
-        </KeepsHeight>
         <Button
           testID="too-young-sign-out"
           variant="ghost"
@@ -109,73 +100,32 @@ function TooYoung({ me }: { me: identity.Me }) {
         >
           {t("tooYoung.signOut")}
         </Button>
+        {/* Last: what its date or its button takes moves nothing. */}
+        <KeepsHeight testID="too-young-deletion" tall={me.deletionScheduledAt !== undefined}>
+          {me.deletionScheduledAt ? (
+            <DeletionScheduled deletion={deletion} scheduledAt={me.deletionScheduledAt} />
+          ) : (
+            <Deletion deletion={deletion} />
+          )}
+        </KeepsHeight>
       </Page>
     </SafeAreaView>
   );
 }
 
-/** Asks for the password, then schedules the deletion (cancellable for its grace period). */
-function Deletion({ me }: { me: identity.Me }) {
+/** The way to delete the account, which asks for its password alone. */
+function Deletion({ deletion }: { deletion: DeletionOf }) {
   const { t } = useTranslation("settings");
   const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string>();
-  const form = useAppForm({
-    defaultValues: { password: "" },
-    onSubmit: async ({ value, formApi }) => {
-      const account = api();
-      setRefused(undefined);
-      try {
-        const response = await account
-          .service(identity.AccountService)
-          .requestAccountDeletion({ currentPassword: value.password });
-        account.session.updateMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
-      } catch (error) {
-        setRefused(refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings"));
-      }
-    },
-  });
-  const { submitting } = useSubmitting(form);
-
-  if (!asking) {
-    return (
-      <View className="gap-3">
-        <Text className="text-sm leading-relaxed text-ink">{t("tooYoung.deleteLead")}</Text>
-        <Button testID="too-young-delete" variant="danger" block onPress={() => setAsking(true)}>
-          {t("data.deletion.start")}
-        </Button>
-      </View>
-    );
-  }
   return (
-    <View className="gap-3 rounded-3xl bg-surface-2 p-4">
-      <Heading>{t("data.deletion.dialogTitle")}</Heading>
-      {(["grace", "everything", "handle", "elsewhere"] as const).map((point) => (
-        <Text key={point} className="text-sm leading-relaxed text-ink">
-          ・{t(`data.deletion.points.${point}`)}
-        </Text>
-      ))}
-      {me.hasPassword && (
-        <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
-          {(field) => (
-            <field.TextField
-              kind="password"
-              namespace="settings"
-              testID="too-young-password"
-              sends
-              label={t("account.password.current")}
-            />
-          )}
-        </form.AppField>
-      )}
-      <FormError>{refused}</FormError>
-      <form.AppForm>
-        <form.SubmitButton testID="too-young-confirm" variant="danger" block>
-          {t("data.deletion.confirm")}
-        </form.SubmitButton>
-      </form.AppForm>
-      <Button variant="ghost" block disabled={submitting} onPress={() => setAsking(false)}>
-        {t("data.deletion.keep")}
+    <View className="gap-3">
+      <Text className="text-sm leading-relaxed text-ink">{t("tooYoung.deleteLead")}</Text>
+      <Button testID="too-young-delete" variant="danger" block onPress={() => setAsking(true)}>
+        {deletion.word("start")}
       </Button>
+      {asking && (
+        <DeletionSheet passwordOnly deletion={deletion} onClose={() => setAsking(false)} />
+      )}
     </View>
   );
 }

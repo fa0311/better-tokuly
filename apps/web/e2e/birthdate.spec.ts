@@ -1,10 +1,12 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { atRest } from "./answers";
 import { sql } from "./database";
 import {
   type Account,
   adminAccount,
   createAccount,
   expect,
+  expectSamePlaces,
   PASSWORD,
   rpc,
   signInAs,
@@ -100,6 +102,17 @@ test("an answer under 13 shows the too-young page, every page leads back to it, 
   await page.reload();
   await expect(gate).toBeVisible();
 
+  await atRest(page);
+  /** What else can be pressed: it stays where it is when the deletion is asked for. */
+  const places = () =>
+    Promise.all(
+      ["生年月日がまちがっているとき", "ログアウト"].map((name) =>
+        gate
+          .getByRole("button", { name, includeHidden: true })
+          .evaluate((element) => element.getBoundingClientRect().y),
+      ),
+    );
+
   // The one thing it can do: delete the account, confirmed with the password and the handle.
   await gate.getByRole("button", { name: "アカウントを削除する" }).click();
   const dialog = page.getByRole("dialog", { name: "ほんとうに削除する？" });
@@ -110,10 +123,13 @@ test("an answer under 13 shows the too-young page, every page leads back to it, 
   await expect(dialog.getByText("いまのパスワードがちがうよ")).toBeVisible();
 
   await dialog.getByLabel("いまのパスワード").fill(PASSWORD);
+  const before = await places();
   await confirm.click();
   await expect(dialog).toBeHidden();
   await expect(gate.getByTestId("deletion-scheduled")).toContainText("に削除されるよ");
   expect((await getMe(request, account)).deletionScheduledAt).toBeTruthy();
+  await atRest(page);
+  expectSamePlaces(await places(), before);
   // Still nothing else to reach.
   await page.goto("/chat");
   await expect(gate).toBeVisible();

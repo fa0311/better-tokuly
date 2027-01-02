@@ -7,6 +7,7 @@ import {
   type RefreshTokenStore,
   VersionGate,
 } from "@tokuly/api";
+import { noteServerTime } from "@tokuly/core/server/clock";
 import { fetch as expoFetch } from "expo/fetch";
 import { activeTokenStore, parkedTokens } from "#/features/session/vault";
 import { API_URL } from "#/lib/config";
@@ -116,6 +117,7 @@ export function apiWith(store: RefreshTokenStore, fetch = withoutCookies): Api {
     fetch,
     language: () => i18n.language,
     versionGate,
+    onServerTime: noteServerTime,
   });
 }
 

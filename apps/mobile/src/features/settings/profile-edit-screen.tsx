@@ -235,6 +235,9 @@ export function ProfileImages({ me }: { me: identity.Me }) {
   );
 }
 
+const changesAnything = (changes: Partial<ProfileValues>) =>
+  Object.values(changes).some((value) => value !== undefined);
+
 /** Name, handle, bio and school: the text on the profile. */
 function ProfileForm({ me }: { me: identity.Me }) {
   const { t, i18n } = useTranslation(["settings", "common"]);
@@ -276,8 +279,10 @@ function ProfileForm({ me }: { me: identity.Me }) {
     onSubmit: async ({ value, formApi }) => {
       // The school counts as changed only once edited: it may have arrived after the form was touched.
       const schoolEdited = formApi.getFieldMeta("schoolName")?.isDirty === true;
+      const changes = profileChanges(value, me, savedSchool, schoolEdited);
+      // The keyboard's own key is there before the button can be pressed.
+      if (!changesAnything(changes)) return;
       try {
-        const changes = profileChanges(value, me, savedSchool, schoolEdited);
         const saved = await save.mutateAsync(changes);
         // Show what the server stored (it trims); the form goes on from there.
         if (saved)
@@ -293,9 +298,9 @@ function ProfileForm({ me }: { me: identity.Me }) {
     },
   });
   const changed = useStore(form.store, ({ values, fieldMeta }) =>
-    Object.values(
+    changesAnything(
       profileChanges(values, me, savedSchool, fieldMeta.schoolName?.isDirty === true),
-    ).some((value) => value !== undefined),
+    ),
   );
   useUnsavedGuard(changed);
   const bio = useStore(form.store, ({ values }) => graphemes(values.bio.trim()).length);
@@ -313,6 +318,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
                 live
                 namespace="settings"
                 testID="profile-display-name"
+                next="handle"
                 label={t("settings:profile.displayName.label")}
                 hint={t("settings:profile.displayName.hint")}
                 autoComplete="nickname"
@@ -323,6 +329,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
             {() => (
               <HandleField
                 testID="profile-handle"
+                next="bio"
                 label={t("settings:profile.handle.label")}
                 hint={t("settings:profile.handle.hint")}
                 availableHint={t("settings:profile.handle.available")}
@@ -352,6 +359,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
                   live
                   namespace="settings"
                   testID="profile-school"
+                  sends
                   label={t("settings:profile.school.label")}
                   placeholder={t("settings:profile.school.placeholder")}
                   hint={t("settings:profile.school.hint")}

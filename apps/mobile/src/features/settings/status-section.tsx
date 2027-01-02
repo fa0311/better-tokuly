@@ -24,7 +24,7 @@ import { Section } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FieldRow, TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useSessionStore } from "#/features/session/store";
@@ -107,6 +107,8 @@ function StatusSheet({
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
+  const saysSomething = (value: { emoji: string; text: string }) =>
+    Boolean(value.emoji || value.text.trim());
   const form = useAppForm({
     defaultValues: {
       emoji: status?.emoji ?? "",
@@ -114,6 +116,8 @@ function StatusSheet({
       duration: "4h" as StatusDuration,
     },
     onSubmit: async ({ value, formApi }) => {
+      // The keyboard's own key is there before the button can be pressed: nothing at all would clear the status.
+      if (clear.isPending || !saysSomething(value)) return;
       try {
         const { emoji, text, duration } = value;
         const done = await send(lastTwoEmoji(emoji), text.trim(), statusSeconds(duration));
@@ -135,7 +139,7 @@ function StatusSheet({
               <form.SubmitButton
                 testID="status-save"
                 block
-                disabled={clear.isPending || !(emoji || text.trim())}
+                disabled={clear.isPending || !saysSomething({ emoji, text })}
               >
                 {t("profile.status.save")}
               </form.SubmitButton>
@@ -152,13 +156,13 @@ function StatusSheet({
             <form.AppField name="emoji">
               {(field) => (
                 <View className="w-16">
-                  <TextField
+                  <field.TextField
                     testID="status-emoji"
+                    next="text"
+                    input={lastTwoEmoji}
                     label={t("profile.status.emoji")}
                     labelHidden
                     placeholder="🙂"
-                    value={emoji}
-                    onChangeText={(next) => field.handleChange(lastTwoEmoji(next))}
                     autoComplete="off"
                     style={{ textAlign: "center" }}
                   />
@@ -178,6 +182,7 @@ function StatusSheet({
                   <field.TextField
                     live
                     testID="status-text"
+                    sends
                     label={t("profile.status.text")}
                     labelHidden
                     placeholder={t("profile.status.placeholder")}

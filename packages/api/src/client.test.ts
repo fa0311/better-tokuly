@@ -1,10 +1,18 @@
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create, type DescMessage, type MessageInitShape, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ApiOptions, createApi } from "./client.js";
 import { errorReason } from "./errors.js";
-import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
+import {
+  AccountService,
+  AccountSuspendedSchema,
+  AuthResponseSchema,
+  AuthService,
+  CancelAccountDeletionResponseSchema,
+  GetMeResponseSchema,
+  RequestAccountDeletionResponseSchema,
+} from "./gen/tokuly/identity/v1/identity_pb.js";
 import {
   GetAssetResponseSchema,
   MediaService,
@@ -66,6 +74,58 @@ describe("a stream refused for its token", () => {
     await expect(watch()).rejects.toMatchObject({ rawMessage: "sign in again" });
     await watch();
     expect(sent).toEqual(["RefreshToken", "WatchAsset at-1", "RefreshToken", "WatchAsset at-2"]);
+  });
+});
+
+describe("the server's time", () => {
+  const AT = Date.parse("2027-01-02T06:00:00Z");
+  const serverTime = timestampFromMs(AT);
+  const answers: Record<string, () => Response> = {
+    RefreshToken: () =>
+      said(AuthResponseSchema, {
+        accessToken: "at",
+        accessTokenExpiresAt: timestampFromMs(Date.now() + 900_000),
+        sessionId: "s1",
+        me: { user: { id: "alice" }, serverTime },
+      }),
+    GetMe: () => said(GetMeResponseSchema, { me: { user: { id: "alice" }, serverTime } }),
+    RequestAccountDeletion: () => said(RequestAccountDeletionResponseSchema, { serverTime }),
+    CancelAccountDeletion: () => said(CancelAccountDeletionResponseSchema, {}),
+    SignIn: () => {
+      const detail = create(AccountSuspendedSchema, { appealToken: "sealed", serverTime });
+      const value = btoa(String.fromCharCode(...toBinary(AccountSuspendedSchema, detail)));
+      const details = [{ type: AccountSuspendedSchema.typeName, value }];
+      return new Response(JSON.stringify({ code: "permission_denied", details }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  };
+  const said = <Desc extends DescMessage>(schema: Desc, init: MessageInitShape<Desc>) =>
+    new Response(toBinary(schema, create(schema, init)) as BodyInit, {
+      headers: { "content-type": "application/proto" },
+    });
+
+  it("is told of by every answer and refusal that says it, before whoever asked has it", async () => {
+    const told: number[] = [];
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: (async (input: RequestInfo | URL) =>
+        answers[String(input).split("/").pop() ?? ""]!()) as typeof globalThis.fetch,
+      onServerTime: (ms) => told.push(ms),
+    });
+    const toldBy = async (call: () => Promise<unknown>) => {
+      told.length = 0;
+      await call().catch(() => {});
+      return [...told];
+    };
+    const [auth, accounts] = [api.service(AuthService), api.service(AccountService)];
+    expect(await toldBy(() => api.session.refresh())).toEqual([AT]);
+    expect(await toldBy(() => accounts.getMe({}))).toEqual([AT]);
+    expect(await toldBy(() => accounts.requestAccountDeletion({}))).toEqual([AT]);
+    expect(await toldBy(() => auth.signIn({ identifier: "haru" }))).toEqual([AT]);
+    expect(await toldBy(() => accounts.cancelAccountDeletion({}))).toEqual([]);
   });
 });
 

@@ -1035,6 +1035,13 @@ async fn refused_as_suspended(app: &TestApp, handle: &str) -> AccountSuspended {
     AccountSuspended::decode_from_slice(&detail).unwrap()
 }
 
+/// The time an answer says it was given at, which clients set their clocks by.
+#[track_caller]
+fn says_the_time(server_seconds: i64) {
+    let off = chrono::Utc::now().timestamp() - server_seconds;
+    assert!((0..=60).contains(&off), "{off} s off");
+}
+
 #[tokio::test]
 async fn a_suspended_account_asks_for_its_deletion_takes_it_back_and_is_erased_on_its_date() {
     let app = app().await;
@@ -1069,12 +1076,17 @@ async fn a_suspended_account_asks_for_its_deletion_takes_it_back_and_is_erased_o
     assert_eq!(ask(&token, "wrong password!").await.unwrap_err().reason, "INVALID_CREDENTIALS");
     assert_eq!(ask(&format!("{token}x"), "correct horse battery").await.unwrap_err().reason, "APPEAL_TOKEN_INVALID");
     assert_eq!(ask("", "correct horse battery").await.unwrap_err().code, "unauthenticated");
-    let date = ask(&token, "correct horse battery").await.unwrap().deletion_scheduled_at;
+    let asked = ask(&token, "correct horse battery").await.unwrap();
+    // Never more than the days there are: the answer's own time is not before the one it counted from.
+    assert!(asked.deletion_scheduled_at.seconds - asked.server_time.seconds <= 30 * 86_400);
+    says_the_time(asked.server_time.seconds);
+    let date = asked.deletion_scheduled_at;
     let days = (date.seconds - chrono::Utc::now().timestamp()) as f64 / 86_400.0;
     assert!((29.9..=30.0).contains(&days), "{days}");
     // Whoever comes back is told, and can take it back.
     let again = refused_as_suspended(&app, &user.handle).await;
     assert_eq!(again.deletion_scheduled_at.seconds, date.seconds);
+    says_the_time(again.server_time.seconds);
     assert_eq!(keep(&format!("{token}x")).await.unwrap_err().reason, "APPEAL_TOKEN_INVALID");
     keep(&again.appeal_token).await.unwrap();
     assert!(refused_as_suspended(&app, &user.handle).await.deletion_scheduled_at.is_unset());
@@ -1844,7 +1856,10 @@ async fn account_deletion_is_scheduled_cancellable_and_purged_when_due() {
         .await
         .unwrap();
     assert!(scheduled.deletion_scheduled_at.is_set());
-    assert!(me(&app, &user).await.deletion_scheduled_at.is_set());
+    says_the_time(scheduled.server_time.seconds);
+    let account = me(&app, &user).await;
+    assert!(account.deletion_scheduled_at.is_set());
+    says_the_time(account.server_time.seconds);
     let _: CancelAccountDeletionResponse = app
         .call(
             "tokuly.identity.v1.AccountService/CancelAccountDeletion",

@@ -44,13 +44,12 @@ it.each([
   }
 });
 
-it.each([-SECOND / 2, 0, SECOND / 2])(
-  "says 30 as soon as it was asked for where no answer told the server's time (%i ms off)",
-  (off) => {
-    vi.setSystemTime(ASKED + off);
-    expect(deletionDaysLeft(ERASED)).toBe(30);
-  },
-);
+it("says 30 however long the answer that brought the date was on its way", () => {
+  // The answer is given 3 ms after the time its days are counted from, and takes 2 s to come.
+  vi.setSystemTime(ASKED + 2 * SECOND);
+  noteServerTime(ASKED + 3);
+  expect(deletionDaysLeft(ERASED)).toBe(30);
+});
 
 it("takes the handle as it is written, with its @ or without", () => {
   const account = { handle: "Haru" };

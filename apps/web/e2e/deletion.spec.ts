@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { atRest } from "./answers";
 import {
+  type Account,
   adminAccount,
   createAccount,
   expect,
@@ -67,6 +68,15 @@ async function takesBack(
   ).toBe(true);
 }
 
+/** Signs in as a suspended account, which opens the page about it. */
+async function signIn(page: Page, target: Account) {
+  await page.goto("/login", { waitUntil: "networkidle" });
+  await page.locator('input[autocomplete~="username"]').fill(target.handle);
+  await page.locator('input[type="password"]').fill(PASSWORD);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page.getByTestId("decision")).toBeVisible();
+}
+
 for (const language of ["ja", "en"] as const) {
   const { start, settings, suspended } = WORDS[language];
 
@@ -100,11 +110,7 @@ for (const language of ["ja", "en"] as const) {
       await adminAccount(request),
     );
     await page.context().addCookies([{ name: "tokuly_lang", value: language, url: baseURL ?? "" }]);
-    await page.goto("/login", { waitUntil: "networkidle" });
-    await page.locator('input[autocomplete~="username"]').fill(target.handle);
-    await page.locator('input[type="password"]').fill(PASSWORD);
-    await page.locator('form button[type="submit"]').click();
-    await expect(page.getByTestId("decision")).toBeVisible();
+    await signIn(page, target);
     await takesBack(
       page,
       { start, ...suspended },
@@ -112,3 +118,24 @@ for (const language of ["ja", "en"] as const) {
     );
   });
 }
+
+for (const [clock, off] of [
+  ["behind", -1],
+  ["ahead", 1],
+] as const)
+  test(`a suspended account has the same days left on a device whose clock is a day ${clock}`, async ({
+    page,
+    request,
+  }) => {
+    const target = await createAccount(request, "leaving");
+    await rpc(request, `${ACCOUNTS}/RequestAccountDeletion`, { currentPassword: PASSWORD }, target);
+    await rpc(
+      request,
+      `${USERS}/SuspendUser`,
+      { userId: target.userId, reason: "e2e", permanent: true },
+      await adminAccount(request),
+    );
+    await page.clock.setSystemTime(Date.now() + off * 86_400_000);
+    await signIn(page, target);
+    await expect(page.getByTestId("deletion-scheduled")).toContainText("あと30日");
+  });

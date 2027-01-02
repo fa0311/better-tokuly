@@ -297,6 +297,8 @@ message AccountSuspended {
   // When the account is erased, if its deletion has been asked for, as
   // `Me.deletion_scheduled_at`.
   google.protobuf.Timestamp deletion_scheduled_at = 4;
+  // When this was answered, as `Me.server_time`.
+  google.protobuf.Timestamp server_time = 5;
 }
 
 message RefreshTokenRequest {
@@ -847,6 +849,9 @@ message Me {
   bool terms_agreement_required = 28;
   // The age this server is for: under it an account is `too_young`.
   int32 min_age = 29;
+  // When this was answered: for estimating the client's clock offset, so that
+  // what is left until `deletion_scheduled_at` does not depend on its clock.
+  google.protobuf.Timestamp server_time = 30;
 }
 
 // Ephemeral mood/status shown on the profile and next to the map pin.
@@ -1537,6 +1542,8 @@ message RequestAccountDeletionRequest {
 
 message RequestAccountDeletionResponse {
   google.protobuf.Timestamp deletion_scheduled_at = 1;
+  // When this was answered, as `Me.server_time`.
+  google.protobuf.Timestamp server_time = 2;
 }
 
 message CancelAccountDeletionRequest {
