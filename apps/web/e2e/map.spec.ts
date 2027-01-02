@@ -904,6 +904,8 @@ test("a toast is in front of a stamp in the air, whichever of them came first", 
   await befriend(request, me, pack.creator);
   const asking = await Promise.all(["Aoi", "Hina"].map((name) => createAccount(request, name)));
   await openMap(page);
+  // A drag would stop the map on its way to them, and leave the pin somewhere else.
+  await mapAtRest(page);
   // One's own pin is where toasts stand: that is where the stamp lands.
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.mouse.move(width / 3, height * 0.3);
@@ -911,6 +913,8 @@ test("a toast is in front of a stamp in the air, whichever of them came first", 
   await page.mouse.move(width / 3, height * 0.65, { steps: 12 });
   await page.mouse.up();
   await mapAtRest(page);
+  const pin = await page.getByTestId("own-pin").boundingBox();
+  expect(pin?.y, "the pin is where toasts stand").toBeGreaterThan(height * 0.7);
   const flying = page.locator('[data-map-frame] span[style*="will-change"]');
   const toast = (name: string) => page.locator("[data-sonner-toast]", { hasText: name });
   const throwOne = () =>
@@ -1751,6 +1755,7 @@ for (const [name, lose] of [
         .getByRole("button", { name: "ともだち", exact: true })
         .press("Enter");
       await expect(page.locator("[data-sonner-toaster][data-y-position=top]")).toBeAttached();
+      await expect(page.locator("[data-sonner-toast]:hover")).toHaveCount(0);
     },
   ],
   [
@@ -1774,7 +1779,8 @@ for (const [name, lose] of [
     await expect(toasts.first()).toBeVisible({ timeout: 20_000 });
     await restOnToast(toasts.first());
     await expect.poll(() => toasts.count(), { timeout: 20_000 }).toBeGreaterThan(1);
-    await restOnToast(toasts.first());
+    // The lowest: where the newest of three is, one of them stands again at the top edge, and stays for the mouse.
+    await restOnToast(toasts.last());
     const held = await toasts.allTextContents();
     const moved = await movesOnTheWayOut(page);
     await lose(page);

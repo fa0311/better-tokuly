@@ -1328,6 +1328,13 @@ test("a tap on a system notification while the app was closed lands on its targe
 /** The button that copies the invitation stands where a phone's toasts do, with none over it: its middle. */
 async function buttonWhereToastsStand(page: Page): Promise<{ x: number; y: number }> {
   await copiesOf(page);
+  // Waved away: the offer of notices stands there too where the browser has no yes or no yet, in front of the button.
+  await page.addInitScript(() =>
+    window.localStorage.setItem(
+      "tokuly.nudge.push",
+      JSON.stringify({ at: Date.now(), count: 1, moments: [] }),
+    ),
+  );
   await page.goto("/friends");
   await page.getByRole("tab", { name: "招待" }).click();
   await live(page);
