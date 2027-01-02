@@ -47,7 +47,8 @@ export interface Taken extends InTheWay {
   /** Where the head of a page ends that needs its foot itself (`useHeadOfPage`), and where it begins at the left. */
   head: { left: number; bottom: number } | null;
   /**
-   * Where what sticks to the top of the page ends (`useSticksToTop`), wherever the page is scrolled to; 0: nothing does.
+   * Where what stays at the top ends, wherever the page is scrolled to: what sticks there or holds its place
+   * (`useSticksToTop`), and the bar of what fills the screen (`useBar`); 0: nothing does.
    * As the toasts that show found it as the first of them came (`useKeepsItsTop`).
    */
   top: number;
@@ -57,7 +58,7 @@ export interface Taken extends InTheWay {
 
 /**
  * `over`: on the bottom, in a layer over the page. `hanging`: urgent, under what else is. `below`: what comes and goes
- * under a page's head, below what stands there. `sticks`: to the top of what it scrolls in.
+ * under a page's head, below what stands there. `sticks`: to the top of what it scrolls in, or it holds its place there.
  */
 type Kind =
   | "bottom"
@@ -108,7 +109,7 @@ function update(): void {
   const [head = null] = resting("head");
   const top = keeping.has("card")
     ? taken.next
-    : Math.max(0, ...resting("sticks").map(({ bottom }) => bottom));
+    : Math.max(0, ...[...resting("sticks"), ...resting("bar")].map(({ bottom }) => bottom));
   const next: Taken = {
     sheet: Math.max(page, notice, reach("over")),
     page,
@@ -186,8 +187,9 @@ function measure(surface: HTMLElement): void {
     );
     return;
   }
-  const { top, bottom, left } =
-    entry.kind === "sticks" ? stuck(surface) : surface.getBoundingClientRect();
+  // A bar that holds its place (`FillPage`) is where it is; one that sticks may not be there yet.
+  const sticks = entry.kind === "sticks" && getComputedStyle(surface).position === "sticky";
+  const { top, bottom, left } = sticks ? stuck(surface) : surface.getBoundingClientRect();
   entry.at = { top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left) };
   update();
 }
@@ -281,8 +283,8 @@ export function useUrgent<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {
 }
 
 /**
- * The ref of what sticks to the top of a page as it scrolls: its bar (`useStickyHead` says so for it), the word for what
- * arrived. On a wide screen toasts hang under it for as long as it is mounted, stuck by then or not, so they lie on
+ * The ref of what stays at the top of a page as it scrolls: its bar, which sticks (`useStickyHead` says so for it) or
+ * holds its place (`FillPage`), the word for what arrived. On a wide screen toasts hang under it for as long as it is mounted, stuck by then or not, so they lie on
  * none of it and do not go by how far the page is scrolled.
  */
 export function useSticksToTop<T extends HTMLElement>(ref?: Ref<T>): RefCallback<T> {

@@ -25,7 +25,7 @@ import { useNothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useErrorWords } from "#/lib/errors";
 import { useMediaQuery } from "#/lib/media-query";
-import { useHeadOfPage } from "#/lib/under-bar";
+import { useBar, useHeadOfPage } from "#/lib/under-bar";
 import { useSaid } from "#/lib/use-said";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
@@ -78,6 +78,7 @@ function Stage({
   // On a phone what a short is, and whose, is at the foot of the screen; elsewhere the stage leaves room beside it.
   const phone = useMediaQuery("(max-width: 767px)");
   const head = useHeadOfPage<HTMLDivElement>();
+  const ownBar = useBar<HTMLDivElement>();
   return (
     <div
       className={cn(
@@ -105,18 +106,20 @@ function Stage({
             className="pointer-events-none absolute inset-x-0 top-0 z-10 scrim-top px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-8 low-stage:pb-2 md:rounded-t-[2rem]"
           >
             {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
-            <div
-              ref={phone ? head : undefined}
-              className="flex flex-wrap items-center gap-x-1.5 gap-y-2"
-            >
-              {/* A row of its own, with the sound at the end of the next; on a low stage both are one. */}
-              <div className="flex min-w-0 basis-full items-center gap-1.5 low-stage:flex-1 low-stage:basis-0">
-                {bar}
+            <div ref={ownBar}>
+              <div
+                ref={phone ? head : undefined}
+                className="flex flex-wrap items-center gap-x-1.5 gap-y-2"
+              >
+                {/* A row of its own, with the sound at the end of the next; on a low stage both are one. */}
+                <div className="flex min-w-0 basis-full items-center gap-1.5 low-stage:flex-1 low-stage:basis-0">
+                  {bar}
+                </div>
+                <span className="min-w-0 flex-1 ps-2 low-stage:order-last low-stage:basis-full">
+                  <OfflineLine className="text-white" />
+                </span>
+                <MuteButton />
               </div>
-              <span className="min-w-0 flex-1 ps-2 low-stage:order-last low-stage:basis-full">
-                <OfflineLine className="text-white" />
-              </span>
-              <MuteButton />
             </div>
           </div>
         </div>

@@ -822,6 +822,98 @@ test("a call that rings over a story leaves its buttons free", async ({
   }
 });
 
+/** What of the bar at the top of the page lies under `notice`: each button, link and name by what it is called. */
+const ofTheBarUnder = (notice: Locator): Promise<string[]> =>
+  notice.evaluate((it) => {
+    const over = it.getBoundingClientRect();
+    return [...document.querySelectorAll("[data-page-header], [data-stage-bar]")]
+      .flatMap((bar) => [...bar.querySelectorAll("button, a[href], h1")])
+      .filter((part) => {
+        const { left, right, top, bottom, width } = part.getBoundingClientRect();
+        return (
+          width > 0 &&
+          left < over.right &&
+          right > over.left &&
+          top < over.bottom &&
+          bottom > over.top
+        );
+      })
+      .map((part) => part.getAttribute("aria-label") || part.textContent || part.tagName);
+  });
+
+for (const [on, bar, open] of [
+  [
+    "a watch party",
+    "[data-page-header] [aria-label='パーティーのメニュー']",
+    async (request: APIRequestContext, friend: Account) => {
+      const file = makeTestVideo("under-notice", { width: 320, height: 180, seconds: 20 });
+      const video = await makeVideo(request, friend, file, "うみ");
+      const { session } = await rpc<{ session: { party: { code: string } } }>(
+        request,
+        "tokuly.video.v1.WatchPartyService/CreateParty",
+        { videoId: video.id },
+        friend,
+      );
+      return `/join/party/${session.party.code}`;
+    },
+  ],
+  [
+    "a short",
+    "[data-testid=short-mute]",
+    async (request: APIRequestContext, friend: Account) => {
+      const file = makeTestVideo("under-notice-short", { width: 180, height: 320, seconds: 6 });
+      return `/shorts/${(await makeShort(request, friend, file, "うみ")).shortId}`;
+    },
+  ],
+] as const)
+  test(`a notice on ${on} hangs under its bar and lies on none of it`, async ({
+    page,
+    request,
+    me,
+  }, info) => {
+    const friend = await createAccount(request, "aoi");
+    await befriend(request, me, friend);
+    await makeVideoChannel(request, friend, "うみ ch");
+    await page.goto(await open(request, friend));
+    if (on === "a watch party") await page.getByRole("button", { name: "参加する！" }).click();
+    // The last that comes into the bar.
+    await expect(page.locator(bar)).toBeVisible({ timeout: 30_000 });
+
+    // A call that rings.
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      "tokuly.chat.v1.ConversationService/OpenDirect",
+      { userId: me.userId },
+      friend,
+    );
+    const { call } = await rpc<{ call: { id: string } }>(
+      request,
+      "tokuly.chat.v1.CallService/StartCall",
+      { conversationId: conversation.id },
+      friend,
+    );
+    const ringing = page.getByTestId("incoming-call").locator(":scope > *");
+    await expect(ringing).toBeVisible({ timeout: 30_000 });
+    await atRest(ringing);
+    await page.screenshot({ path: info.outputPath("call.png") });
+    expect(await ofTheBarUnder(ringing)).toEqual([]);
+    await rpc(request, "tokuly.chat.v1.CallService/LeaveCall", { callId: call.id }, friend);
+    await expect(ringing).toHaveCount(0);
+
+    // A toast.
+    await rpc(
+      request,
+      "tokuly.geo.v1.SafetyService/TriggerSos",
+      { message: "まよった", notifyUserIds: [me.userId] },
+      friend,
+    );
+    const toast = page.locator("[data-sonner-toast]", { hasText: "まよった" });
+    await expect(toast).toBeVisible({ timeout: 30_000 });
+    await atRest(toast);
+    await page.screenshot({ path: info.outputPath("toast.png") });
+    expect(await ofTheBarUnder(toast)).toEqual([]);
+  });
+
 /** Whether the page offers to turn push on: where a browser has not been asked, and nobody said "later". */
 async function offerPush(page: Page, offers: boolean) {
   await permissionSays(page, "notifications", offers ? "prompt" : "denied");

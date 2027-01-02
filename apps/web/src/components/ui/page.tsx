@@ -12,6 +12,7 @@ import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
 import { tellApp, useEmbedded } from "#/lib/embedded";
 import { isRailOnly } from "#/lib/primary-nav";
+import { useSticksToTop } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -147,7 +148,8 @@ export function PageBody({
  * header of its own (`lint/no-hand-rolled-header.grit`).
  *
  * In a `Scroller` it sticks to the top; a screen that fills the height and
- * scrolls inside itself (`FillPage`) holds it in place instead.
+ * scrolls inside itself (`FillPage`) holds it in place instead. Either way it says
+ * where it ends, and toasts hang under it.
  *
  * Inside the app's web screen (`#/lib/embedded`) the app's own header has the
  * way back and the name, so neither is drawn here: the app is told the name.
@@ -199,6 +201,7 @@ export function PageHeader({
   const name = useRef<HTMLHeadingElement>(null);
   const tightBar = useTightBar();
   const stuck = useStickyHead();
+  const held = useSticksToTop();
   const told = useRef<string>(undefined);
   // Inside the app the app's header names the page: it is told the name as it reads here,
   // whatever the title is made of, each time it changes.
@@ -216,7 +219,7 @@ export function PageHeader({
     const rows = Boolean(section || children);
     return (
       <header
-        ref={sticky ? stuck : undefined}
+        ref={sticky ? stuck : held}
         data-page-header=""
         className={cn(
           "z-20 shrink-0",
@@ -248,7 +251,7 @@ export function PageHeader({
   }
   return (
     <header
-      ref={sticky ? stuck : undefined}
+      ref={sticky ? stuck : held}
       data-page-header=""
       className={cn(
         "glass z-20 shrink-0 border-b-2 border-line",

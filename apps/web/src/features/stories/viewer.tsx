@@ -179,7 +179,7 @@ export function StoryViewer({
 
   const removedUsers = useStoryViewer((state) => state.removedUserIds);
   const popup = useRef<HTMLDivElement>(null);
-  // On a wide screen the stage begins further down than a page.
+  // On a wide screen the stage begins further down than a page. Toasts and a call that rings hang under it.
   const head = useBar<HTMLDivElement>();
   // Toasts stop above the reactions and the reply.
   const foot = useStandsOnBottom<HTMLDivElement>();
