@@ -378,7 +378,8 @@ function EditSheet({
 function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClose(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [before] = useState(() => threadEditOf(thread));
+  // What it says: each save is measured against it.
+  const [before, setBefore] = useState(() => threadEditOf(thread));
   const [error, setError] = useState<string>();
   const save = useStaffWrite(
     `thread-${thread.id}`,
@@ -387,7 +388,6 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
     ({ thread: next }) => {
       if (next) storeThread(queryClient, next);
       say(COMMUNITY_ANSWERS, "saved");
-      onClose();
     },
   );
   const form = useAppForm({
@@ -397,7 +397,10 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       if (!changes) return onClose();
       setError(undefined);
       try {
-        await save.send(changes);
+        if (!(await save.send(changes))) return;
+        setBefore(value);
+        // What was changed while it was being saved stays, for another save.
+        if (!threadChanges(value, formApi.state.values)) onClose();
       } catch (e) {
         setError(refuseFields(formApi, e, THREAD_FIELD_OF_REASON, NS));
       }
@@ -470,7 +473,7 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const key = draftKey.change("reply", reply.id);
-  const [before] = useState(reply.body);
+  const [before, setBefore] = useState(reply.body);
   const draft = useDraft(key);
   const [defaultValues] = useState({ body: draft.text || before });
   const [error, setError] = useState<string>();
@@ -480,21 +483,21 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
     ({ reply: next }) => {
       if (next) upsertReply(queryClient, next);
       say(COMMUNITY_ANSWERS, "saved");
-      saveDraft(key, "");
-      onClose();
     },
   );
   const form = useAppForm({
     defaultValues,
     onSubmit: async ({ value, formApi }) => {
-      const body = value.body.trim();
-      if (body === before.trim()) {
+      const text = value.body.trim();
+      if (text === before.trim()) {
         saveDraft(key, "");
         return onClose();
       }
       setError(undefined);
       try {
-        await save.send(body);
+        if (!(await save.send(text))) return;
+        setBefore(value.body);
+        if (body.saved()) onClose();
       } catch (e) {
         setError(refuseFields(formApi, e, REPLY_FIELD_OF_REASON, NS));
       }

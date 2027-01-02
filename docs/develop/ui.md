@@ -589,6 +589,9 @@ written in a screen.
   **A component follows a draft** (`text` of `useDraft`; a note's, `useNoteDraft`) and never reads it with a plain call,
   which the React Compiler does once and keeps: lint says so (`no-draft-in-render.grit` of each client).
 - **A secret talk's words stay in memory** (`staysInMemory`) and are never written to the device.
+- **What is typed while a changed comment, thread or answer in a thread is being saved stays**: the form closes only when
+  nothing was typed since, and otherwise stays open with all its words, measured against what was just saved (`saved()`
+  of `useComposerField`).
 - **A draft goes with its thing** (`dropDraftsOf` of each client, `isAbout` of `@tokuly/core/drafts/gone`), where the
   client learns that it is gone for good: a deleted note, story or moment, an unsent message, a comment, thread or answer
   deleted here. What only left public view (a comment held for its review, a thread the staff hid) may come back, and

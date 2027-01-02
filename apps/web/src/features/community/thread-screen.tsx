@@ -487,7 +487,8 @@ function ThreadActions({
 function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClose(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [before] = useState(() => threadEditOf(thread));
+  // What it says: each save is measured against it.
+  const [before, setBefore] = useState(() => threadEditOf(thread));
   const form = useAppForm({
     defaultValues: before,
     onSubmit: async ({ value, formApi }) => {
@@ -500,7 +501,9 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
         });
         if (next) storeThread(queryClient, next);
         say(COMMUNITY_ANSWERS, "saved");
-        onClose();
+        setBefore(value);
+        // What was changed while it was being saved stays, for another save.
+        if (!threadChanges(value, formApi.state.values)) onClose();
       } catch (error) {
         showRefusal(formApi, error, THREAD_FIELD_OF_REASON, NS);
       }
@@ -747,7 +750,7 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
   const key = draftKey.change("reply", reply.id);
   const draft = useDraft(key);
   // What was there when it was opened: an edit from elsewhere does not change what is typed.
-  const [before] = useState(reply.body);
+  const [before, setBefore] = useState(reply.body);
   const [defaultValues] = useState({ body: draft.text || before });
   const form = useAppForm({
     defaultValues,
@@ -758,7 +761,8 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
           body: value.body.trim(),
         });
         if (next) upsertReply(queryClient, next);
-        close();
+        setBefore(value.body);
+        if (body.saved()) onClose();
       } catch (error) {
         showRefusal(formApi, error, REPLY_FIELD_OF_REASON, NS);
       }

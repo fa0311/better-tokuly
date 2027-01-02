@@ -343,6 +343,66 @@ for (const [what, method] of [
     await expect(field(page)).toHaveValue("、それと");
   });
 
+for (const [what, method] of [
+  ["new words for one's own comment", `${COMMENTS}/UpdateComment`],
+  ["new words for one's own answer in a thread", `${BOARD}/UpdateReply`],
+] as const)
+  test(`${what} stay in the field whole when more is typed while they are being saved`, async ({
+    page,
+    server,
+    me,
+    request,
+  }) => {
+    const { at, field, open, send } = PLACES[what]!;
+    await page.goto(await at(request, me, await createAccount(request, "other")));
+    await open!(page);
+    await field(page).fill("まだとちゅう");
+    const answers = await holdAnswers(server, method);
+    await send!(page);
+    await expect.poll(answers.held).toBe(1);
+    await field(page).press("End");
+    await field(page).pressSequentially("、それと");
+    await answers.release();
+    await expect(field(page)).toHaveValue("まだとちゅう、それと");
+    await page.reload();
+    await open!(page);
+    await expect(field(page)).toHaveValue("まだとちゅう、それと");
+    await send!(page);
+    await expect(field(page)).toBeHidden();
+    await expect(page.getByText("まだとちゅう、それと").first()).toBeVisible();
+  });
+
+test("a thread's change stays open when more of it is changed while it is being saved", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
+  const { path } = await threadOf(request, await createAccount(request, "other"), me);
+  await page.goto(path);
+  await page.getByRole("button", { name: "スレッドのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "編集する" }).click();
+  const dialog = page.getByRole("dialog", { name: "スレッドを編集" });
+  const save = dialog.getByRole("button", { name: "保存する", exact: true });
+  const body = dialog.getByLabel("本文");
+  await body.fill("まだとちゅう");
+  const answers = await holdAnswers(server, `${BOARD}/UpdateThread`);
+  await save.click();
+  await expect.poll(answers.held).toBe(1);
+  await body.press("End");
+  await body.pressSequentially("、それと");
+  await answers.release();
+  await expect(body).toHaveValue("まだとちゅう、それと");
+  // Nothing keeps these words: closing over them asks.
+  await page.keyboard.press("Escape");
+  await expect(question(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question(page)).toBeHidden();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("まだとちゅう、それと")).toBeVisible();
+});
+
 const BOX = "tokuly.ask.v1.QuestionBoxService";
 for (const [what, method] of [
   ["a question to somebody's box", "AskQuestion"],
