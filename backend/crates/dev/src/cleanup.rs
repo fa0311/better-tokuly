@@ -128,7 +128,7 @@ impl Dev {
             .fetch_all(&self.core.db)
             .await?;
         for app_id in owned {
-            self.forget_app_tokens(app_id).await?;
+            self.forget_app(app_id).await;
         }
         Ok(())
     }
@@ -224,7 +224,8 @@ impl Dev {
         outbound::notify(&mut *tx, &notice).await?;
         self.end_access_of_app(&mut tx, app_id, Left::Suspended, None).await?;
         tx.commit().await?;
-        self.forget_app_tokens(app_id).await
+        self.forget_app(app_id).await;
+        Ok(())
     }
 }
 

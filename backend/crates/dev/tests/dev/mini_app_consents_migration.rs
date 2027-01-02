@@ -8,8 +8,13 @@ use tokuly_proto::dev::*;
 
 /// The tables as migrations 2401 to 2411 left them.
 pub(crate) const BEFORE: &str = "DROP VIEW dev_oauth_standing_consents, dev_mini_app_current_uses;
-     DELETE FROM dev_oauth_revocation_barriers WHERE scope = 'everyone';
-     ALTER TABLE dev_oauth_revocation_barriers DROP CONSTRAINT dev_oauth_revocation_barriers_everyone;
+     DELETE FROM dev_oauth_revocation_barriers WHERE scope IN ('everyone', 'minors');
+     ALTER TABLE dev_oauth_revocation_barriers DROP CONSTRAINT dev_oauth_revocation_barriers_everyone,
+         DROP COLUMN spared, DROP COLUMN cleared_to_ns;
+     DELETE FROM dev_mini_app_uses u WHERE NOT EXISTS (SELECT 1 FROM dev_apps p WHERE p.id = u.app_id);
+     ALTER TABLE dev_mini_app_uses ADD CONSTRAINT dev_mini_app_uses_app_id_fkey FOREIGN KEY (app_id) REFERENCES dev_apps (id);
+     ALTER TABLE dev_webhook_destinations
+         ADD CONSTRAINT dev_webhook_destinations_app_id_fkey FOREIGN KEY (app_id) REFERENCES dev_apps (id) NOT VALID;
      DELETE FROM dev_oauth_consents WHERE kind <> 'screen';
      DROP INDEX dev_oauth_consents_one_per_kind;
      ALTER TABLE dev_oauth_consents DROP COLUMN kind, DROP COLUMN for_origin;
@@ -59,6 +64,7 @@ pub(crate) async fn migrate(ctx: &Ctx) {
         include_str!("../../../../migrations/2420_dev_mini_app_ends.sql"),
         include_str!("../../../../migrations/2421_dev_consents_by_age.sql"),
         include_str!("../../../../migrations/2422_dev_mini_app_uses_checked.sql"),
+        include_str!("../../../../migrations/2423_dev_ends_by_one_row.sql"),
     ] {
         sqlx::raw_sql(later).execute(&ctx.app.core.db).await.unwrap();
     }

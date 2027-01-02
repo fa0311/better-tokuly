@@ -287,7 +287,7 @@ pub struct AccessEnd<'a> {
 pub trait HandedOut: Send + Sync + 'static {
     /// Ends it, in the transaction that ends the access. What a great many
     /// people allowed can end for all of them at once (a mini app that is taken
-    /// down); each is then told of here soon after. So whatever works without
+    /// down, an application that is deleted); each is then told of here soon after. So whatever works without
     /// the access asks whether that stands when it is used ([`ApiTokens::gives`]).
     async fn access_ended(&self, tx: &mut PgConnection, end: &AccessEnd<'_>) -> AppResult<()>;
 }

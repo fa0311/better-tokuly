@@ -399,6 +399,132 @@ async fn nothing_of_a_mini_app_that_ended_works_before_the_job_has_run() {
     }
 }
 
+/// For adults only from now on: the same for whoever is under 18 or has no birthdate, and nothing for anybody else. Open to
+/// everybody again, it asks them anew.
+#[tokio::test]
+async fn nothing_minors_allowed_works_before_the_job_has_run() {
+    let w = world().await;
+    let (scopes, people) = (["identity:read"], 100_000);
+    for by_staff in [true, false] {
+        let teen = w.ctx.app.user_aged("teen", Some(17)).await;
+        let unsaid = w.ctx.app.user_aged("unsaid", None).await;
+        let adult = w.ctx.app.user_aged("adult", Some(18)).await;
+        let app = w.mini_app(&scopes, PUBLIC).await;
+        let mut held = Vec::new();
+        for person in [&teen, &unsaid, &adult, &w.dana] {
+            let (used, unused) = (w.token(person, &app, &scopes).await, w.token(person, &app, &scopes).await);
+            w.me(person, &used).await.expect("it stands");
+            held.push((person, used, unused));
+        }
+        let (verifier, challenge) = pkce();
+        let code = authorize_it(&w.ctx, &teen, &app.id, &scopes, &challenge).await.unwrap().code;
+        let tokens = &w.ctx.app.core.api_tokens;
+        let consent = tokens.verify(&held[0].1).await.unwrap().id;
+        // Of accounts that are not there: nobody's birthdate says they are adults.
+        crowd(&w, &app, people).await;
+
+        if by_staff {
+            mark(&w.ctx, &w.mod_, &app.id, true).await.unwrap();
+        } else {
+            let marked =
+                SetMiniAppManifestRequest { adults_only: Some(true), ..manifest(&app.id, LAUNCH_URL, &scopes) };
+            w.approve(&marked).await;
+        }
+        assert_eq!(rows(&w, &app).await, (i64::from(people) + 4, i64::from(people) + 8), "all of it is still there");
+        assert!(!tokens.gives(consent, "identity:read").await.unwrap());
+        for (person, used, unused) in &held[..2] {
+            w.is_over(person, used, "under 18").await;
+            w.is_over(person, unused, "under 18").await;
+        }
+        assert_eq!(redeem_public(&w.ctx, &app, &code, &verifier).await.error(), "invalid_grant");
+        for (person, used, unused) in &held[2..] {
+            w.me(person, used).await.expect("adults and the owner keep theirs");
+            w.me(person, unused).await.expect("adults and the owner keep theirs");
+        }
+
+        // Open to everybody again while the old rows are there.
+        if by_staff {
+            mark(&w.ctx, &w.mod_, &app.id, false).await.unwrap();
+        } else {
+            let open = SetMiniAppManifestRequest { adults_only: Some(false), ..manifest(&app.id, LAUNCH_URL, &scopes) };
+            w.approve(&open).await;
+        }
+        w.is_over(&teen, &held[0].1, "what ended stays over").await;
+        assert_eq!(to_allow(&w.ctx, &teen, &app.id, &scopes).await, scopes, "asked again");
+        let anew = w.token(&teen, &app, &scopes).await;
+        w.me(&teen, &anew).await.expect("allowed since");
+        w.is_over(&teen, &held[0].2, "what ended stays over").await;
+
+        clear(&w.ctx, &app.id).await;
+        assert_eq!(rows(&w, &app).await, (3, 5), "the adult's, the owner's and the new one");
+        w.me(&teen, &anew).await.expect("still");
+        w.me(&adult, &held[2].1).await.expect("still");
+    }
+}
+
+/// A deleted application: what anybody allowed it, on the consent screen and in its mini app.
+#[tokio::test]
+async fn nothing_of_a_deleted_application_works_before_the_job_has_run() {
+    let w = world().await;
+    let (scopes, people) = (["identity:read"], 100_000);
+    let (app, other) = (w.mini_app(&scopes, CONFIDENTIAL).await, w.mini_app(&scopes, PUBLIC).await);
+    let others = w.token(&w.eve, &other, &scopes).await;
+    let (website, refresh) = obtain_tokens(&w.ctx, &w.eve, &app, "notes:read").await;
+    let (unused, _) = obtain_tokens(&w.ctx, &w.eve, &app, "notes:read").await;
+    grant(&w.ctx, &w.eve, &app.id, &scopes).await.unwrap();
+    let (verifier, challenge) = pkce();
+    let code = authorize_it(&w.ctx, &w.eve, &app.id, &scopes, &challenge).await.unwrap().code;
+    let in_it = access(&redeem(&w.ctx, &app, &code, &verifier).await);
+    whoami(&w.ctx, &with_token(&w.eve, &website)).await.expect("it stands");
+    w.me(&w.eve, &in_it).await.expect("it stands");
+    let tokens = &w.ctx.app.core.api_tokens;
+    let consents = [&website, &in_it];
+    let mut ids = Vec::new();
+    for token in consents {
+        ids.push(tokens.verify(token).await.unwrap().id);
+    }
+    crowd(&w, &app, people).await;
+
+    let request = DeleteAppRequest { app_id: app.id.clone(), ..Default::default() };
+    let _: DeleteAppResponse =
+        w.ctx.app.call(&format!("{APP_SERVICE}/DeleteApp"), Some(&w.dana), &request).await.unwrap();
+    assert_eq!(rows(&w, &app).await, (i64::from(people) + 1, i64::from(people) + 1), "all of it is still there");
+    for token in [&website, &unused, &in_it] {
+        let refused = whoami(&w.ctx, &with_token(&w.eve, token)).await.unwrap_err();
+        assert_eq!(refused.reason, "TOKEN_INVALID");
+    }
+    assert!(!tokens.gives(ids[0], "notes:read").await.unwrap());
+    assert!(!tokens.gives(ids[1], "identity:read").await.unwrap());
+    let form = [("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())];
+    assert_eq!(w.ctx.form("/oauth/token", app.basic(), &form).await.error(), "invalid_client");
+    w.me(&w.eve, &others).await.expect("the developer's other application is untouched");
+    let listed: ListAuthorizedAppsResponse = w
+        .ctx
+        .app
+        .call(
+            &format!("{AUTHORIZATION_SERVICE}/ListAuthorizedApps"),
+            Some(&w.eve),
+            &ListAuthorizedAppsRequest::default(),
+        )
+        .await
+        .unwrap();
+    let listed: Vec<&str> = listed.apps.iter().map(|listed| &*listed.app.as_option().unwrap().id).collect();
+    assert_eq!(listed, [&*other.id]);
+
+    clear(&w.ctx, &app.id).await;
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM dev_oauth_consents WHERE client_id = $1)
+              + (SELECT count(*) FROM dev_oauth_access_tokens WHERE client_id = $1)
+              + (SELECT count(*) FROM dev_oauth_refresh_tokens WHERE client_id = $1)
+              + (SELECT count(*) FROM dev_mini_app_uses WHERE app_id = $1::uuid)",
+    )
+    .bind(&app.id)
+    .fetch_one(&w.ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
 #[tokio::test]
 async fn an_adults_only_mini_app_authorises_nobody_under_18() {
     let w = world().await;

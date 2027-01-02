@@ -721,6 +721,7 @@ async fn a_destination_goes_with_its_webhooks_its_application_and_its_person() {
     assert_eq!(left("account_id", bob.id).await, 0);
     let delete = DeleteAppRequest { app_id: app.id.clone(), ..Default::default() };
     let _: DeleteAppResponse = ctx.app.call(&format!("{APP_SERVICE}/DeleteApp"), Some(&dana), &delete).await.unwrap();
+    crate::mini_apps::clear(&ctx, &app.id).await;
     assert_eq!(left("app_id", app_id).await, 0);
 }
 

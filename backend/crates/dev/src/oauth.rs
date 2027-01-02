@@ -49,7 +49,7 @@ use tokuly_proto::dev::{AuthorizationRequest, Consent};
 use crate::{
     Dev, DevConfig, DevInner,
     apps::AppRow,
-    mini_app_consents::{Opened, SIGN_IN_SCOPE},
+    mini_app_consents::{Opened, SIGN_IN_SCOPE, queue_clearing},
     oauth_store::{ConsentKind, OAuthStore, Removed},
     scopes,
     secrets::{self, SecretKind},
@@ -232,9 +232,16 @@ impl Storage for TokulyStore {
     }
 
     async fn delete_client(&self, client_id: &ClientId, window: RevocationWindow) -> Result<bool, StorageError> {
-        let removed = self.store.remove_client(client_id.as_str(), window, None).await?;
-        self.forget(&removed).await?;
-        Ok(removed.existed)
+        let app_id =
+            Uuid::parse_str(client_id.as_str()).map_err(|_| StorageError::new("a client is an application"))?;
+        let failed = |e: AppError| StorageError::new(e.to_string());
+        let dev = self.dev()?;
+        let mut tx = dev.core.db.begin().await.map_err(|e| StorageError::new(e.to_string()))?;
+        let existed = self.store.end_client(&mut tx, client_id.as_str(), window).await?;
+        queue_clearing(&mut tx, app_id, None).await.map_err(failed)?;
+        tx.commit().await.map_err(|e| StorageError::new(e.to_string()))?;
+        dev.forget_app(app_id).await;
+        Ok(existed)
     }
 
     async fn delete_token(&self, access_token: &str) -> Result<(), StorageError> {
@@ -738,18 +745,6 @@ impl Dev {
             .map_err(storage)?;
         self.forget_tokens(&removed.access_tokens).await;
         Ok(removed.existed)
-    }
-
-    /// Everything an application of `owner_id` was issued goes with it.
-    pub(crate) async fn revoke_app_grants(&self, app_id: Uuid, owner_id: Uuid) -> AppResult<()> {
-        let removed = self
-            .oauth()
-            .store
-            .remove_client(&app_id.to_string(), self.revocation_window(), Some(owner_id))
-            .await
-            .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        self.forget_tokens(&removed.access_tokens).await;
-        Ok(())
     }
 
     /// Erases the OAuth tokens and codes of a deleted account.
