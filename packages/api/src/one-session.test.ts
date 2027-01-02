@@ -10,6 +10,8 @@ import { type BrowserSession, Session, type SessionAnswer } from "./session.js";
 // answered with the current one again, and any older ends the session. Requests and answers take the time a case gives them.
 
 const MINUTE = 60_000;
+/** The server's clock is a day ahead of the browser's. */
+const AHEAD = 24 * 60 * MINUTE;
 
 /** How long the nth refresh takes to the server, and its answer back. */
 type Link = [there: number, back: number][];
@@ -41,13 +43,15 @@ function world(link: Link) {
           accessToken: `at-${given}`,
           accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * MINUTE),
           sessionId: "s1",
-          me: { user: { id: "alice" } },
+          me: { user: { id: "alice" }, serverTime: timestampFromMs(Date.now() + AHEAD) },
         });
       },
     }),
   );
+  /** What each tab was told of the server's time: how far it is ahead of this device's. */
+  const clocks: number[][] = [];
   /** Tabs that share turns and news as those of one browser do; without them where it has none. */
-  const tabs = (count: number, shared: boolean) => {
+  const tabs = (count: number, shared: boolean, heardAfterMs = 0) => {
     const listeners = new Map<number, (answer: SessionAnswer) => void>();
     let last: Promise<unknown> = Promise.resolve();
     return Array.from({ length: count }, (_, at) => {
@@ -58,17 +62,30 @@ function world(link: Link) {
           return mine;
         },
         tell: (answer) => {
-          for (const [to, listener] of listeners) if (to !== at) listener(answer);
+          const hear = () => {
+            for (const [to, listener] of listeners) if (to !== at) listener(answer);
+          };
+          // A tab in the background may hear of it when it is looked at again.
+          if (heardAfterMs > 0) setTimeout(hear, heardAfterMs);
+          else hear();
         },
         hear: (listener) => {
           listeners.set(at, listener);
           return () => listeners.delete(at);
         },
       };
-      return new Session(transport, undefined, undefined, shared ? browser : undefined);
+      const told: number[] = [];
+      clocks[at] = told;
+      return new Session(
+        transport,
+        undefined,
+        undefined,
+        shared ? browser : undefined,
+        (serverMs, deviceMs = Date.now()) => told.push(serverMs - deviceMs),
+      );
     });
   };
-  return { server, tabs, cookie: () => cookie };
+  return { server, tabs, clocks, cookie: () => cookie };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -165,6 +182,16 @@ it("goes on with what another tab was given, without asking", async () => {
   expect(await Promise.all(both)).toEqual([true, true]);
   expect(server.asked).toEqual([1]);
   expect(second!.peekAccessToken()).toBe("at-2");
+});
+
+it("learns what time it is on the server from what another tab was given, however late it hears of it", async () => {
+  const { server, tabs, clocks } = world([]);
+  const pages = tabs(2, true, 5 * MINUTE);
+  for (const page of pages) void page.restore();
+  await vi.advanceTimersByTimeAsync(6 * MINUTE);
+  expect(server.asked).toHaveLength(2);
+  // Each by the other's answer: its own are the client's to tell of.
+  expect(clocks).toEqual([[AHEAD], [AHEAD]]);
 });
 
 it("does not take the tokens of another session, nor sign a signed-out tab in", async () => {

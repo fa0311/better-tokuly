@@ -49,7 +49,8 @@ it("asks for a token and sends each write with it", async () => {
   const { asked, fetch } = server({ accessToken: "at", sessionId: "s1" });
   const { told, session } = pages();
   expect(await inPlaceOfPages(fetch, session).sendLate(late)).toBe(true);
-  expect(told).toEqual([{ accessToken: "at", sessionId: "s1" }]);
+  // With when it came: the pages learn by it what time it is on the server.
+  expect(told).toEqual([{ accessToken: "at", sessionId: "s1", cameAtMs: expect.any(Number) }]);
   expect(asked).toEqual([
     [RENEWAL, null],
     ["/api/tokuly.engagement.v1.EngagementService/Like", "Bearer at"],
@@ -92,7 +93,7 @@ it("asks once for a page that went on waiting here and then left its writes", as
   const url = `https://tokuly.test${RENEWAL}`;
   const answer = renew({ url, headers: first!.headers, sessionId: "s1" });
   expect(await sendLate(late)).toBe(true);
-  expect(await answer).toEqual({ accessToken: "at", sessionId: "s1" });
+  expect(await answer).toMatchObject({ accessToken: "at", sessionId: "s1" });
   expect(told).toHaveLength(1);
   expect(asked.filter(([path]) => path === RENEWAL)).toHaveLength(1);
 });

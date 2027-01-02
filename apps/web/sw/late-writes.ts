@@ -34,7 +34,8 @@ export function inPlaceOfPages(fetch: typeof globalThis.fetch, browser: BrowserS
         said.set("content-type", "application/json");
         const response = await fetch(url, { method: "POST", headers: said, body: "{}" });
         if (!response.ok) return;
-        answer = (await response.json()) as SessionAnswer;
+        const cameAtMs = Date.now();
+        answer = { ...((await response.json()) as SessionAnswer), cameAtMs };
         if (answer.accessToken) browser.tell(answer);
       });
     } finally {

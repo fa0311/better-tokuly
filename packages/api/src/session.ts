@@ -9,6 +9,7 @@ import {
   type Me,
 } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { untilNextTry } from "./reach.js";
+import { timeOfAnswer } from "./server-time.js";
 import { toMillis } from "./time.js";
 import { versionMismatch } from "./version.js";
 
@@ -146,7 +147,15 @@ export interface BrowserSession {
 export interface SessionAnswer {
   accessToken?: string;
   sessionId?: string;
+  /**
+   * When it came, by the clock of this device, in milliseconds: with the server's own time in it that says how far the
+   * two are apart, also to a tab that hears of it much later.
+   */
+  cameAtMs?: number;
 }
+
+/** Is told what time it is on the server, in milliseconds, and what this device's clock said then (now, unless given). */
+export type ServerTimeListener = (serverMs: number, deviceMs?: number) => void;
 
 /**
  * How `restore()` waits on a rate limit: `unnamed` when the server names no
@@ -279,12 +288,14 @@ export class Session {
    *   not recurse into itself).
    * @param owed For a client without a `store`.
    * @param browser For a client whose session others of the same browser refresh too.
+   * @param onServerTime Is told the time of an answer another of them was given; the client tells of its own.
    */
   constructor(
     transport: Transport,
     private readonly store?: RefreshTokenStore,
     private readonly owed?: OwedSignOut,
     private readonly browser?: BrowserSession,
+    private readonly onServerTime?: ServerTimeListener,
   ) {
     this.auth = createClient(AuthService, transport);
     browser?.hear((answer) => this.adoptOfAnother(answer));
@@ -389,6 +400,9 @@ export class Session {
     const response = fromJson(AuthResponseSchema, answer as JsonValue, {
       ignoreUnknownFields: true,
     });
+    const serverMs = timeOfAnswer(response);
+    if (serverMs !== undefined && answer.cameAtMs !== undefined)
+      this.onServerTime?.(serverMs, answer.cameAtMs);
     await this.adoptUnlessOver(response, this.signOuts, this.signIns);
   }
 
@@ -644,6 +658,7 @@ export class Session {
         return false;
       }
       const response = await this.requestTokens(refreshToken);
+      const cameAtMs = Date.now();
       if (superseded()) return this.peekAccessToken() !== null;
       if (this.signedOutOnDevice()) return false;
       if (response.mfaRequired) {
@@ -651,7 +666,11 @@ export class Session {
         return false;
       }
       const adopted = await this.adoptUnlessOver(response, signOuts, signIns);
-      if (adopted) this.browser?.tell(toJson(AuthResponseSchema, response) as SessionAnswer);
+      if (adopted)
+        this.browser?.tell({
+          ...(toJson(AuthResponseSchema, response) as SessionAnswer),
+          cameAtMs,
+        });
       return adopted;
     } catch (error) {
       // Signed out meanwhile: the answer is about a session that is gone here.
