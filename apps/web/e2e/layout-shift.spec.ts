@@ -602,7 +602,7 @@ test("a list that failed is read again with nothing under it in sight, and pushe
   // What was pressed stays where it is, busy.
   await expect(page.getByRole("alert").first()).toBeVisible();
   release();
-  await expect(page.getByTestId("session-row")).toBeVisible();
+  await expect(page.getByTestId("session-row").first()).toBeVisible();
   await expect(under).toBeVisible();
 });
 
