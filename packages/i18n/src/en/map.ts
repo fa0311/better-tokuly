@@ -583,8 +583,8 @@ export default {
     resolved: "SOS ended. Glad you are safe!",
     friendActive: "{{name}} sent an SOS!",
     since: "since {{age}}",
-    friendTriggered: "🚨 SOS from {{name}}! Check the map",
-    friendResolved: "{{name}}'s SOS is resolved",
+    friendTriggered: "🆘 {{name}} sent an SOS",
+    friendResolved: "{{name}}'s SOS was resolved",
   },
   shares: {
     title: "Share by link",

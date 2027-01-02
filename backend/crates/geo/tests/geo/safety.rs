@@ -376,7 +376,9 @@ async fn an_sos_shows_the_people_alerted_the_precise_pin_until_it_is_resolved() 
         (urgent[0].data["urgent"].as_bool(), urgent[0].data["body"]["ja"].as_str()),
         (Some(true), Some("助けて"))
     );
-    assert!(urgent[0].data["title"]["ja"].as_str().unwrap().contains("SOS"));
+    let name = &sos.user.as_option().unwrap().display_name;
+    assert_eq!(urgent[0].data["title"]["ja"], format!("🆘 {name}さんからSOS！"));
+    assert_eq!(urgent[0].data["title"]["en"], format!("🆘 {name} sent an SOS"));
     assert!(ctx.notifications_for(mio.id, "geo.sos").await.is_empty());
     let events = pushes(&mut rens, QUIET).await;
     let pushed = events
@@ -438,6 +440,7 @@ async fn an_sos_shows_the_people_alerted_the_precise_pin_until_it_is_resolved() 
     let over = ctx.notifications_for(ren.id, "geo.sos_resolved").await;
     assert_eq!(over.len(), 1);
     assert_eq!(over[0].data["path"], format!("/map?friend={}", aoi.id));
+    assert_eq!(over[0].data["title"]["ja"], format!("{name}さんのSOSは解除されたよ"));
     assert!(active_sos(&ctx, &aoi).await.mine.as_option().is_none() && active_sos(&ctx, &ren).await.friends.is_empty());
     resolve(&aoi, &sos.id).await.unwrap(); // resolving twice is fine
 }

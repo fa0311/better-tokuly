@@ -33,7 +33,7 @@ export function IconButton({
   look?: keyof typeof LOOKS;
   testID?: string;
   disabled?: boolean;
-  /** Whether it is offered is not known yet: its room is kept. */
+  /** Not offered, or not known yet whether it is: its room is kept. */
   hidden?: boolean;
   /** Why it cannot be done now: it stays where it is, dimmed, and says so when it is pressed. */
   refused?: string;

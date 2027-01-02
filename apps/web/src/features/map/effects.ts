@@ -34,8 +34,12 @@ export function onNews(board: (news: MapNews) => void): () => void {
   return () => void boards.delete(board);
 }
 
-/** Says what happened to somebody on the map: on the open map, and in a toast where there is none (the deck). */
-export function sayNews(news: MapNews): void {
-  if (boards.size === 0) tell(news);
+/**
+ * Says what happened to somebody on the map: on the open map, which shows the rest of it, and in a toast
+ * with the way there where there is none (the deck).
+ */
+export function sayNews(news: MapNews, open: (path: string) => void): void {
+  const { path } = news;
+  if (boards.size === 0) tell(news, { step: path ? () => open(path) : undefined });
   for (const board of boards) board(news);
 }

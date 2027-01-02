@@ -44,6 +44,7 @@ import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { ChannelForm } from "./channel-form";
 import { ChannelNoteTools } from "./channel-note-tools";
+import { composeHref } from "./compose-href";
 import { asAccount } from "./data";
 import { NoteList } from "./note-list";
 
@@ -234,9 +235,8 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
-  useCreateSubject(() =>
-    signedIn && channel.data && !channel.data.archived ? { note: { channel: channelId } } : {},
-  );
+  const canPost = signedIn && channel.data !== undefined && !channel.data.archived;
+  useCreateSubject(() => (canPost ? { note: { channel: channelId } } : {}));
   const onward = (
     <Button onPress={() => router.replace("/notes/channels")}>{t("backToList")}</Button>
   );
@@ -286,9 +286,19 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
         query={timeline}
         empty={
           <EmptyState
-            emoji="🫧"
+            emoji="🌱"
             title={t("timelineEmpty")}
-            body={data.archived ? undefined : t("timelineEmptyBody")}
+            body={canPost ? t("timelineEmptyBody") : undefined}
+            action={
+              canPost ? (
+                <Button
+                  testID="channel-post"
+                  onPress={() => router.push(composeHref({ channel: channelId }))}
+                >
+                  {t("post")}
+                </Button>
+              ) : undefined
+            }
           />
         }
         refreshing={pull.refreshing}

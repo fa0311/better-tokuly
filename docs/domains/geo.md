@@ -68,7 +68,9 @@ their ghost rule.
   alerted get the precise live pin whatever the rules say, until it is resolved or times out. Both apps read the running
   ones through `@tokuly/core/map` (`sosTold`: a pushed one shows from what was pushed, without a second request) and
   give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push
-  opens `/map?sos=<id>`.
+  opens `/map?sos=<id>`. It is told in one wording, with who sent it, what they wrote and the way to them: the server's
+  (`geo.sos.*` of `backend/crates/core/locales`: the push, the inbox, the web's toast) and the apps' (`sos.*` of the
+  `map` strings) are one text, which a test holds.
 - On Android a home-screen widget shows up to four friends as the map draws them (favourites first, then the closest),
   and nobody while the viewer does not share from the phone; a tap opens the friend on the map
   ([`apps/mobile/README.md`](../../apps/mobile/README.md#the-home-screen-widget)).

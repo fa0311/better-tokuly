@@ -292,6 +292,19 @@ describe("a watch party's room", () => {
     expect(mockHoldFilm).toHaveBeenLastCalledWith(mockPlayer, null);
   });
 
+  it("has room for changing the video before this member may: what is beside it keeps its place", async () => {
+    account();
+    await join();
+    const change = () => screen.getByTestId("party-change-video", { includeHiddenElements: true });
+    expect(change()).toBeDisabled();
+    await push({
+      case: "partyMemberUpdated",
+      value: create(video.PartyMemberSchema, { ...me, role: video.PartyRole.COHOST }),
+    });
+    await waitFor(() => expect(change()).toBeEnabled());
+    expect(screen.getByTestId("party-change-video")).toBeOnTheScreen();
+  });
+
   it("tells the party when the host pauses, and not when the host's player waits for data", async () => {
     const calls = account(host);
     await join();

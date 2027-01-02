@@ -1854,7 +1854,7 @@ test("a friend's SOS shows as a banner that leads to them", async ({ page, me, r
   await openMap(page);
   await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "たすけて" }, aoi);
   const banner = page.getByTestId("sos-friend");
-  await expect(banner).toContainText("AoiがSOSを出してる！");
+  await expect(banner).toContainText("AoiさんがSOSを出してる！");
   await expect(banner).toContainText("たすけて");
   await banner.click();
   await expect(
@@ -2028,7 +2028,7 @@ test("a friend's SOS sent before the connection is up shows without waiting", as
 
   gate.release();
   // The first Welcome reads again.
-  await expect(page.getByTestId("sos-friend")).toContainText("AoiがSOSを出してる！");
+  await expect(page.getByTestId("sos-friend")).toContainText("AoiさんがSOSを出してる！");
   await expect(page.getByTestId("sos-friend")).toContainText("まってて");
 });
 

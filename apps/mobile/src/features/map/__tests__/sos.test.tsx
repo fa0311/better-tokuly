@@ -130,7 +130,7 @@ describe("a friend's SOS", () => {
     await push(theirs);
     await waitFor(() => expect(screen.getByTestId("sos-friend")).toBeOnTheScreen());
     expect(screen.getByTestId("sos-friend")).toHaveTextContent(
-      /あおいがSOSを出してる！.*道にまよった/,
+      /あおいさんがSOSを出してる！.*道にまよった/,
     );
     expect(screen.getByTestId("map-status").props.style).toEqual(room);
 
@@ -146,7 +146,7 @@ describe("a friend's SOS", () => {
     mockGetActiveSos.mockResolvedValue(running());
     await push(create(geo.SosSchema, { ...theirs, resolvedAt: timestampFromMs(Date.now()) }));
     await waitFor(() => expect(screen.queryByTestId("sos-friend")).toBeNull());
-    expect(screen.getByTestId("sos-answer")).toHaveTextContent(/あおいのSOSは解決したよ/);
+    expect(screen.getByTestId("sos-answer")).toHaveTextContent(/あおいさんのSOSは解除されたよ/);
 
     // They need help again while the card is open: it does not go on saying that all is well.
     const again = create(geo.SosSchema, { ...theirs, id: "s3", message: "まだこわい" });
@@ -154,7 +154,7 @@ describe("a friend's SOS", () => {
     await push(again);
     await waitFor(() =>
       expect(screen.getByTestId("sos-answer")).toHaveTextContent(
-        /あおいがSOSを出してる！.*まだこわい/,
+        /あおいさんがSOSを出してる！.*まだこわい/,
       ),
     );
   });

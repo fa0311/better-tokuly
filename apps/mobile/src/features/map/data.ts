@@ -26,6 +26,7 @@ import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
 import { useHeld } from "#/components/held";
 import { nameAsGiven, useNameOf } from "#/components/identity";
+import { openHref } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
@@ -181,7 +182,8 @@ export function useMapSync(): void {
       if (frame.topic || frame.body.case !== "geo") return;
       const news = geoEventTold(queryClient, frame.body.value, myId, words);
       if (!news) return;
-      tell(news);
+      const { path } = news;
+      tell(news, { step: path ? () => openHref(path) : undefined });
       if (news.effect) emitEffect(news.effect);
     });
     client.start();

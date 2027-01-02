@@ -180,6 +180,15 @@ export function PartyRoomView({
         count={t("party.watching", { count: party.memberCount })}
         actions={
           <View className="flex-row items-center">
+            {/* First, and in its room before it is offered: whoever becomes the host sees nothing move. */}
+            <IconButton
+              testID="party-change-video"
+              look="bar"
+              icon={<ListVideo size={22} color={colors.ink} />}
+              label={t("party.change.title")}
+              hidden={!canControl}
+              onPress={() => setChanging(true)}
+            />
             <IconButton
               testID="party-invite"
               look="bar"
@@ -187,15 +196,6 @@ export function PartyRoomView({
               label={t("party.invite.action")}
               onPress={() => setInviting(true)}
             />
-            {canControl && (
-              <IconButton
-                testID="party-change-video"
-                look="bar"
-                icon={<ListVideo size={22} color={colors.ink} />}
-                label={t("party.change.title")}
-                onPress={() => setChanging(true)}
-              />
-            )}
             <IconButton
               testID="party-menu"
               look="bar"

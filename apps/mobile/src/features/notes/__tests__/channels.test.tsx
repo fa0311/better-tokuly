@@ -48,7 +48,7 @@ const games = create(notes.NoteChannelSchema, {
 const note = create(notes.NoteSchema, { id: "n1", text: "今日なにする？" });
 
 /** One account's channel service; every write is listed. */
-function channelsOf(channel = games) {
+function channelsOf(channel = games, posted = [note]) {
   const written: { name: string; request: unknown }[] = [];
   const client = {
     service: () => ({
@@ -59,7 +59,10 @@ function channelsOf(channel = games) {
       getProfile: async () => {
         throw new ConnectError("no", Code.NotFound, { "x-tokuly-error": "USER_NOT_FOUND" });
       },
-      getChannelTimeline: async () => ({ entries: [{ note }], pinnedNotes: [] }),
+      getChannelTimeline: async () => ({
+        entries: posted.map((each) => ({ note: each })),
+        pinnedNotes: [],
+      }),
       followChannel: async (request: unknown) => {
         written.push({ name: "follow", request });
         return { channel: create(notes.NoteChannelSchema, { ...games, following: true }) };
@@ -115,6 +118,20 @@ describe("note channels", () => {
     await screen.findByTestId("channel-screen");
     expect(titleOfHeader()).toBe("放課後ゲーム部");
     expect(screen.queryByTestId("channel-settings-open")).toBeNull();
+  });
+
+  it("offers to post into a channel nobody has posted in, where it is open to that", async () => {
+    channelsOf(games, []);
+    await show(<ChannelScreen channelId="ch1" />);
+    await fireEvent.press(await screen.findByText("このトピックに投稿"));
+    expect(router.push).toHaveBeenCalledWith("/notes/compose?channel=ch1");
+  });
+
+  it("offers no post into an empty channel that is closed", async () => {
+    channelsOf(create(notes.NoteChannelSchema, { ...games, archived: true }), []);
+    await show(<ChannelScreen channelId="ch1" />);
+    expect(await screen.findByText("まだノートがないよ")).toBeTruthy();
+    expect(screen.queryByTestId("channel-post")).toBeNull();
   });
 
   it("follows a channel and posts into it", async () => {

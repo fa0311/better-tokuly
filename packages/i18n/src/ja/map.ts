@@ -552,10 +552,10 @@ export default {
     activeBody: "{{count}}人のともだちに正確な現在地を共有中",
     resolve: "もう大丈夫",
     resolved: "SOSを解除したよ。無事でよかった！",
-    friendActive: "{{name}}がSOSを出してる！",
+    friendActive: "{{name}}さんがSOSを出してる！",
     since: "{{age}}から",
-    friendTriggered: "🚨 {{name}}からSOS！マップで場所を確認してね",
-    friendResolved: "{{name}}のSOSは解決したよ",
+    friendTriggered: "🆘 {{name}}さんからSOS！",
+    friendResolved: "{{name}}さんのSOSは解除されたよ",
   },
   shares: {
     title: "リンクで共有",

@@ -411,7 +411,7 @@ impl Geo {
             let notification = NotificationRequest::new(
                 *recipient,
                 "geo.sos_resolved",
-                Localized::new(format!("{name}さんのSOSは解除されたよ"), format!("{name}'s SOS was resolved")),
+                Localized::of("geo.sos.resolved", &[("name", &name)]),
                 Localized::default(),
                 tokuly_core::pages::map_friend(row.user_id),
             )
@@ -769,16 +769,12 @@ impl SafetyService for Geo {
                     ..Default::default()
                 });
             };
-            let body = if message.is_empty() {
-                Localized::new("タップして、いまいる場所を確認して！", "Tap to see where they are")
-            } else {
-                Localized::same(message)
-            };
+            let body = if message.is_empty() { Localized::of("geo.sos.where", &[]) } else { Localized::same(message) };
             for recipient in &row.notify_user_ids {
                 let notification = NotificationRequest::new(
                     *recipient,
                     "geo.sos",
-                    Localized::new(format!("🆘 {name}さんからSOS！"), format!("🆘 {name} sent an SOS")),
+                    Localized::of("geo.sos.sent", &[("name", &name)]),
                     body.clone(),
                     tokuly_core::pages::map_sos(row.id),
                 )

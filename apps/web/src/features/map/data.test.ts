@@ -18,7 +18,7 @@ function reading<T>(queryClient: QueryClient, key: readonly unknown[]) {
 }
 
 const push = (queryClient: QueryClient, event: geo.GeoEvent["event"]) =>
-  applyGeoEvent(queryClient, create(geo.GeoEventSchema, { event }), "me");
+  applyGeoEvent(queryClient, create(geo.GeoEventSchema, { event }), "me", () => {});
 
 // Where friends are: what a read made before a push must not bring back.
 const gathering = create(geo.GatheringSchema, {

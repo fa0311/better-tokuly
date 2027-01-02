@@ -56,6 +56,12 @@ impl Localized {
         Self { ja: text.clone(), en: text }
     }
 
+    /// A line of the server's catalogs (`locales/<language>.json`), which the apps may say too.
+    pub fn of(key: &str, values: &[(&str, &str)]) -> Self {
+        let text = |language| crate::server_locale::catalog(language).format(key, values);
+        Self { ja: text("ja"), en: text("en") }
+    }
+
     pub fn pick(&self, locale: &str) -> &str {
         if crate::language::is_japanese(locale) || self.en.is_empty() { &self.ja } else { &self.en }
     }

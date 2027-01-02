@@ -29,3 +29,14 @@ describe.each([
     expect(Object.fromEntries(named)).toEqual(kinds);
   });
 });
+
+// A friend's SOS reads the same in the push and the inbox, which the server writes, and where the apps say it.
+it.each([
+  ["ja", ja.map],
+  ["en", en.map],
+] as const)("the words for a friend's SOS in %s are the apps'", (language, { sos }) => {
+  const server = serverWords(language);
+  const ours = (text: string) => text.replaceAll("{{", "{").replaceAll("}}", "}");
+  expect(server["geo.sos.sent"]).toBe(ours(sos.friendTriggered));
+  expect(server["geo.sos.resolved"]).toBe(ours(sos.friendResolved));
+});

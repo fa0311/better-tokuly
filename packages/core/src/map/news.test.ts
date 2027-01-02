@@ -49,12 +49,13 @@ describe("what is said of a pushed event", () => {
   });
 
   it("is a friend's SOS as an alarm, its end, and never my own", () => {
-    const sos = (id: string, over = false) =>
+    const sos = (id: string, over = false, message = "道にまよった") =>
       told({
         case: "sosUpdated",
         value: create(geo.SosSchema, {
           id: "s",
           user: { ...AOI, id },
+          message,
           resolvedAt: over ? timestampFromMs(1) : undefined,
         }),
       });
@@ -62,7 +63,11 @@ describe("what is said of a pushed event", () => {
       tone: "failed",
       staysMs: 15_000,
       text: "sos.friendTriggered Aoi",
+      detail: "道にまよった",
+      step: "actions.showOnMap",
+      path: "/map?sos=s",
     });
+    expect(sos("aoi", false, "")?.detail).toBeUndefined();
     expect(sos("aoi", true)).toMatchObject({ tone: "told", text: "sos.friendResolved Aoi" });
     expect(sos("me")).toBeUndefined();
   });

@@ -77,6 +77,9 @@ export function footprintsOf({
   return panel === "turf" ? "all" : undefined;
 }
 
+/** The map at whoever sent this SOS, as its push opens it. */
+export const sosPath = (sosId: string): string => `/map?sos=${encodeURIComponent(sosId)}`;
+
 /** The map at a drop. */
 export const dropPath = (dropId: string): string => `/map?drop=${encodeURIComponent(dropId)}`;
 
