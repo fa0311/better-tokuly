@@ -26,5 +26,6 @@ mod short_of_a_clip_on_map;
 mod stamp_sales_migrations;
 mod stream_keys;
 mod video_poster_migrations;
+mod waiting_addresses_migration;
 mod wheres;
 mod withdrawn_uploads_migrations;
