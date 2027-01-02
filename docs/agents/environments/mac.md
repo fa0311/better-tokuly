@@ -71,6 +71,11 @@ in the Linux container, is not here. Under a keepalive of yours the servers an a
 emulators and the adb server stay. While one runs, `--start` hands over to a new one that it starts itself, so an agent
 may restart it.
 
+It also outlasts a logout, and goes on starting servers, but what it starts then has no desktop session: an emulator draws
+with the software renderer, and a Metro with `--watch` ends with `EMFILE`, since macOS tells of changed files only inside a
+session. A new one that it hands over to has none either. So after a logout, in a terminal of your own:
+`keepalive.sh --stop`, then `--start`; the servers stay meanwhile.
+
 `keepalive.sh --at-login` also starts it at every login, as the launchd agent `app.tokuly.keepalive`; `--no-login` takes
 that back. It is for a Mac that is there for development: on one that someone also uses for other things, all of this
 would run whenever they log in, so start it by hand.
@@ -107,8 +112,8 @@ with it by themselves ([`linux.md`](linux.md#after-the-container-is-recreated)).
   32 GB there are for us, its 6.2 do not fit. In half an hour of six checkouts' work three ran at 77 of 85 looks, and a fourth would have fitted at 5.
   Every run finds one [in the same state](linux.md#the-state-of-an-emulator), whatever the run before did.
 - **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU, which macOS lends to a desktop
-  session only. Where nobody is logged in at the desktop, or the agents were started over SSH (`launchctl managername` says
-  another word than `Aqua`), `android.sh` starts it with the software renderer. The debug build is
+  session only. Where nobody is logged in at the desktop, or what starts it came over SSH (`launchctl managername` says
+  another word than `Aqua`) or is a keepalive from before a [logout](#every-day), it draws with the software renderer. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before
   Gradle, or it builds without the machine's limits. That line also points `adb` at an emulator, so a phone on the
