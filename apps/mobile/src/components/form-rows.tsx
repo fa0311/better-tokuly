@@ -34,16 +34,14 @@ export function SwitchRow({
         <ShortText className="text-base font-bold text-ink">{label}</ShortText>
         {hint && <Text className="text-xs text-ink-soft">{hint}</Text>}
       </View>
-      {/* Only the switch fades, as on the web: the words say why it cannot be turned. */}
-      <View className={disabled ? "opacity-50" : ""}>
-        <Switch
-          testID={testID}
-          accessibilityLabel={label}
-          value={value}
-          disabled={disabled}
-          onValueChange={onChange}
-        />
-      </View>
+      {/* The switch fades by itself, as on the web: the words say why it cannot be turned. */}
+      <Switch
+        testID={testID}
+        accessibilityLabel={label}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+      />
     </View>
   );
 }

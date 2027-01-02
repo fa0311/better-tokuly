@@ -14,7 +14,7 @@ export function PostSwitch({
   onChange,
   disabled = false,
   dark = false,
-  seen = disabled ? "opacity-50" : "",
+  hidden = false,
   testID,
 }: {
   icon: LucideIcon;
@@ -27,14 +27,15 @@ export function PostSwitch({
   disabled?: boolean;
   /** Over a picture. */
   dark?: boolean;
-  seen?: string;
+  /** Its room alone: whether it is offered is still being read. */
+  hidden?: boolean;
   testID: string;
 }) {
   const { colors } = useTheme();
   return (
     // Drawn by hand: the switch of a composer.
     <View
-      className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-3 py-1 ${dark ? "border border-white/25 bg-black/55" : "bg-surface-2"} ${seen}`}
+      className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-3 py-1 ${dark ? "border border-white/25 bg-black/55" : "bg-surface-2"} ${hidden ? "opacity-0" : ""}`}
     >
       <Icon size={20} color={dark ? "#ffffff" : colors["word-coral"]} />
       <View className="flex-1">
@@ -46,6 +47,7 @@ export function PostSwitch({
           {hint}
         </SteadyText>
       </View>
+      {/* As in a `SwitchRow`, it fades by itself: the words say why it is off. */}
       <Switch
         testID={testID}
         accessibilityLabel={label}
