@@ -8,6 +8,7 @@ mod custom_reactions;
 mod interactions;
 mod lifecycle;
 mod links;
+mod many_takedowns;
 mod moderation;
 mod reader_counts;
 mod restores;

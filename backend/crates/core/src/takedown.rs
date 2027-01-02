@@ -308,6 +308,7 @@ impl Subjects {
 struct ForeignKey {
     child: String,
     column: String,
+    column_type: String,
     parent: String,
     parent_column: String,
     /// `c` CASCADE, `n` SET NULL, anything else refuses.
@@ -323,7 +324,8 @@ struct Schema {
 impl Schema {
     async fn load(conn: &mut PgConnection) -> AppResult<Self> {
         let keys = sqlx::query_as(
-            "SELECT c.conrelid::regclass::text AS child, a.attname::text AS column, c.confrelid::regclass::text AS parent,
+            "SELECT c.conrelid::regclass::text AS child, a.attname::text AS column,
+                    format_type(a.atttypid, a.atttypmod) AS column_type, c.confrelid::regclass::text AS parent,
                     p.attname::text AS parent_column, c.confdeltype::text AS on_delete
              FROM pg_constraint c
              JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
@@ -564,8 +566,8 @@ async fn share(conn: &mut PgConnection, id: Uuid, subject: (i32, Uuid)) -> AppRe
     .await?;
     let Some(other) = other else { return Ok(false) };
     sqlx::query(
-        "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data, visited)
-         SELECT $1, domain, depth, table_name, row_key, is_link, data, visited FROM content_takedown_rows
+        "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data)
+         SELECT $1, domain, depth, table_name, row_key, is_link, data FROM content_takedown_rows
          WHERE action_id = $2 ORDER BY id",
     )
     .bind(id)
@@ -637,6 +639,8 @@ async fn copy(
 ) -> AppResult<()> {
     let mut subjects = vec![(subject.0, vec![subject.1])];
     let mut depth = 0;
+    // The newest row of each table that was looked at for subjects.
+    let mut seen: HashMap<&str, i64> = HashMap::new();
     while let Some((kind, ids)) = subjects.pop() {
         for kept in tables {
             let condition = match kept.belongs {
@@ -667,16 +671,18 @@ async fn copy(
         // Subjects found on the way, once each: those whose own turn has not come.
         for kept in tables {
             let Some(is) = kept.rows_are else { continue };
-            let found: Vec<Uuid> = sqlx::query_scalar(
-                "UPDATE content_takedown_rows SET visited = true
-                 WHERE action_id = $1 AND table_name = $2 AND NOT is_link AND NOT visited
-                 RETURNING (data ->> 'id')::uuid",
+            let seen = seen.entry(kept.table).or_default();
+            let new: Vec<(i64, Uuid)> = sqlx::query_as(
+                "SELECT id, (data ->> 'id')::uuid FROM content_takedown_rows
+                 WHERE action_id = $1 AND table_name = $2 AND NOT is_link AND id > $3",
             )
             .bind(action_id)
             .bind(kept.table)
+            .bind(*seen)
             .fetch_all(&mut *conn)
             .await?;
-            let found: Vec<Uuid> = found.into_iter().filter(|id| *id != subject.1).collect();
+            *seen = new.iter().map(|(row, _)| *row).max().unwrap_or(*seen);
+            let found: Vec<Uuid> = new.into_iter().map(|(_, id)| id).filter(|id| *id != subject.1).collect();
             if !found.is_empty() {
                 subjects.push((is as i32, found));
             }
@@ -1124,6 +1130,11 @@ async fn rows_of(conn: &mut PgConnection, action_id: Uuid, domain: Option<&str>)
 /// References that are emptied where the content goes (the reply that a reply
 /// answers), between what this takedown took and what others keep: each side has
 /// them, so they are there again whichever comes back last.
+///
+/// The statistics know nothing of the rows this takedown has just copied, and a
+/// join with them may be planned as if there were one: it then goes through what
+/// the others keep once per row. So its rows are read first, and the others are
+/// asked for all of them at once, which each plan does in one go.
 async fn keep_references(conn: &mut PgConnection, schema: &Schema, action_id: Uuid) -> AppResult<()> {
     let tables: BTreeSet<String> = sqlx::query_scalar(
         "SELECT DISTINCT table_name FROM content_takedown_rows WHERE action_id = $1 AND NOT is_link",
@@ -1134,43 +1145,121 @@ async fn keep_references(conn: &mut PgConnection, schema: &Schema, action_id: Uu
     .into_iter()
     .collect();
     for key in schema.keys.iter().filter(|key| key.on_delete == "n") {
-        let ForeignKey { child, column, parent, parent_column, .. } = key;
-        let Some(primary) = schema.primary.get(child) else { continue };
-        // Emptied before this one came, by a takedown that has the reference.
-        if tables.contains(child) {
-            let same: Vec<String> = primary.iter().map(|c| format!("l.data -> '{c}' = r.data -> '{c}'")).collect();
-            let sql = format!(
-                "UPDATE content_takedown_rows r SET data = r.data || jsonb_build_object($3, l.data -> $3)
-                 FROM content_takedown_rows l
-                 WHERE r.action_id = $1 AND r.table_name = $2 AND NOT r.is_link AND r.data ->> $3 IS NULL
-                   AND l.action_id <> $1 AND l.table_name = $2 AND l.is_link AND l.data ->> $3 IS NOT NULL AND {}",
-                same.join(" AND "),
-            );
-            sqlx::query(AssertSqlSafe(sql)).bind(action_id).bind(child).bind(column).execute(&mut *conn).await?;
+        let Some(primary) = schema.primary.get(&key.child) else { continue };
+        if tables.contains(&key.child) {
+            fill_emptied(&mut *conn, key, action_id).await?;
         }
-        // From what is away already, which would come back without it.
-        if tables.contains(parent) {
-            let columns: BTreeSet<&str> = primary.iter().chain([column]).map(String::as_str).collect();
-            let pairs: Vec<String> = columns.iter().map(|column| format!("'{column}', r.data -> '{column}'")).collect();
-            let sql = format!(
-                "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data)
-                 SELECT DISTINCT ON (r.row_key) $1, p.domain, p.depth, $2, $3 || r.row_key, true, jsonb_build_object({})
-                 FROM content_takedown_rows p JOIN content_takedown_rows r ON r.data ->> $3 = p.data ->> $5
-                 WHERE p.action_id = $1 AND p.table_name = $4 AND NOT p.is_link
-                   AND r.action_id <> $1 AND r.table_name = $2 AND NOT r.is_link
-                 ORDER BY r.row_key ON CONFLICT DO NOTHING",
-                pairs.join(", "),
-            );
-            sqlx::query(AssertSqlSafe(sql))
-                .bind(action_id)
-                .bind(child)
-                .bind(column)
-                .bind(parent)
-                .bind(parent_column)
-                .execute(&mut *conn)
-                .await?;
+        if tables.contains(&key.parent) {
+            link_kept(&mut *conn, key, primary, action_id).await?;
         }
     }
+    Ok(())
+}
+
+/// Emptied before this takedown came, by one that has the reference.
+async fn fill_emptied(conn: &mut PgConnection, key: &ForeignKey, action_id: Uuid) -> AppResult<()> {
+    // The key of a reference names the column, then the row that lost it.
+    let emptied: HashMap<String, i64> = sqlx::query_as(
+        "SELECT $3 || row_key, id FROM content_takedown_rows
+         WHERE action_id = $1 AND table_name = $2 AND NOT is_link AND data ->> $3 IS NULL",
+    )
+    .bind(action_id)
+    .bind(&key.child)
+    .bind(&key.column)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    if emptied.is_empty() {
+        return Ok(());
+    }
+    let keys: Vec<&str> = emptied.keys().map(String::as_str).collect();
+    let kept: Vec<(String, serde_json::Value)> = sqlx::query_as(
+        "SELECT DISTINCT ON (row_key) row_key, data -> $3 FROM content_takedown_rows
+         WHERE is_link AND row_key = ANY($4) AND table_name = $2 AND action_id <> $1 AND data ->> $3 IS NOT NULL
+         ORDER BY row_key, id",
+    )
+    .bind(action_id)
+    .bind(&key.child)
+    .bind(&key.column)
+    .bind(keys)
+    // Planned for these keys, not for any number of them.
+    .persistent(false)
+    .fetch_all(&mut *conn)
+    .await?;
+    let (ids, values): (Vec<i64>, Vec<serde_json::Value>) =
+        kept.into_iter().filter_map(|(row_key, value)| Some((*emptied.get(&row_key)?, value))).unzip();
+    sqlx::query(
+        "UPDATE content_takedown_rows r SET data = r.data || jsonb_build_object($1::text, k.value)
+         FROM unnest($2::bigint[], $3::jsonb[]) AS k(id, value) WHERE r.id = k.id",
+    )
+    .bind(&key.column)
+    .bind(ids)
+    .bind(values)
+    .persistent(false)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// From what is away already, which would come back without it.
+async fn link_kept(conn: &mut PgConnection, key: &ForeignKey, primary: &[String], action_id: Uuid) -> AppResult<()> {
+    let ForeignKey { child, column, parent, parent_column, .. } = key;
+    let taken: HashMap<String, (String, i32)> = sqlx::query_as::<_, (String, String, i32)>(
+        "SELECT data ->> $3, domain, depth FROM content_takedown_rows
+         WHERE action_id = $1 AND table_name = $2 AND NOT is_link AND data ->> $3 IS NOT NULL",
+    )
+    .bind(action_id)
+    .bind(parent)
+    .bind(parent_column)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|(value, domain, depth)| (value, (domain, depth)))
+    .collect();
+    if taken.is_empty() {
+        return Ok(());
+    }
+    let values: Vec<&str> = taken.keys().map(String::as_str).collect();
+    let columns: BTreeSet<&str> = primary.iter().chain([column]).map(String::as_str).collect();
+    let pairs: Vec<String> = columns.iter().map(|column| format!("'{column}', data -> '{column}'")).collect();
+    // The column is written out: that is how an index has it (`content_takedown_rows_reply_to`).
+    let sql = format!(
+        "SELECT DISTINCT ON (row_key) data ->> '{column}', row_key, jsonb_build_object({}) FROM content_takedown_rows
+         WHERE NOT is_link AND data ->> '{column}' = ANY($3) AND table_name = $2 AND action_id <> $1
+         ORDER BY row_key, id",
+        pairs.join(", "),
+    );
+    let kept: Vec<(String, String, serde_json::Value)> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(action_id)
+        .bind(child)
+        .bind(values)
+        .persistent(false)
+        .fetch_all(&mut *conn)
+        .await?;
+    let (mut domains, mut depths, mut row_keys, mut links) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (value, row_key, link) in kept {
+        let Some((domain, depth)) = taken.get(&value) else { continue };
+        domains.push(domain.as_str());
+        depths.push(*depth);
+        row_keys.push(row_key);
+        links.push(link);
+    }
+    sqlx::query(
+        "INSERT INTO content_takedown_rows (action_id, domain, depth, table_name, row_key, is_link, data)
+         SELECT $1, k.domain, k.depth, $2, $3 || k.row_key, true, k.data
+         FROM unnest($4::text[], $5::int[], $6::text[], $7::jsonb[]) AS k(domain, depth, row_key, data)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(action_id)
+    .bind(child)
+    .bind(column)
+    .bind(domains)
+    .bind(depths)
+    .bind(row_keys)
+    .bind(links)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -1200,6 +1289,8 @@ async fn insert(
         .bind(depth)
         .bind(ids)
         .bind(kind)
+        // Planned for these IDs, not for any number of them.
+        .persistent(false)
         .execute(conn)
         .await?
         .rows_affected())
@@ -1222,13 +1313,21 @@ async fn descend(
             if kept.except.contains(&child.as_str()) {
                 continue;
             }
-            let refers = format!(
-                "t.{column} IN (SELECT (jsonb_populate_record(NULL::{parent}, p.data)).{parent_column}
-                                FROM content_takedown_rows p
-                                WHERE p.action_id = $1 AND p.table_name = '{parent}' AND p.depth = $3 - 1 AND NOT p.is_link)",
-                parent = key.parent,
-                parent_column = quoted(&key.parent_column),
-            );
+            // Read first, as in `keep_references`.
+            let above: Vec<String> = sqlx::query_scalar(
+                "SELECT DISTINCT data ->> $3 FROM content_takedown_rows
+                 WHERE action_id = $1 AND table_name = $2 AND depth = $4 AND NOT is_link AND data ->> $3 IS NOT NULL",
+            )
+            .bind(action_id)
+            .bind(&key.parent)
+            .bind(&key.parent_column)
+            .bind(depth)
+            .fetch_all(&mut *conn)
+            .await?;
+            if above.is_empty() {
+                continue;
+            }
+            let refers = format!("t.{column} = ANY($4::text[]::{}[])", key.column_type);
             let sql = match key.on_delete.as_str() {
                 "c" => format!("{} WHERE {refers} ON CONFLICT DO NOTHING", copy_from(schema, child, &[])),
                 "n" => {
@@ -1253,6 +1352,8 @@ async fn descend(
                 .bind(action_id)
                 .bind(kept.domain)
                 .bind(depth + 1)
+                .bind(above)
+                .persistent(false)
                 .execute(&mut *conn)
                 .await?
                 .rows_affected();
