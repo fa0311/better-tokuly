@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
@@ -12,7 +12,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { Held, HeldBack } from "#/components/held";
+import { Held, HeldBack, useHeld } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, Section, Spinner } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -20,6 +20,7 @@ import { Row } from "#/components/row";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { authCapabilitiesQuery } from "#/features/session/auth-capabilities";
 import { usePasskeysHere } from "#/features/session/passkeys";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -44,6 +45,12 @@ export function PasskeysSection() {
   const passkeys = useQuery({
     queryKey: securityKeys.passkeys,
     queryFn: () => api().service(identity.AccountService).listPasskeys({}),
+  });
+  const asking = useIsFetching({ queryKey: authCapabilitiesQuery.queryKey }) > 0;
+  // What failed is read again, by a press or because the network is back: how tall the card becomes is unknown
+  // once more, so what is under it waits and is never pushed. The failure stays in sight, with its button.
+  useHeld({
+    isLoading: (passkeys.isLoadingError && passkeys.isFetching) || (where === "unread" && asking),
   });
   // One may have been made in the browser meanwhile.
   useOnAppActive(() => void passkeys.refetch(), where === "browser");

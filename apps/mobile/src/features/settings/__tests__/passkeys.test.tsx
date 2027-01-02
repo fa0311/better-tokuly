@@ -36,6 +36,7 @@ async function open({
   available = true,
   build = true,
   capabilities = async () => {},
+  list = async () => ({ passkeys: [{ id: "p1", name: "Laptop" }] }),
   under,
   made = { credentialJson: '{"id":"x"}' } as FromSheet,
   begin = async () => ({ challengeId: "c1", optionsJson: "{}" }),
@@ -45,13 +46,15 @@ async function open({
   build?: boolean;
   /** Before the server says what it offers. */
   capabilities?: () => Promise<void>;
+  /** What is asked for the passkeys there are. */
+  list?: () => Promise<unknown>;
   /** What stands under the card on the page. */
   under?: ReactNode;
   made?: FromSheet;
   begin?: () => Promise<unknown>;
 } = {}) {
   const service = {
-    listPasskeys: jest.fn(async () => ({ passkeys: [{ id: "p1", name: "Laptop" }] })),
+    listPasskeys: jest.fn(list),
     deletePasskey: jest.fn(async () => ({})),
     beginPasskeyRegistration: jest.fn(begin),
     finishPasskeyRegistration: jest.fn(async () => ({})),
@@ -201,5 +204,79 @@ describe("passkeys in the app", () => {
     });
     expect(asked).toBe(2);
     expect(screen.getByText("Laptop")).toBeVisible();
+  });
+
+  /** What is under the card, whether it is in sight or not. */
+  const under = () => screen.getByText("under", { includeHiddenElements: true });
+  /** The screen is told of a read in the next task. */
+  const told = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+  it.each([
+    [
+      "comes",
+      () => ({ passkeys: [{ id: "p1", name: "Laptop" }] }),
+      () => expect(screen.getByText("Laptop")).toBeVisible(),
+    ],
+    [
+      "fails again",
+      () => Promise.reject(new Error("away")),
+      () => expect(screen.getByText("もう一度")).toBeVisible(),
+    ],
+  ])(
+    "holds back what is under the card while the list is read again, until it %s",
+    async (_, second, seen) => {
+      let answer = () => {};
+      let asked = 0;
+      await open({
+        under: <Text>under</Text>,
+        list: () => {
+          asked += 1;
+          if (asked === 1) return Promise.reject(new Error("away"));
+          return new Promise((resolve) => {
+            answer = () => resolve(second());
+          });
+        },
+      });
+      const again = await screen.findByText("もう一度");
+      expect(under()).toBeVisible();
+      await fireEvent.press(again);
+      await told();
+      expect(asked).toBe(2);
+      // The failure stays, and nothing is in sight that the list would push.
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(under()).not.toBeVisible();
+      await act(async () => answer());
+      await told();
+      seen();
+      expect(under()).toBeVisible();
+    },
+  );
+
+  it("holds it back too while a server that did not say where one is made is asked again", async () => {
+    let asked = 0;
+    let say = () => {};
+    const { client } = await open({
+      build: false,
+      under: <Text>under</Text>,
+      capabilities: () => {
+        asked += 1;
+        if (asked === 1) return Promise.reject(new Error("away"));
+        return new Promise((resolve) => {
+          say = resolve;
+        });
+      },
+    });
+    expect(await screen.findByText("Laptop")).toBeVisible();
+    expect(under()).toBeVisible();
+    await act(async () => {
+      void client.refetchQueries({ queryKey: authCapabilitiesQuery.queryKey });
+    });
+    await told();
+    expect(screen.getByText("Laptop")).toBeVisible();
+    expect(under()).not.toBeVisible();
+    await act(async () => say());
+    await told();
+    expect(screen.getByTestId("passkey-add")).toBeEnabled();
+    expect(under()).toBeVisible();
   });
 });

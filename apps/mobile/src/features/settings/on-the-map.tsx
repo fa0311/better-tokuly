@@ -48,8 +48,8 @@ export function useOnTheMap(liveId = ""): OnTheMap {
  * "On the map", the last line above the button that posts, the same in every
  * composer. `idle`: what is posted now is recorded nowhere (it is planned for
  * later); the line keeps its place. What is from a live has its place at any time.
- * Refused by the server for now, it is dimmed the same way and says why where the
- * hint is. `dark`: over a picture.
+ * Refused by the server for now, its switch is faded the same way, and the
+ * hint says why. `dark`: over a picture.
  */
 export function OnTheMapSwitch({
   place,
@@ -68,9 +68,6 @@ export function OnTheMapSwitch({
   if (offered === false) return null;
   const idle = later && !ofLive;
   const hint = t(onTheMapHint(place, later));
-  // Its room is there while that is read.
-  const seen =
-    offered === undefined ? "opacity-0" : idle || disabled || refused ? "opacity-50" : "";
   return (
     <PostSwitch
       testID="on-the-map"
@@ -82,7 +79,8 @@ export function OnTheMapSwitch({
       onChange={choose}
       disabled={idle || disabled || !offered || Boolean(refused)}
       dark={dark}
-      seen={seen}
+      // Its room is there while that is read.
+      hidden={offered === undefined}
     />
   );
 }
