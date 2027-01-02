@@ -576,6 +576,36 @@ test("the box to write a comment in comes with the order and the owner's way in,
   );
 });
 
+test("a list that failed is read again with nothing under it in sight, and pushes nothing when it comes", async ({
+  page,
+  server,
+  me: _me,
+}) => {
+  let away = true;
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await server.route("**/api/**/ListSessions*", async (route) => {
+    if (away) return route.abort();
+    await until;
+    await route.continue();
+  });
+  await page.goto("/settings/security");
+  const again = page.getByRole("button", { name: "もう一度" });
+  const under = page.getByRole("link", { name: /別のデバイスのログインを承認/ });
+  await expect(again).toBeVisible({ timeout: 30_000 });
+  await expect(under).toBeVisible();
+  away = false;
+  await again.click();
+  await expect(under).toBeHidden();
+  // What was pressed stays where it is, busy.
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  release();
+  await expect(page.getByTestId("session-row").first()).toBeVisible();
+  await expect(under).toBeVisible();
+});
+
 test("an SOS is on the map before the stories are read, and they do not push it down", async ({
   page,
   server,

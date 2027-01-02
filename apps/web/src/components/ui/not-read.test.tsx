@@ -3,7 +3,8 @@ import { Code, ConnectError } from "@tokuly/api";
 import type { FirstRead } from "@tokuly/core/query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Held } from "./held";
 import { NotRead } from "./not-read";
 
 const device = { offline: false };
@@ -101,4 +102,42 @@ it("of several reads asks again for those that failed", () => {
   act(() => host.querySelector("button")?.click());
   expect(good.refetch).not.toHaveBeenCalled();
   expect(bad.refetch).toHaveBeenCalledTimes(1);
+});
+
+describe("in a column that fills from the top down", () => {
+  // The rule of `look.css`, which jsdom is not given.
+  const HIDDEN = ".fills-down :is([data-held], :has([data-held]:not([data-room] *))) ~ *";
+  const column = (query: FirstRead, compact: boolean, skeleton = <Held>skeleton</Held>) =>
+    act(() =>
+      root.render(
+        <div className="fills-down">
+          <div>
+            <NotRead query={query} compact={compact} loading={skeleton} />
+          </div>
+          <p>under</p>
+        </div>,
+      ),
+    );
+  const hidden = () => [...host.querySelectorAll(HIDDEN)].map((element) => element.textContent);
+
+  it.each([true, false])(
+    "holds back what is under a failed read while it is read again, and keeps the failure (compact: %s)",
+    (compact) => {
+      const query = failed(Code.Unavailable);
+      column(query, compact);
+      expect(hidden()).toEqual([]);
+      const button = host.querySelector("button");
+      column({ ...query, isFetching: true }, compact);
+      expect(hidden()).toEqual(["under"]);
+      // The very button that was pressed, not another in its place.
+      expect(host.querySelector("button")).toBe(button);
+      column(query, compact);
+      expect(hidden()).toEqual([]);
+    },
+  );
+
+  it("holds nothing back where the first read did not", () => {
+    column({ ...failed(Code.Unavailable), isFetching: true }, true, <i>skeleton</i>);
+    expect(hidden()).toEqual([]);
+  });
 });

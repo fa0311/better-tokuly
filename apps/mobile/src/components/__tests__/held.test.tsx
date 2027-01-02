@@ -146,6 +146,58 @@ it("a read that failed holds nothing back, though its wait is drawn unseen for i
   expect(screen.getByText("under")).toBeVisible();
 });
 
+it.each([true, false])(
+  "while a read that failed is read again what is under it waits, and the failure stays (compact: %s)",
+  async (compact) => {
+    const refetch = jest.fn();
+    const query = (now: object) => ({ ...failed, refetch, ...now });
+    const column = (read: typeof failed | undefined) => (
+      <Page>
+        {read ? (
+          <NotRead
+            compact={compact}
+            query={read}
+            testID="failure"
+            loading={
+              <Held>
+                <Text>wait</Text>
+              </Held>
+            }
+          />
+        ) : (
+          <Text>content</Text>
+        )}
+        <Text>under</Text>
+      </Page>
+    );
+    const under = () => screen.getByText("under", { includeHiddenElements: true });
+    await render(column(query({ isFetching: false })));
+    expect(under()).toBeVisible();
+    // By itself, or by the button: it is the same read.
+    await screen.rerender(column(query({ isFetching: true })));
+    expect(under()).not.toBeVisible();
+    expect(screen.getByTestId("failure")).toBeVisible();
+    expect(screen.queryByText("wait")).toBeNull();
+    // It failed once more.
+    await screen.rerender(column(query({ isFetching: false })));
+    expect(under()).toBeVisible();
+    await screen.rerender(column(query({ isFetching: true })));
+    await screen.rerender(column(undefined));
+    expect(screen.getByText("content")).toBeVisible();
+    expect(under()).toBeVisible();
+  },
+);
+
+it("a failed read that held nothing back the first time holds nothing back when it is read again", async () => {
+  await render(
+    <Page>
+      <NotRead compact query={{ ...failed, isFetching: true }} loading={<Text>room</Text>} />
+      <Text>under</Text>
+    </Page>,
+  );
+  expect(screen.getByText("under")).toBeVisible();
+});
+
 describe("a part the page is whole without", () => {
   type Read = Parameters<typeof usePlace>[0];
   const asked = { isPending: true, isLoadingError: false, isFetching: true };

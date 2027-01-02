@@ -66,9 +66,10 @@ export function Held({ children }: { children?: ReactNode }) {
 }
 const WAITS = { isLoading: true };
 
-/** Around a `Held` drawn unseen for its size only (`NotRead`): it holds nothing back. */
-export function HoldsNothing({ children }: { children: ReactNode }) {
-  return <HeldContext.Provider value={null}>{children}</HeldContext.Provider>;
+/** Around what is drawn unseen for its size only (`NotRead`): a `Held` in it holds something back while it `holds`. */
+export function Unseen({ holds, children }: { holds: boolean; children: ReactNode }) {
+  const around = useContext(HeldContext);
+  return <HeldContext.Provider value={holds ? around : null}>{children}</HeldContext.Provider>;
 }
 
 /** What stands under a part of unknown size: laid out and reading already, out of sight until then. */
