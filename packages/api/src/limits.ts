@@ -39,6 +39,15 @@ export const SLOW_CALLS: Readonly<Record<string, number>> = {
   "tokuly.wallet.v1.WalletService/StartPurchase": PAYMENT_MS,
   "tokuly.wallet.v1.WalletService/ConfirmPurchase": PAYMENT_MS,
   "tokuly.wallet.v1.WalletService/CancelPurchase": PAYMENT_MS,
+  // Each comment of the post is looked for in all other takedowns (`keep_references`): 32 s for
+  // 5,000 of them. Until #4123.
+  "tokuly.admin.v1.ModerationService/TakedownContent": LONGEST_MS,
+  "tokuly.admin.v1.ModerationService/ResolveCase": LONGEST_MS,
+  // Its articles leave the search one by one: 109 s for 200,000.
+  "tokuly.feed.v1.NewsAdminService/DeleteNewsSource": LONGEST_MS,
+  // The category's emoji are gone through one by one: 28 s and 29 s for 50,000.
+  "tokuly.emoji.v1.EmojiAdminService/RenameCategory": LONGEST_MS,
+  "tokuly.emoji.v1.EmojiAdminService/DeleteCategory": LONGEST_MS,
 };
 
 /** How long a call of `method` waits for its answer. */
