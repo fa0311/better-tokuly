@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, engagement } from "@tokuly/api";
 import { Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -8,14 +8,20 @@ import { testQueryClient } from "#/testing/query";
 import { CollectionChooser } from "../collection-chooser";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/session/as-account", () => ({ asAccount: (send: () => unknown) => send() }));
 
-/** The chooser of a note, whose collections come when the test says. */
-async function open() {
+const subject = { type: common.SubjectType.NOTE, id: "n1" };
+
+/** The chooser of a note not saved yet, whose collections come when the test says. */
+async function open({ addBookmark = jest.fn() } = {}) {
   const collections = Promise.withResolvers<{ collections: engagement.Collection[] }>();
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listCollections: () => collections.promise,
-      batchGetEngagement: async () => ({ engagements: [] }),
+      batchGetEngagement: async () => ({
+        engagements: [create(engagement.SubjectEngagementSchema, { subject })],
+      }),
+      addBookmark,
     }),
   } as never);
   await render(
@@ -28,11 +34,7 @@ async function open() {
       <QueryClientProvider
         client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <CollectionChooser
-          subject={{ type: common.SubjectType.NOTE, id: "n1" }}
-          visible
-          onClose={() => {}}
-        />
+        <CollectionChooser subject={subject} visible onClose={() => {}} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -78,4 +80,22 @@ it("offers a new collection also where the ones there are could not be read", as
   await act(async () => collections.reject(new ConnectError("down", Code.InvalidArgument)));
   expect(await screen.findByText("もう一度")).toBeVisible();
   expect(newOne()).toBeVisible();
+});
+
+it("has the room of the way to stop saving from the start, so that it moves nothing once there is something saved", async () => {
+  const collections = await open({ addBookmark: jest.fn(async () => ({ bookmarkCount: 1n })) });
+  await act(async () =>
+    collections.resolve({
+      collections: [create(engagement.CollectionSchema, { id: "c1", name: "あとで読む" })],
+    }),
+  );
+  const collection = await screen.findByTestId("collection-c1");
+  // Laid out, and nobody's to see, to press or to hear of.
+  const way = screen.getByText("保存をやめる", { includeHiddenElements: true });
+  expect(way).not.toBeVisible();
+  expect(screen.queryByText("保存をやめる")).toBeNull();
+
+  await fireEvent(collection, "valueChange", true);
+  expect(await screen.findByText("保存をやめる")).toBeVisible();
+  expect(screen.getByText("保存をやめる")).toBe(way);
 });

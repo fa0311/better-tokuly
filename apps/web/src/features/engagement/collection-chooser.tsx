@@ -95,6 +95,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
     }
   };
 
+  const saved = state?.bookmarked ?? false;
   const choices = collectionsToChoose(collections.data ?? [], subject);
   return (
     <Dialog
@@ -109,7 +110,8 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           <Button block onClick={onClose}>
             {t("bookmarks.done")}
           </Button>
-          {state?.bookmarked && (
+          {/* Has its room before anything is saved: the first tick moves nothing. */}
+          <div inert={!saved} className={cn(!saved && "invisible")}>
             <Button
               variant="ghost"
               block
@@ -119,7 +121,7 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
             >
               {t("bookmarks.remove")}
             </Button>
-          )}
+          </div>
         </StackedAnswers>
       }
     >
