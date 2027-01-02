@@ -589,7 +589,7 @@ export class Session {
     const request = new AbortController();
     this.requests.add(request);
     try {
-      return await answeredWithin(REFRESH_LIMIT_MS, request, (signal) =>
+      const response = await answeredWithin(REFRESH_LIMIT_MS, request, (signal) =>
         this.auth.refreshToken({ refreshToken }, { signal }).catch(async (error) => {
           const inUse = !this.store || this.store.beside;
           if (!inUse || errorReason(error) !== "SWITCH_REQUIRED") throw error;
@@ -597,6 +597,10 @@ export class Session {
           return this.auth.switchAccount({ refreshToken, parkedRefreshTokens }, { signal });
         }),
       );
+      // WebKit ends the request of a page that goes as an answer with nothing in it. The server says no with an error.
+      if (!response.accessToken && !response.mfaRequired)
+        throw ConnectError.from(new TypeError("The answer came without its content"));
+      return response;
     } finally {
       this.requests.delete(request);
     }
