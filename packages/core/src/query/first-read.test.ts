@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { type FirstRead, notRead, unreadBecause } from "./first-read";
+import { type FirstRead, notRead, triedAgain, unreadBecause } from "./first-read";
 
 const read = (state: Partial<FirstRead>): FirstRead => ({
   isPending: false,
@@ -27,6 +27,15 @@ describe("why a read has nothing to show", () => {
     expect(notRead(later(Code.Unavailable))).toBe(false);
     expect(notRead(later(Code.NotFound))).toBe(true);
     expect(notRead(later(Code.PermissionDenied))).toBe(true);
+  });
+
+  it("tells of a read that failed whether it is read again, and of no other", () => {
+    const again = { ...failed, isFetching: true };
+    expect(triedAgain(again)).toBe(true);
+    expect(triedAgain(read({}), again)).toBe(true);
+    expect(triedAgain(failed)).toBe(false);
+    expect(triedAgain({ ...loading, isFetching: true })).toBe(false);
+    expect(triedAgain(read({ isFetching: true }))).toBe(false);
   });
 
   it("says of several reads what matters most", () => {

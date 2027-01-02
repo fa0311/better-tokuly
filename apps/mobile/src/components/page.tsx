@@ -1,8 +1,8 @@
-import { type FirstRead, type TriedRead, unreadBecause } from "@tokuly/core/query";
+import { type FirstRead, type TriedRead, triedAgain, unreadBecause } from "@tokuly/core/query";
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-native";
-import { FillsDown, HoldsNothing } from "#/components/held";
+import { FillsDown, Unseen } from "#/components/held";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
@@ -251,6 +251,8 @@ export function Gone({
  * its other try when the read failed. A read that has come without the thing in it says `Gone` too.
  * A `compact` one has other parts under it, so what comes in place of its `loading` keeps the room
  * that had, as on the web, and nothing under it moves.
+ * While a read that failed is read again, by a press or by itself, the failure stays and what its `loading` held
+ * back (`Held`) waits once more: the content that comes pushes nothing.
  * Every screen draws its reads through it, so that none can say
  * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
  */
@@ -269,11 +271,12 @@ export function NotRead({
   gone?: ReactNode;
 } & Pick<Parameters<typeof LoadFailed>[0], "namespace" | "compact" | "testID">) {
   const reads: readonly FirstRead[] = "refetch" in query ? [query] : query;
+  const again = triedAgain(...reads);
   switch (unreadBecause(...reads)) {
     case "failed": {
       const missing = reads.filter((read) => read.isLoadingError);
       return (
-        <InRoomOf loading={compact && loading}>
+        <InRoomOf loading={loading} keeps={compact} again={again}>
           <LoadFailed error={missing[0]?.error} reads={missing} compact={compact} {...failed} />
         </InRoomOf>
       );
@@ -282,7 +285,7 @@ export function NotRead({
       return loading === undefined ? <Spinner /> : loading;
     default:
       return (
-        <InRoomOf loading={compact && loading}>
+        <InRoomOf loading={loading} keeps={compact} again={again}>
           <Gone
             error={reads.find((read) => notThere(read.error))?.error}
             namespace={failed.namespace}
@@ -294,9 +297,29 @@ export function NotRead({
   }
 }
 
-/** `children` in the place of `loading`, as large as that was at least: it stays under them, unseen. */
-function InRoomOf({ loading, children }: { loading: ReactNode; children: ReactNode }) {
+/**
+ * `children` in the place of `loading`. One that `keeps` its room is as large as that was at least: it stays under
+ * them, unseen. `again`: what it held back is held back once more.
+ */
+function InRoomOf({
+  loading,
+  keeps,
+  again,
+  children,
+}: {
+  loading: ReactNode;
+  keeps?: boolean;
+  again: boolean;
+  children: ReactNode;
+}) {
   if (!loading) return children;
+  if (!keeps)
+    return (
+      <>
+        {children}
+        {again && <View style={{ display: "none" }}>{loading}</View>}
+      </>
+    );
   return (
     // Side by side, the second over the first: the row is as high as the higher one.
     <View className="flex-row items-start">
@@ -306,7 +329,7 @@ function InRoomOf({ loading, children }: { loading: ReactNode; children: ReactNo
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
       >
-        <HoldsNothing>{loading}</HoldsNothing>
+        <Unseen holds={again}>{loading}</Unseen>
       </View>
       <View className="-ml-[100%] w-full shrink-0">{children}</View>
     </View>

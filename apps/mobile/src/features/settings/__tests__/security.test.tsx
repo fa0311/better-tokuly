@@ -233,6 +233,35 @@ describe("security settings", () => {
     expect(await screen.findByText("Pixel")).toBeTruthy();
   });
 
+  it("devices that are read again after a failure push nothing that is in sight", async () => {
+    let answer = () => {};
+    let asked = 0;
+    await open(<SecurityScreen />, {
+      answers: {
+        listSessions: () => {
+          asked += 1;
+          if (asked === 1) return Promise.reject(new ConnectError("away", Code.Unavailable));
+          return new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                sessions: [{ id: "here", current: true, client: { deviceName: "Pixel" } }],
+              });
+          });
+        },
+      },
+    });
+    const end = () => screen.getByTestId("security-device", { includeHiddenElements: true });
+    const again = await screen.findByText("もう一度");
+    expect(end()).toBeVisible();
+    await fireEvent.press(again);
+    await waitFor(() => expect(asked).toBe(2));
+    await waitFor(() => expect(end()).not.toBeVisible());
+    expect(screen.getByRole("alert")).toBeVisible();
+    await act(async () => answer());
+    expect(await screen.findByText("Pixel")).toBeVisible();
+    expect(end()).toBeVisible();
+  });
+
   it("a setup that could not begin does once the network is back; one that began keeps its key", async () => {
     const begin = jest
       .fn()

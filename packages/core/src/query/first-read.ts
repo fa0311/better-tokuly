@@ -43,6 +43,14 @@ export function unreadBecause(
   return undefined;
 }
 
+/**
+ * Whether any of these is read again after it failed with nothing to show: how large the content will be is as
+ * unknown as in the first read, so what that held back is held back again (`NotRead` of each client).
+ */
+export const triedAgain = (
+  ...reads: readonly Pick<FirstRead, "isLoadingError" | "isFetching">[]
+): boolean => reads.some((read) => read.isLoadingError && read.isFetching);
+
 /** What a query is while it has nothing to show, as TanStack Query's types tell it. */
 type Unread = { isPending: true } | { isLoadingError: true };
 

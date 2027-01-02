@@ -6,6 +6,7 @@ export {
   nextPageOf,
   notRead,
   type TriedRead,
+  triedAgain,
   tryAgain,
   unreadBecause,
 } from "./first-read";
