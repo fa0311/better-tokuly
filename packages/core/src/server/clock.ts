@@ -6,14 +6,15 @@ import type { TopicFrame } from "../query";
  * server set (a message that disappears, a ghost rule, the wait for the next
  * round of questions) must not end early or late because the device's clock is
  * off: every time the server says what time it is (the realtime connection does
- * with its welcome and with every pong, `#/lib/realtime` of each app), the
+ * with its welcome and with every pong, `#/lib/realtime` of each app; so does an
+ * answer with a `server_time`, the account's own among them, `#/lib/api`), the
  * difference is remembered and applied. Until then the device's clock is all
  * there is.
  */
 let offsetMs = 0;
 
 /** A smaller difference is the way of the answer, not the clock. */
-export const NOTICEABLE_MS = 2_000;
+const NOTICEABLE_MS = 2_000;
 
 const listeners = new Set<() => void>();
 

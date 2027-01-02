@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api, authClient, profileClient } from "#/lib/api";
+import { keyIn } from "#/testing/keyboard";
 import { testQueryClient } from "#/testing/query";
 import { ProfileEditScreen } from "../profile-edit-screen";
 
@@ -38,6 +39,7 @@ let answered = Promise.resolve();
 
 function account() {
   const updates: unknown[] = [];
+  const statuses: unknown[] = [];
   const updateMe = jest.fn();
   const service = {
     updateProfile: async (request: Record<string, unknown>) => {
@@ -45,8 +47,12 @@ function account() {
       await answered;
       return { me: { ...ME, user: { ...ME.user, ...request } } };
     },
+    setStatus: async (request: unknown) => {
+      statuses.push(request);
+      return { status: undefined };
+    },
   };
-  return { object: { service: () => service, session: { updateMe } }, updates, updateMe };
+  return { object: { service: () => service, session: { updateMe } }, updates, statuses, updateMe };
 }
 
 async function open() {
@@ -89,6 +95,35 @@ describe("profile settings", () => {
     await fireEvent.press(screen.getByTestId("profile-save"));
     await waitFor(() => expect(main.updates).toEqual([{ displayName: "あおい🌸" }]));
     expect(main.updateMe).toHaveBeenCalled();
+  });
+
+  it("go from field to field by the keyboard's own key, which saves from the last one what was changed", async () => {
+    const main = await open();
+    expect(await keyIn("profile-display-name")).toBe("profile-handle");
+    expect(await keyIn("profile-handle")).toBe("profile-bio");
+    await keyIn("profile-school");
+    await act(() => jest.advanceTimersByTimeAsync(400));
+    expect(main.updates).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("profile-school"), "とくり中学校");
+    await keyIn("profile-school");
+    await waitFor(() => expect(main.updates).toEqual([{ schoolName: "とくり中学校" }]));
+  });
+
+  it("go from the emoji of the status to its words by the keyboard's own key, which saves them", async () => {
+    const main = await open();
+    await fireEvent.press(screen.getByTestId("status-edit"));
+    expect(await keyIn("status-emoji")).toBe("status-text");
+    // With nothing in it there is nothing to save, and nothing is cleared.
+    await keyIn("status-text");
+    await act(() => jest.advanceTimersByTimeAsync(400));
+    expect(main.statuses).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("status-emoji"), "🍎🍊🍇");
+    expect(screen.getByTestId("status-emoji")).toHaveProp("value", "🍊🍇");
+    await fireEvent.changeText(screen.getByTestId("status-text"), "ねむい");
+    await keyIn("status-text");
+    await waitFor(() =>
+      expect(main.statuses).toEqual([expect.objectContaining({ emoji: "🍊🍇", text: "ねむい" })]),
+    );
   });
 
   it("ask before a change is lost, and not once it is saved or taken back", async () => {

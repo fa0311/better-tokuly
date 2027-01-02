@@ -1,5 +1,5 @@
 import { type Timestamp, toMillis } from "@tokuly/api";
-import { NOTICEABLE_MS, serverNow } from "../server/clock";
+import { serverNow } from "../server/clock";
 
 /** What whoever deletes an account is told first, in this order. */
 export const DELETION_POINTS = ["grace", "everything", "handle", "elsewhere"] as const;
@@ -14,11 +14,11 @@ const DAY_MS = 86_400_000;
 
 /**
  * How many days an account has left until it is erased, the one begun counted whole: 30 as soon as a deletion of
- * 30 days was asked for, 1 on the last day. By the server's clock, as far as this device was told it; a difference too
- * small to be told from the way of an answer starts no day more.
+ * 30 days was asked for, 1 on the last day. By the server's clock: every answer that brings the date brings the time it
+ * was given at, which is not before the one the days are counted from.
  */
 export const deletionDaysLeft = (scheduledAt: Timestamp, now = serverNow()): number =>
-  Math.max(0, Math.ceil((toMillis(scheduledAt) - now - NOTICEABLE_MS) / DAY_MS));
+  Math.max(0, Math.ceil((toMillis(scheduledAt) - now) / DAY_MS));
 
 /** Whether `typed` is the handle of the account to delete: whoever deletes it types it, so that it is the one they mean. */
 export const namesAccount = ({ handle }: Pick<Deletion, "handle">, typed: string): boolean =>
