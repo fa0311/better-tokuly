@@ -1,7 +1,7 @@
 //! `DecisionService`: what was decided about the caller, and their appeals.
 //! `AppealService`: the queue of appeals; every RPC of it needs the
 //! `moderator` role.
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{

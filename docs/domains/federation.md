@@ -688,6 +688,15 @@ hidden.
   [moving an account](#moving-an-account).
 - Job `federation.approve_waiting` (`{ user_id }`), one an account — after an unlock, accepts the requests that wait, 100 at a
   time; it stops when the account is locked again, and leaves what `follows_from` or a limited server keeps out.
+- Job `federation.clear_server` (`{ server }`), one a suspended server — takes away what there was of it, a page a run: what its
+  accounts did to notes here, then their follows, requests, posts and pictures, 200 accounts at a time, then what was waiting to go
+  there. The request that suspends writes a row in `federation_clearings` and answers; from then on nobody is shown any
+  of it, because whoever reads follows, requests, counts or posts reads the views that leave such servers out
+  (`federation_current_followers`, `federation_current_following`, `federation_waiting_follow_requests`, `federation_current_follow_counts`,
+  `note_remote_open_authors`; the numbers of a note: `Federation::leaving_counts`). **Read those, not the tables, wherever
+  something is shown, counted or sent.** Lifting the suspension ends the job: what it had not reached is there as before. An account's follows, requests, posts and
+  pictures are there or gone together; its likes, boosts and replies went before them, so they can be gone where the follow is back.
+  Staff see how many accounts are left (`Instance.accounts_to_clear`).
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait to be sent; not those held for a suspended account.

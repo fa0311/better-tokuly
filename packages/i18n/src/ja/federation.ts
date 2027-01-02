@@ -169,6 +169,7 @@ export default {
     lastSeen: "最後に届いたのは {{when}}",
     counts:
       "アカウント {{accounts}}・こちらのフォロワー {{followers}}・フォロー {{following}}・やりとり {{interactions}}",
+    clearing: "片づけているところ・のこりのアカウント {{accounts}}",
     change: "変更",
     empty: "まだサーバーはないよ",
     log: "決めたことの記録",

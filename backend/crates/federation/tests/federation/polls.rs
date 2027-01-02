@@ -405,6 +405,7 @@ async fn a_vote_that_never_goes_out_keeps_nothing_of_what_it_said() {
     let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
     let suspend = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "spam" });
     ctx.admin("SetInstancePolicy", Some(&moderator), suspend).await.unwrap();
+    ctx.clear_away(&remote.host()).await;
     assert_eq!(kept(&ctx, &kai).await, [("cancelled".to_owned(), Value::Null)]);
 }
 

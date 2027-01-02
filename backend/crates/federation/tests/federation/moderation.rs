@@ -19,12 +19,12 @@ async fn notices(ctx: &Ctx, user: &TestUser) -> Vec<(String, Value)> {
 }
 
 /// How many posts from other servers `user`'s following timeline holds.
-async fn remote_posts(ctx: &Ctx, user: &TestUser) -> usize {
+pub async fn remote_posts(ctx: &Ctx, user: &TestUser) -> usize {
     ctx.timeline(user).await.iter().filter(|note| !note["remote"].is_null()).count()
 }
 
 /// The counters of a note as its author sees it.
-async fn counters(ctx: &Ctx, user: &TestUser, note: Uuid) -> (i64, i64, i64) {
+pub async fn counters(ctx: &Ctx, user: &TestUser, note: Uuid) -> (i64, i64, i64) {
     let note = ctx.notes("GetNote", user, json!({ "noteId": note })).await;
     let count = |name: &str| note["note"]["counters"][name].as_str().map_or(0, |n| n.parse().unwrap());
     (count("likeCount"), count("renoteCount"), count("replyCount"))
@@ -37,7 +37,7 @@ async fn published(ctx: &Ctx, user: &TestUser, text: &str) -> (Uuid, String) {
     (note, format!("{HERE}/ap/notes/{note}"))
 }
 
-fn like(remote: &Remote, name: &str, kind: &str, object: &str) -> Value {
+pub fn like(remote: &Remote, name: &str, kind: &str, object: &str) -> Value {
     json!({
         "@context": "https://www.w3.org/ns/activitystreams",
         "id": format!("{}/{}/{}", remote.actor(name), kind.to_lowercase(), Uuid::now_v7()),
@@ -48,7 +48,7 @@ fn like(remote: &Remote, name: &str, kind: &str, object: &str) -> Value {
 }
 
 /// A public reply of `name`'s to `parent`, mentioning `mentions`.
-fn reply(remote: &Remote, name: &str, text: &str, parent: Option<&str>, mentions: &[String]) -> Value {
+pub fn reply(remote: &Remote, name: &str, text: &str, parent: Option<&str>, mentions: &[String]) -> Value {
     let mut note = remote.note(name, &format!("<p>{text}</p>"));
     if let Some(parent) = parent {
         note["inReplyTo"] = json!(parent);
@@ -348,6 +348,7 @@ async fn a_suspended_server_cannot_come_back_under_another_name_of_its() {
 
     let suspend = json!({ "host": "Evil.Example.", "policy": "INSTANCE_POLICY_SUSPEND", "reason": "違法な内容" });
     ctx.admin("SetInstancePolicy", Some(&moderator), suspend).await.unwrap();
+    ctx.clear_away("evil.example").await;
     let waiting: Vec<String> =
         sqlx::query_scalar("SELECT inbox FROM federation_deliveries WHERE user_id = $1 AND status = 'pending'")
             .bind(yui.id)

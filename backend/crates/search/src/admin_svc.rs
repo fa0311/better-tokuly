@@ -17,6 +17,7 @@ use crate::{
     events::{REINDEX_REQUESTED_TOPIC, ReindexRequested},
     kinds::{self, KINDS, Kind},
     maintenance::{ApplySynonyms, ApplySynonymsJob},
+    reindex,
     search_svc::page_of,
     text::{clean, normalize_term},
     users::{ReindexUsers, ReindexUsersJob},
@@ -126,11 +127,13 @@ impl SearchAdminService for Search {
         handle(async {
             ctx.require_role(ROLE)?;
             let registry: Vec<KindRegistryStats> = sqlx::query_as(
-                "SELECT kind,
-                        count(*) FILTER (WHERE doc IS NOT NULL) AS live,
-                        count(*) FILTER (WHERE synced_generation < generation) AS pending,
-                        max(updated_at) AS last_changed_at
-                 FROM search_documents GROUP BY kind",
+                "SELECT d.kind,
+                        count(*) FILTER (WHERE d.doc IS NOT NULL) AS live,
+                        count(*) FILTER (WHERE d.synced_generation < d.generation
+                            OR (d.doc IS NOT NULL AND r.kind IS NOT NULL AND (r.after_id IS NULL OR d.doc_id > r.after_id)))
+                            AS pending,
+                        max(d.updated_at) AS last_changed_at
+                 FROM search_documents d LEFT JOIN search_reindexes r ON r.kind = d.kind GROUP BY d.kind",
             )
             .fetch_all(&self.core.db)
             .await?;
@@ -196,7 +199,7 @@ impl SearchAdminService for Search {
             let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let kind = required_kind(request.kind)?;
             let mut tx = self.core.db.begin().await?;
-            let queued = Search::requeue_kind(&mut *tx, kind.name).await?;
+            let queued = reindex::begin(&mut tx, kind.name).await?;
             events::emit(
                 &mut *tx,
                 REINDEX_REQUESTED_TOPIC,
@@ -212,7 +215,6 @@ impl SearchAdminService for Search {
             let change = Change::to(ChangeKind::SearchReindexed, "search_kind", kind.name);
             admin.record(&mut tx, change.after(serde_json::json!({ "queued": queued }))).await?;
             tx.commit().await?;
-            self.indexer_wake.notify_one();
             tracing::info!(kind = kind.name, queued, admin = %admin.id, "search reindex requested");
             ok(ReindexResponse { queued_documents: queued as i64, ..Default::default() })
         })

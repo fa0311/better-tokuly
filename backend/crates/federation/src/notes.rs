@@ -315,8 +315,12 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()>;
     /// The author deleted the post.
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
-    /// The author is gone, with its posts.
-    async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
+    /// The authors are gone, with their posts.
+    async fn forget_authors(&self, tx: &mut PgConnection, actor_uris: &[String]) -> AppResult<()>;
+    /// Staff suspended `server`: from `tx` on nobody is shown a post of an author of one of `names`, until
+    /// [`Self::open_server`]. The posts themselves go author by author.
+    async fn close_server(&self, tx: &mut PgConnection, server: &str, names: &[String]) -> AppResult<()>;
+    async fn open_server(&self, tx: &mut PgConnection, server: &str) -> AppResult<()>;
     /// The account deleted itself: which polls of ours it voted in is forgotten, and its votes stay counted.
     async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
     /// What accounts elsewhere did to a note of ours, counted here now.
@@ -368,7 +372,15 @@ impl RemoteTimeline for NoTimeline {
         Ok(())
     }
 
-    async fn forget_author(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
+    async fn forget_authors(&self, _: &mut PgConnection, _: &[String]) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn close_server(&self, _: &mut PgConnection, _: &str, _: &[String]) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn open_server(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
         Ok(())
     }
 

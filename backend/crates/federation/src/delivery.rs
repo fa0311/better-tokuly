@@ -153,7 +153,9 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
         Audience::NoteGone(note) => (NAMED, "", HOLDING, Some(note)),
     };
     let mut inboxes: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
+        "WITH told AS (SELECT actor_uri FROM federation_followers
+                       WHERE user_id = $1 AND NOT ((SELECT EXISTS (SELECT 1 FROM federation_clearings))
+                                                   AND federation_being_cleared(actor_uri)) {named})
          SELECT DISTINCT COALESCE(a.shared_inbox, a.inbox)
          FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri {standing} {holding}"
     )))

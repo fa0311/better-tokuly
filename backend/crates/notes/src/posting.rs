@@ -785,7 +785,7 @@ impl Notes {
         }
         let moved = match note.is_open() {
             true => {
-                let counters = note_counts::stored(&mut tx, &about).await?;
+                let counters = self.stored_counters(&mut tx, &about).await?;
                 Moved { counters, by: Some(author), ..Default::default() }
             }
             false => {
@@ -966,7 +966,7 @@ impl Notes {
         // Of one author each reader counted all or none of them, unless the account itself is going.
         match authors[..] {
             [_] if !matches!(reason, RemovalReason::AccountDeleted) => {
-                moved.counters = note_counts::stored(tx, &Vec::from_iter(about)).await?;
+                moved.counters = self.stored_counters(tx, &Vec::from_iter(about)).await?;
             }
             _ => moved.outdated = about,
         }

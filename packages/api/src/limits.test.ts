@@ -22,10 +22,4 @@ describe("the calls that may take longer", () => {
     }
     expect(answerLimitMs(api.media.MediaService.method.getAsset)).toBe(ANSWER_LIMIT_MS);
   });
-
-  it("get all the server takes where the work grows with what is stored: cut short, nothing of it is kept", () => {
-    const { setInstancePolicy } = api.federation.FederationAdminService.method;
-    const { reindex } = api.search.SearchAdminService.method;
-    expect([setInstancePolicy, reindex].map(answerLimitMs)).toEqual([120_000, 120_000]);
-  });
 });

@@ -346,7 +346,8 @@ impl DataExporter for NotesExporter {
                 "SELECT jsonb_build_object('post', n.url, 'voted_at', v.voted_at, 'undelivered', v.undelivered,
                         'choices', (SELECT jsonb_agg(p.choices[picked + 1]) FROM unnest(v.choices) AS picked))
                  FROM note_remote_poll_votes v JOIN note_remote_polls p USING (note_id)
-                 JOIN note_remote_notes n ON n.id = v.note_id WHERE v.user_id = $1 ORDER BY v.voted_at"
+                 JOIN note_remote_notes n ON n.id = v.note_id
+                 JOIN note_remote_open_authors a ON a.id = n.author_id WHERE v.user_id = $1 ORDER BY v.voted_at"
             ).await?,
             "muted_words": section("SELECT words FROM note_muted_words WHERE user_id = $1").await?,
             "muted_threads": section(

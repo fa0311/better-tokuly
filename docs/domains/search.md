@@ -169,6 +169,9 @@ an unreadable payload is logged and acknowledged):
 
 - Index setup (`ensure_indexes`, retried until the engine answers), then the
   indexer loop, at once when this process stored a change.
+- Job `search.reindex` (`{ kind }`), one a kind — marks its documents to be written again, 2,000 a run in the order of their IDs;
+  queued by `Reindex`, which writes down in `search_reindexes` that it is to be done and answers. What it has not
+  reached counts as pending already (`GetIndexStats`); asked for again, it starts over.
 - Job `search.reindex.users` — rebuilds every user document from identity in
   steps; queued by `Reindex` of the user kind. Queue it once after the first
   deployment to make existing accounts searchable.

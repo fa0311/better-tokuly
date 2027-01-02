@@ -1,7 +1,8 @@
 //! `SearchAdminService`: index statistics, reindexing, deleting documents,
 //! the blocklist. Synonyms are in `synonyms.rs`.
+use tokuly_core::jobs::Kind as _;
 use tokuly_proto::{common::PageRequest, search::*};
-use tokuly_search::kinds::KINDS;
+use tokuly_search::{kinds::KINDS, reindex::Reindex};
 use tokuly_testkit::{RpcError, TestUser};
 
 use crate::common::*;
@@ -130,6 +131,7 @@ async fn a_reindex_repairs_the_index_and_asks_the_owning_domain_to_republish() {
     .await
     .unwrap();
     assert!(response.queued_documents >= 2);
+    while ctx.search.reindex_page("playlist").await.unwrap() {}
     ctx.flush().await;
     assert_eq!(ctx.search(None, &playlists).await.hits.len(), 2);
 
@@ -137,6 +139,105 @@ async fn a_reindex_repairs_the_index_and_asks_the_owning_domain_to_republish() {
     let requests = ctx.app.events_by("search.reindex.requested", admin.id).await;
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].data, serde_json::json!({ "kind": "playlist", "requested_by": admin.id }));
+}
+
+/// More documents than a run marks: answered at once, counted as pending from then on, gone on with where a run that died
+/// left it, and begun again when it is asked for again.
+#[tokio::test]
+async fn a_large_kind_is_reindexed_a_page_at_a_time() {
+    let ctx = start().await;
+    let admin = admin(&ctx).await;
+    let db = &ctx.app.core.db;
+    // The runs here are this test's own, though another test starts workers; and no indexer writes meanwhile.
+    sqlx::raw_sql(
+        "CREATE FUNCTION later() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN NEW.run_at = now() + interval '1 hour'; RETURN NEW; END $$;
+         CREATE TRIGGER later BEFORE INSERT ON graphile_worker._private_jobs
+         FOR EACH ROW WHEN (NEW.key = 'search.reindex:space') EXECUTE FUNCTION later()",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    let mut indexer_lock = db.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("search:indexer:{}", ctx.search.cfg.index_prefix))
+        .execute(&mut *indexer_lock)
+        .await
+        .unwrap();
+    let owner = uuid::Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO search_documents (kind, doc_id, version, owner_id, doc, generation, synced_generation)
+         SELECT 'space', uuidv7(), uuidv7(), $1, CASE WHEN n <= 5000 THEN '{}'::jsonb END, 1, 1
+         FROM generate_series(1, 5010) AS n",
+    )
+    .bind(owner)
+    .execute(db)
+    .await
+    .unwrap();
+    // Another test has one of this kind too.
+    let near =
+        |count: i64, expected: i64| assert!((expected - 2..=expected + 2).contains(&count), "{count}, {expected}");
+    let pending = async || {
+        let stats: GetIndexStatsResponse =
+            admin_call(&ctx, "GetIndexStats", Some(&admin), &GetIndexStatsRequest::default()).await.unwrap();
+        let kind = Some(SearchKind::SEARCH_KIND_SPACE);
+        stats.indexes.iter().find(|i| i.kind.as_known() == kind).unwrap().pending_documents
+    };
+    let marked = async || -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM search_documents WHERE owner_id = $1 AND synced_generation < generation",
+        )
+        .bind(owner)
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    let written = async || {
+        sqlx::query("UPDATE search_documents SET synced_generation = generation WHERE owner_id = $1")
+            .bind(owner)
+            .execute(db)
+            .await
+            .unwrap();
+    };
+    let reindex = async || {
+        let request = ReindexRequest { kind: SearchKind::SEARCH_KIND_SPACE.into(), ..Default::default() };
+        let response: ReindexResponse = admin_call(&ctx, "Reindex", Some(&admin), &request).await.unwrap();
+        response.queued_documents
+    };
+    near(pending().await, 0);
+    near(reindex().await, 5000);
+    assert_eq!(marked().await, 0, "the answer waits for none of them");
+    near(pending().await, 5000);
+    assert!(ctx.app.job_waits(Reindex::KIND, "space").await);
+
+    assert!(ctx.search.reindex_page("space").await.unwrap());
+    near(marked().await, 2000);
+    near(pending().await, 5000);
+    // A run that dies in the middle leaves nothing half done.
+    let before = marked().await;
+    let mut held = db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM search_documents WHERE kind = 'space' FOR UPDATE").execute(&mut *held).await.unwrap();
+    let died = tokio::time::timeout(std::time::Duration::from_millis(500), ctx.search.reindex_page("space")).await;
+    died.unwrap_err();
+    held.rollback().await.unwrap();
+    assert_eq!(marked().await, before);
+    assert!(ctx.search.reindex_page("space").await.unwrap());
+    near(marked().await, 4000);
+
+    // What was marked is written meanwhile; asked for again, it starts over.
+    written().await;
+    near(pending().await, 1000);
+    near(reindex().await, 5000);
+    near(pending().await, 5000);
+    while ctx.search.reindex_page("space").await.unwrap() {}
+    assert_eq!(marked().await, 5000, "none of those that are removed");
+    near(pending().await, 5000);
+    written().await;
+    near(pending().await, 0);
+    assert!(!ctx.search.reindex_page("space").await.unwrap(), "nothing is left to do");
+    sqlx::query("DELETE FROM search_documents WHERE owner_id = $1").bind(owner).execute(db).await.unwrap();
+    sqlx::raw_sql("DROP FUNCTION later CASCADE").execute(db).await.unwrap();
+    indexer_lock.rollback().await.unwrap();
 }
 
 #[tokio::test]

@@ -8,7 +8,7 @@ use tokuly_proto::{
     notes::{Mention, NoteCounters, PlaceTag, StoryItem, story_item::Content},
 };
 
-use crate::visibility;
+use crate::{remote::Leaving, visibility};
 
 /// Web paths of the things this domain owns (notifications, activity
 /// entries, search results and reports link to them).
@@ -188,16 +188,19 @@ impl NoteRow {
         })
     }
 
-    pub fn counters(&self) -> NoteCounters {
+    /// Everybody's numbers; `leaving`: [`crate::Notes::leaving`] of the note.
+    pub(crate) fn counters(&self, leaving: &Leaving) -> NoteCounters {
+        let leaving = leaving.get(&self.id).copied().unwrap_or_default();
+        let remote_replies = (self.remote_reply_count - leaving.replies).max(0);
         NoteCounters {
             note_id: self.id.to_string(),
             // What other servers did is counted with ours.
-            reply_count: self.reply_count + self.remote_reply_count,
-            renote_count: self.renote_count + self.remote_renote_count,
+            reply_count: self.reply_count + remote_replies,
+            renote_count: self.renote_count + (self.remote_renote_count - leaving.boosts).max(0),
             quote_count: self.quote_count,
-            like_count: self.like_count + self.remote_like_count,
+            like_count: self.like_count + (self.remote_like_count - leaving.likes).max(0),
             view_count: self.view_count,
-            remote_reply_count: self.remote_reply_count,
+            remote_reply_count: remote_replies,
             ..Default::default()
         }
     }

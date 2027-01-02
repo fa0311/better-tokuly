@@ -402,7 +402,7 @@ impl Federation {
             Some("Delete") if id_of(object) == Some(signer.uri.as_str()) => {
                 // The account is gone on its server: so are its follows and posts.
                 let mut tx = self.core.db.begin().await?;
-                self.timeline().forget_author(&mut tx, &signer.uri).await?;
+                self.timeline().forget_authors(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 self.timeline().forget_voter(&mut tx, &signer.uri).await?;
                 self.forget_interactions(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 // Before the row they hang on, which would take them along without a word.

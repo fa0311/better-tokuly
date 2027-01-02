@@ -159,7 +159,7 @@ impl Federation {
             self.timeline().remove_reader(&mut tx, user_id, Some(&uri)).await?;
         }
         crate::follow_requests::end_all_of(&mut tx, std::slice::from_ref(&uri)).await?;
-        self.timeline().forget_author(&mut tx, &uri).await?;
+        self.timeline().forget_authors(&mut tx, std::slice::from_ref(&uri)).await?;
         crate::remote::let_go_of_pictures(&mut tx, std::slice::from_ref(&uri)).await?;
         tx.commit().await?;
         Ok(())

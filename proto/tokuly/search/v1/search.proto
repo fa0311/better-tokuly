@@ -289,7 +289,8 @@ service SearchAdminService {
   // Rebuilds one kind: every document the search domain holds for the kind is
   // written to its index again, and `search.reindex.requested { kind }` asks
   // the owning domain to publish its documents afresh (users are republished
-  // by the search domain itself). Runs in the background.
+  // by the search domain itself). Runs in the background, a part of the kind
+  // at a time; what is left counts as pending (`IndexStats.pending_documents`).
   // Errors: KIND_REQUIRED, KIND_UNKNOWN.
   rpc Reindex(ReindexRequest) returns (ReindexResponse);
   // Takes one document out of the index. It returns when the owning domain
@@ -332,7 +333,8 @@ message IndexStats {
   // Documents the search domain holds for the kind, i.e. what the index
   // should contain (documents of suspended owners are held but not indexed).
   int64 registered_documents = 6;
-  // Changes not yet written to the index. Stays above zero when the engine
+  // Changes not yet written to the index, and while a kind is rebuilt every
+  // document that has not been written again. Stays above zero when the engine
   // is unreachable or rejects writes.
   int64 pending_documents = 7;
   // When a document of this kind last changed; unset when there are none.
@@ -357,7 +359,7 @@ message ReindexRequest {
 }
 
 message ReindexResponse {
-  // Documents queued to be written to the index again.
+  // Documents that will be written to the index again.
   int64 queued_documents = 1;
 }
 

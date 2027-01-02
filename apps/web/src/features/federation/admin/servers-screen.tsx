@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { federation, toDate } from "@tokuly/api";
 import { policyKey } from "@tokuly/core/federation";
 import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
-import { formatDate } from "@tokuly/core/format";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { shownName } from "@tokuly/core/hosts";
 import { nextCursor } from "@tokuly/core/query";
 import { useState } from "react";
@@ -27,6 +27,9 @@ import { useTranslation } from "#/lib/use-translation";
 
 const adminClient = () => api().service(federation.FederationAdminService);
 const KEY = ["federation", "admin"] as const;
+
+/** How often the numbers are asked for again while a suspended server is being cleared away; no event tells them. */
+const CLEARING_INTERVAL_MS = 2000;
 
 type PolicyName = "none" | "silence" | "limit" | "suspend";
 const POLICIES: { name: PolicyName; value: federation.InstancePolicy }[] = [
@@ -106,6 +109,12 @@ function Servers({
       ),
     initialPageParam: "",
     getNextPageParam: nextCursor,
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some((page) =>
+        page.instances.some((instance) => instance.accountsToClear !== undefined),
+      )
+        ? CLEARING_INTERVAL_MS
+        : false,
   });
   const rows = instances.data?.pages.flatMap((page) => page.instances) ?? [];
   const when = (at: Parameters<typeof toDate>[0]) =>
@@ -161,6 +170,13 @@ function Servers({
                       <span className="text-xs text-ink-faint">
                         {t("staff.lastSeen", { when: when(instance.lastSeenAt) })}
                       </span>
+                      {instance.accountsToClear !== undefined && (
+                        <span className="text-xs font-bold" data-testid="clearing">
+                          {t("staff.clearing", {
+                            accounts: formatNumber(i18n.language, instance.accountsToClear),
+                          })}
+                        </span>
+                      )}
                       {instance.reason && <span className="mt-1 text-sm">{instance.reason}</span>}
                     </>
                   }

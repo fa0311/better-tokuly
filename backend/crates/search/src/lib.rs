@@ -60,6 +60,7 @@ pub mod kinds;
 pub mod maintenance;
 mod query;
 pub mod registry;
+pub mod reindex;
 mod search_svc;
 pub mod text;
 pub mod trending;

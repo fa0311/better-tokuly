@@ -171,6 +171,7 @@ export default {
     lastSeen: "Last heard from {{when}}",
     counts:
       "Accounts {{accounts}} · followers here {{followers}} · following {{following}} · interactions {{interactions}}",
+    clearing: "Being cleared away · accounts left {{accounts}}",
     change: "Change",
     empty: "No servers yet",
     log: "Decisions",

@@ -194,7 +194,8 @@ about `alice.github.io` never `bob.github.io`.
   fetched for it; nothing is fetched from it, and nothing sent to it but the `Delete` of a note or
   an account it holds (it gives that server nothing, and nothing else takes back what it has; Mastodon sends
   it too); follows both ways, its accounts' posts and their interactions with
-  our notes go at once. Lifting it brings none of that back, and tells the server
+  our notes are shown to nobody from the decision on, and [a job](federation.md#background-work) takes them away. Lifting
+  it brings nothing back that was taken away by then, and tells the server
   [how every account known there stands](federation.md#what-could-not-be-sent).
 
 Anyone can hide a server for themselves, matched the same way (its subdomains

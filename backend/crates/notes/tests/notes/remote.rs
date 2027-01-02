@@ -456,7 +456,7 @@ async fn a_post_takes_its_pictures_and_videos_along() {
     let (gone, unread) = (with_files(&carol), with_files(&dave));
     assert!(store(&ctx, &gone, false).await && store(&ctx, &unread, false).await);
     let mut tx = ctx.app.core.db.begin().await.unwrap();
-    remote::forget_author(&mut tx, &gone.author_uri).await.unwrap();
+    remote::forget_authors(&mut tx, std::slice::from_ref(&gone.author_uri)).await.unwrap();
     tx.commit().await.unwrap();
     assert!(files_of(&ctx, &gone).await.is_empty());
     assert_eq!(files_of(&ctx, &unread).await, held(&unread));

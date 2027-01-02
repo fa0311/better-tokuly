@@ -13,7 +13,7 @@
 //! - `suspend`: nothing from it is taken (its activities are acknowledged and
 //!   dropped before anything is fetched for them), nothing is fetched from it or
 //!   sent to it but that a note or an account it holds is gone, and what there was of it goes: follows both ways, its posts
-//!   in the timelines, its interactions with our notes. Let back, it is told how every account known there stands
+//!   in the timelines, its interactions with our notes ([`crate::clearing`]). Let back, it is told how every account known there stands
 //!   ([`crate::missed`]).
 //!
 //! Hiding a server is one person's: its posts leave their timeline (they no
@@ -41,7 +41,7 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Federation, known_to, missed,
+    Federation,
     remote::{authority, authority_named},
 };
 
@@ -121,6 +121,8 @@ struct InstanceRow {
     followers: i64,
     following: i64,
     interactions: i64,
+    /// Accounts still to be cleared away; `None`: nothing is.
+    clearing: Option<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -256,8 +258,9 @@ impl Federation {
         let query = searched_host(query);
         let mut rows: Vec<InstanceRow> = sqlx::query_as(
             "SELECT i.host, i.policy, i.reason, i.first_seen_at, i.last_seen_at, i.policy_changed_at,
-                    n.accounts, n.followers, n.following, n.interactions
+                    n.accounts, n.followers, n.following, n.interactions, c.accounts AS clearing
              FROM federation_instances i
+             LEFT JOIN federation_clearings c ON c.server = i.host
              CROSS JOIN LATERAL (
                  SELECT COALESCE(sum(accounts), 0)::bigint AS accounts, COALESCE(sum(followers), 0)::bigint AS followers,
                         COALESCE(sum(following), 0)::bigint AS following,
@@ -291,6 +294,7 @@ impl Federation {
                 follower_count: row.followers,
                 following_count: row.following,
                 interaction_count: row.interactions,
+                accounts_to_clear: row.clearing,
                 ..Default::default()
             })
             .collect();
@@ -316,8 +320,9 @@ impl Federation {
     }
 
     /// `SetInstancePolicy`: a moderator's decision about a server, kept with
-    /// its reason. Suspending takes what there was of the server away; the
-    /// hourly pass tells one that is let back what it missed.
+    /// its reason. Suspending takes what there was of the server away
+    /// ([`crate::clearing`]); the hourly pass tells one that is let back what it
+    /// missed.
     pub(crate) async fn set_policy(
         &self,
         staff: &Changer,
@@ -367,7 +372,9 @@ impl Federation {
         .execute(&mut *tx)
         .await?;
         if policy == Policy::Suspend {
-            self.cut_off(&mut tx, &host).await?;
+            self.begin_clearing(&mut tx, &host).await?;
+        } else {
+            self.end_clearing(&mut tx, &host).await?;
         }
         let change = Change::to(ChangeKind::InstancePolicyChanged, "instance", &host)
             .reason(reason)
@@ -376,59 +383,6 @@ impl Federation {
         staff.record(&mut tx, change).await?;
         tx.commit().await?;
         Ok(())
-    }
-
-    /// A suspended server's place here goes: follows both ways (nothing is
-    /// sent to it any more), its accounts' posts, its interactions with our
-    /// notes (whose counts are put right). Its accounts' records stay, so
-    /// their keys need not be fetched to drop what they send.
-    async fn cut_off(&self, tx: &mut sqlx::PgConnection, host: &str) -> AppResult<()> {
-        // Its accounts under every name of it: its subdomains.
-        let mut hosts: Vec<String> =
-            sqlx::query_scalar("SELECT DISTINCT host FROM federation_remote_actors WHERE strpos(host, $1) > 0")
-                .bind(host)
-                .fetch_all(&mut *tx)
-                .await?;
-        hosts.retain(|name| covering_hosts(name).iter().any(|covering| covering == host));
-        hosts.push(host.to_owned());
-        let actors: Vec<String> = sqlx::query_scalar("SELECT uri FROM federation_remote_actors WHERE host = ANY($1)")
-            .bind(&hosts)
-            .fetch_all(&mut *tx)
-            .await?;
-        let readers: Vec<(Uuid, String)> =
-            sqlx::query_as("DELETE FROM federation_following WHERE actor_uri = ANY($1) RETURNING user_id, actor_uri")
-                .bind(&actors)
-                .fetch_all(&mut *tx)
-                .await?;
-        for (user_id, actor_uri) in &readers {
-            self.timeline().remove_reader(tx, *user_id, Some(actor_uri)).await?;
-        }
-        crate::follow_requests::end_all_of(tx, &actors).await?;
-        for actor_uri in &actors {
-            self.timeline().forget_author(tx, actor_uri).await?;
-        }
-        crate::remote::let_go_of_pictures(tx, &actors).await?;
-        self.forget_interactions(tx, &actors).await?;
-        // What was waiting to go there does not, but that something it holds is gone.
-        let cancelled: Vec<(Option<Uuid>, String, String)> = sqlx::query_as(
-            "UPDATE federation_deliveries SET status = 'cancelled', last_error = $2,
-                    retry_at = NULL, completed_at = now(),
-                    activity = CASE WHEN kind IN ('update_actor', 'vote')
-                                    THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
-             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind NOT IN ('delete', 'delete_actor')
-               AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)
-             RETURNING user_id, inbox, kind",
-        )
-        .bind(&hosts)
-        .bind(missed::SERVER_SUSPENDED)
-        .fetch_all(&mut *tx)
-        .await?;
-        let untold: Vec<(Uuid, String)> = cancelled
-            .into_iter()
-            .filter(|(.., kind)| missed::is_missed(kind, missed::SERVER_SUSPENDED))
-            .filter_map(|(user_id, inbox, _)| Some((user_id?, inbox)))
-            .collect();
-        known_to::missed(tx, &untold).await
     }
 
     /// `ListInstanceActions`: the decisions about servers (`host`: one), newest first.

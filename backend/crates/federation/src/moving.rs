@@ -291,7 +291,7 @@ impl Federation {
             None => false,
         };
         let followers: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT f.user_id, a.actor_id FROM federation_following f JOIN federation_accounts a USING (user_id)
+            "SELECT f.user_id, a.actor_id FROM federation_current_following f JOIN federation_accounts a USING (user_id)
              WHERE f.actor_uri = $1 AND a.enabled",
         )
         .bind(from)

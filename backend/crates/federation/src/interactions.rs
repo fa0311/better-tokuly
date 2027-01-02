@@ -349,12 +349,7 @@ impl Federation {
     /// The account elsewhere is gone, or its server suspended: its
     /// interactions go and the notes' counts are put right.
     pub(crate) async fn forget_interactions(&self, tx: &mut PgConnection, actor_uris: &[String]) -> AppResult<()> {
-        let removed: Vec<Removed> = sqlx::query_as(
-            "DELETE FROM federation_interactions WHERE actor_uri = ANY($1) RETURNING id, kind, user_id, note_id",
-        )
-        .bind(actor_uris)
-        .fetch_all(&mut *tx)
-        .await?;
+        self.withdraw_some(tx, actor_uris, i64::MAX).await?;
         // An inbox of its own, kept because of what it did to a note, says who did it.
         sqlx::query(
             "DELETE FROM federation_note_inboxes i USING federation_remote_actors a
@@ -363,7 +358,28 @@ impl Federation {
         .bind(actor_uris)
         .execute(&mut *tx)
         .await?;
-        self.removed(tx, removed).await
+        Ok(())
+    }
+
+    /// Takes away at most `limit` of the interactions of `actor_uris`; how many.
+    pub(crate) async fn withdraw_some(
+        &self,
+        tx: &mut PgConnection,
+        actor_uris: &[String],
+        limit: i64,
+    ) -> AppResult<usize> {
+        let removed: Vec<Removed> = sqlx::query_as(
+            "DELETE FROM federation_interactions WHERE id IN (
+                 SELECT id FROM federation_interactions WHERE actor_uri = ANY($1) LIMIT $2)
+             RETURNING id, kind, user_id, note_id",
+        )
+        .bind(actor_uris)
+        .bind(limit)
+        .fetch_all(&mut *tx)
+        .await?;
+        let count = removed.len();
+        self.removed(tx, removed).await?;
+        Ok(count)
     }
 }
 

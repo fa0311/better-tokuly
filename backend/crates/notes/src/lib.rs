@@ -105,6 +105,8 @@ pub struct NotesInner {
     pub(crate) antenna_index: antennas::AntennaIndex,
     /// How votes in polls of other servers get there.
     remote_votes: RwLock<Arc<dyn remote_polls::RemoteVotes>>,
+    /// Who says what of a note's numbers from other servers does not count any more.
+    leaving_counts: RwLock<Arc<dyn remote::LeavingCounts>>,
     /// Who says whether a note asks Tokuly Bot.
     bot: RwLock<Arc<dyn answers::AskedBot>>,
 }
@@ -133,6 +135,7 @@ impl Notes {
             cfg,
             antenna_index: Default::default(),
             remote_votes: RwLock::new(Arc::new(remote_polls::NoVotes)),
+            leaving_counts: RwLock::new(Arc::new(remote::NoneLeaving)),
             bot: RwLock::new(Arc::new(answers::NoBot)),
         }));
         subjects::register(&notes);
@@ -156,6 +159,15 @@ impl Notes {
 
     pub(crate) fn remote_votes(&self) -> Arc<dyn remote_polls::RemoteVotes> {
         self.remote_votes.read().clone()
+    }
+
+    /// Connects the federation domain. Until this is called every like, boost and reply from elsewhere counts.
+    pub fn set_leaving_counts(&self, counts: Arc<dyn remote::LeavingCounts>) {
+        *self.leaving_counts.write() = counts;
+    }
+
+    pub(crate) fn leaving_counts(&self) -> Arc<dyn remote::LeavingCounts> {
+        self.leaving_counts.read().clone()
     }
 
     /// Connects Tokuly Bot. Until this is called no note asks it.

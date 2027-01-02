@@ -82,15 +82,17 @@ impl DataExporter for FederationExporter {
             ).await?,
             "remote_following": section(
                 "SELECT jsonb_build_object('actor', actor_uri, 'state', state, 'followed_at', created_at)
-                 FROM federation_following WHERE user_id = $1 ORDER BY created_at"
+                 FROM federation_current_following WHERE user_id = $1 ORDER BY created_at"
             ).await?,
             "remote_followers": section(
                 "SELECT jsonb_build_object('actor', actor_uri, 'followed_at', created_at)
-                 FROM federation_followers WHERE user_id = $1 ORDER BY created_at"
+                 FROM federation_followers
+                 WHERE user_id = $1 AND NOT federation_being_cleared(actor_uri) ORDER BY created_at"
             ).await?,
             "remote_follow_requests": section(
                 "SELECT jsonb_build_object('actor', actor_uri, 'asked_at', created_at)
-                 FROM federation_follow_requests WHERE user_id = $1 ORDER BY created_at"
+                 FROM federation_follow_requests
+                 WHERE user_id = $1 AND NOT federation_being_cleared(actor_uri) ORDER BY created_at"
             ).await?,
             "hidden_remote_servers": section(
                 "SELECT jsonb_build_object('host', host, 'hidden_at', created_at)
@@ -98,7 +100,8 @@ impl DataExporter for FederationExporter {
             ).await?,
             "remote_interactions": section(
                 "SELECT jsonb_build_object('kind', kind, 'note_id', note_id, 'actor', actor_uri, 'url', url, 'at', created_at)
-                 FROM federation_interactions WHERE user_id = $1 ORDER BY created_at"
+                 FROM federation_interactions
+                 WHERE user_id = $1 AND NOT federation_being_cleared(actor_uri) ORDER BY created_at"
             ).await?,
             "blocked_remote_accounts": section(
                 "SELECT jsonb_build_object('actor', actor_uri, 'blocked_at', created_at)

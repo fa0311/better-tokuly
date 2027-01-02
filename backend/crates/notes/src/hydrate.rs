@@ -24,6 +24,7 @@ use crate::{
     channels, editing, markup,
     model::{NOTE_COLUMNS, NoteRow},
     note_counts,
+    remote::Leaving,
     visibility::{CIRCLE, FOLLOWERS, PRIVATE, Viewer, sees_note},
 };
 
@@ -70,6 +71,8 @@ struct Context<'a> {
     renoted: HashSet<Uuid>,
     /// How far the viewer's numbers are from everybody's.
     apart: HashMap<Uuid, NoteCountersApart>,
+    /// What everybody's numbers no longer count.
+    leaving: Leaving,
     /// What the shown notes carry, as it is now.
     attachments: HashMap<Uuid, Vec<Attachment>>,
 }
@@ -154,7 +157,7 @@ impl Context<'_> {
             hashtags: row.hashtags.clone(),
             mentions: row.mentions(),
             link_preview: row.link.shown(self.core).into(),
-            counters: note_counts::for_reader(row.counters(), self.apart.get(&row.id)).into(),
+            counters: note_counts::for_reader(row.counters(&self.leaving), self.apart.get(&row.id)).into(),
             counters_apart: self.apart.get(&row.id).cloned().into(),
             viewer: self
                 .viewer
@@ -307,6 +310,7 @@ impl Notes {
         let mut attachments: HashMap<Uuid, Vec<Attachment>> =
             shown.iter().map(|row| (row.id, row.attachments())).collect();
         tokuly_media::assets::refresh_attachments(core, attachments.values_mut().flatten()).await?;
+        let leaving = self.leaving(&mut *core.db.acquire().await?, shown.iter().copied()).await?;
         Ok(Context {
             core,
             viewer,
@@ -322,6 +326,7 @@ impl Notes {
             liked,
             renoted,
             apart,
+            leaving,
             attachments,
         })
     }
