@@ -2,12 +2,11 @@ import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
 import { latenessText, momentDayLabel } from "@tokuly/core/moments";
 import { Play } from "lucide-react";
-import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { DayVideoButton } from "./day-video";
-import { VlogPlayer } from "./vlog-player";
+import { playVlogs } from "./play-vlogs";
 import { TILES, VlogTile } from "./vlog-tile";
 
 /** The caller's own moments as tiles that open them: there each is shared or deleted. */
@@ -57,7 +56,6 @@ function DayMoment({
 /** The caller's own vlogs of a day: played through, made one video, each opened. */
 export function DayVlogs({ date, vlogs }: { date: string; vlogs: moments.Vlog[] }) {
   const { t } = useTranslation("moments");
-  const [playing, setPlaying] = useState<moments.Vlog[]>();
   return (
     <div className="flex flex-col gap-2" data-testid="day-vlogs">
       <ul className={TILES}>
@@ -71,12 +69,11 @@ export function DayVlogs({ date, vlogs }: { date: string; vlogs: moments.Vlog[] 
         variant="secondary"
         block
         icon={<Play className="size-4" />}
-        onClick={() => setPlaying(vlogs)}
+        onClick={() => playVlogs(vlogs)}
       >
         {t("vlog.playDay")}
       </Button>
       <DayVideoButton date={date} empty={false} />
-      <VlogPlayer vlogs={playing} onClose={() => setPlaying(undefined)} />
     </div>
   );
 }

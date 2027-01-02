@@ -17,7 +17,7 @@ import { VlogDetailScreen } from "#/features/moments/vlog/detail-screen";
 import { useSessionStore } from "#/features/session/store";
 import { SharedShortScreen } from "#/features/shorts/shared-short-screen";
 import { useShortsSound } from "#/features/shorts/sound";
-import { StoryViewerScreen } from "#/features/stories/viewer-screen";
+import { StoryViewerScreen, VlogViewerScreen } from "#/features/stories/viewer-screen";
 import { api } from "#/lib/api";
 import { follow, page, renderApp } from "#/testing/app-layouts";
 import { testQueryClient } from "#/testing/query";
@@ -47,6 +47,7 @@ interface MockPlayer {
   muted: boolean;
   play(): void;
   pause(): void;
+  end(): void;
 }
 type MockSource = string | { uri?: string } | null;
 const mockPlayers = new Set<MockPlayer>();
@@ -75,6 +76,11 @@ jest.mock("expo-video", () => {
       },
       play: () => turn(true),
       pause: () => turn(false),
+      /** It has come to its end. */
+      end: () => {
+        turn(false);
+        for (const tell of [...(listeners.get("playToEnd") ?? [])]) tell(undefined);
+      },
       replaceAsync: async (next: MockSource) => {
         turn(false);
         player.uri = uriOf(next);
@@ -340,6 +346,10 @@ beforeEach(async () => {
     "shorts/shared/[id]": () => asked(<SharedShortScreen id="sh1" />),
     "stories/of/[userId]": () => asked(<StoryViewerScreen userId="friend" />),
     "vlog/[id]": () => asked(<VlogDetailScreen />),
+    "vlog/play": () => {
+      const { day = "" } = useLocalSearchParams<{ day: string }>();
+      return asked(<VlogViewerScreen list={{ of: "day", date: day }} />);
+    },
   }));
 });
 
@@ -539,12 +549,16 @@ it("is the one being cut to length, until it is", async () => {
 });
 
 it("is the one of a whole day's vlogs, until they are through", async () => {
+  client.setQueryData(vlogKeys.day("2027-01-02"), [vlog]);
   await open("party");
   await follow("tokuly://lookback/2027-01-02");
   expect(heard()).toEqual(["party"]);
   await fireEvent.press(screen.getByTestId("vlog-play-day"));
   await act(async () => jest.advanceTimersByTimeAsync(1500));
   expect(heard()).toEqual(["vlog"]);
-  await fireEvent.press(screen.getByTestId("vlog-day-player"));
+  await act(async () => {
+    player("vlog")?.end();
+    await jest.advanceTimersByTimeAsync(1500);
+  });
   expect(heard()).toEqual(["party"]);
 });

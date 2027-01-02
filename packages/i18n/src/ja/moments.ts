@@ -197,7 +197,6 @@ export default {
     groupEmptyBody: "だれかがこのグループに撮ると、24時間ここに並ぶよ。",
     groupsEmpty: "グループチャットがまだないよ",
     groupsEmptyBody: "グループを作ると、みんなの2秒が1時間ごとに並ぶよ。",
-    next: "つぎへ",
     openCamera: "カメラをひらく",
     playDay: "つづけて再生",
     dayVideo: {
@@ -209,9 +208,7 @@ export default {
       failed: "1日の動画を用意できなかったよ",
     },
     playGroup: "みんなのをつづけて再生",
-    playing: "{{current}} / {{total}}",
-    close: "閉じる",
-    openCard: "{{name}}のVlogを見る",
+    openCard: "{{name}}の{{time}}のVlogを見る",
     ownCard: "{{time}}のVlogを見る",
     someone: "だれか",
     review: {

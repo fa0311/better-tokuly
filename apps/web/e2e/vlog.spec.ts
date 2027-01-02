@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import type { APIRequestContext } from "@playwright/test";
-import { moments } from "@tokuly/api";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { common, create, fromDate, moments } from "@tokuly/api";
 import { fakeDevices, plainArgs } from "./machine-gate";
 import { postVlog } from "./moments";
 import { expectReadOverWhite } from "./readable";
 import {
   type Account,
+  atRest,
   befriend,
   createAccount,
   expect,
@@ -60,16 +61,17 @@ test("two seconds are filmed in the browser, posted with a word, and play as one
 
   // The day plays through and closes by itself after its last clip.
   await mine.getByRole("button", { name: "つづけて再生" }).click();
-  await expect(page.getByTestId("vlog-player-place")).toContainText("1 / 1");
+  const viewer = page.getByTestId("story-viewer");
+  await expect(viewer.getByTestId("vlog-stamp")).toBeVisible();
   await expect
     .poll(() =>
-      page
-        .getByTestId("vlog-player-clip")
+      viewer
+        .locator("video")
         .evaluate((video: HTMLVideoElement) => video.currentTime)
         .catch(() => 1),
     )
     .toBeGreaterThan(0);
-  await expect(page.getByTestId("vlog-player")).toBeHidden({ timeout: 15_000 });
+  await expect(viewer).toBeHidden({ timeout: 15_000 });
 });
 
 test("a camera slow to begin and slow to stop still films two seconds", async ({ page, me }) => {
@@ -120,8 +122,9 @@ test("a clip a slow device filmed, of few pictures a second, ends as any other",
   const { year, month, day } = todayInTokyo();
   await page.goto(`/lookback/${year}-${two(month)}-${two(day)}`);
   await page.getByRole("button", { name: "つづけて再生" }).click();
-  await expect(page.getByTestId("vlog-player-place")).toContainText("1 / 1");
-  await expect(page.getByTestId("vlog-player")).toBeHidden({ timeout: 15_000 });
+  const viewer = page.getByTestId("story-viewer");
+  await expect(viewer.getByTestId("vlog-stamp")).toBeVisible();
+  await expect(viewer).toBeHidden({ timeout: 15_000 });
 });
 
 test("a filter and a drawing become part of the clip", async ({ page, me, request }) => {
@@ -202,15 +205,143 @@ test("friends' vlogs stand by the hour, and a reply is written on one's page", a
   // The newest first.
   await expect(page.getByTestId("vlog-tile").first()).toContainText("デザート");
   await expectReadOverWhite(page, page.getByTestId("vlog-tile").first());
+  await slowly(page);
   await page.getByTestId("vlog-tile").last().click();
+  const viewer = page.getByTestId("story-viewer");
+  await expect(viewer.getByText("おひる")).toBeVisible();
+  await viewer.getByTestId("viewer-page").click();
 
-  await expect(page.getByTestId("vlog-detail").getByText("おひる")).toBeVisible();
+  const detail = page.getByTestId("vlog-detail");
+  await expect(detail.getByText("おひる")).toBeVisible();
+  await expect(detail.getByTestId("vlog-stamp")).toContainText(/\d:\d\d/);
+  await expectReadOverWhite(page, detail.getByTestId("note-video"));
   const box = page.locator("#comments").getByRole("textbox");
   await box.fill("おいしそう！");
   await box.press("Control+Enter");
   await expect(
     page.locator("#comments").getByTestId("comment-text").getByText("おいしそう！"),
   ).toBeVisible();
+});
+
+/**
+ * From here on a film plays ten times as slowly: what stands on a clip of two seconds can be looked at, and is over
+ * only when the test goes on.
+ */
+const slowly = (page: Page) =>
+  page.evaluate(() => {
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function () {
+      this.playbackRate = 0.1;
+      return play.call(this);
+    };
+  });
+
+test("a friend's day plays as a day: its times on the film, under the hands of a story, then the next friend's", async ({
+  page,
+  server,
+  me,
+  request,
+}, info) => {
+  const [aoi, mei] = [await createAccount(request, "Aoi"), await createAccount(request, "Mei")];
+  for (const friend of [aoi, mei]) await befriend(request, me, friend);
+  for (const caption of ["おはよう", "とても長いひとこと。".repeat(9)])
+    await postVlog(request, aoi, { caption });
+  await postVlog(request, mei, { caption: "部活" });
+  // The day they were filmed on: Aoi's at nine and at six, Mei's in between, and one of them in a place.
+  await server.route("**/ListFriendVlogs", async (route) => {
+    const response = await route.fetch();
+    const list = fromBinary(moments.ListFriendVlogsResponseSchema, await response.body());
+    const [hers, late, early] = list.vlogs;
+    for (const [vlog, hour, minute] of [
+      [late, 18, 5],
+      [hers, 14, 32],
+      [early, 9, 7],
+    ] as const) {
+      if (!vlog) continue;
+      Object.assign(vlog, { date: "2027-01-02", hour });
+      vlog.postedAt = fromDate(new Date(`2027-01-02T${two(hour)}:${two(minute)}:00+09:00`));
+    }
+    if (early) early.where = create(common.WhereSchema, { placeName: "渋谷駅" });
+    list.vlogs = [late, hers, early].filter((vlog) => vlog !== undefined);
+    const body = Buffer.from(toBinary(moments.ListFriendVlogsResponseSchema, list));
+    return route.fulfill({ response, body });
+  });
+  await page.goto("/vlog");
+  const tiles = page.getByTestId("vlog-tile");
+  await expect(tiles).toHaveText([/^18:05.*Aoi/, /^14:32.*Mei/, /^9:07.*Aoi/]);
+  await page.screenshot({ path: info.outputPath("tiles.png") });
+  await slowly(page);
+  await tiles.last().click();
+
+  const viewer = page.getByTestId("story-viewer");
+  const stage = viewer.getByTestId("story-stage");
+  const stamp = viewer.getByTestId("vlog-stamp");
+  const strip = viewer.getByRole("progressbar");
+  const film = stage.locator("video").first();
+  const tap = async (across: number) => {
+    const box = (await stage.boundingBox())!;
+    await page.mouse.click(box.x + box.width * across, box.y + box.height * 0.4);
+  };
+  const played = () => film.evaluate((video: HTMLVideoElement) => video.currentTime);
+  const filled = () =>
+    viewer
+      .getByTestId("story-bar")
+      .evaluate((bar) => new DOMMatrix(getComputedStyle(bar).transform).a);
+  /** Where what stands over the film stands. */
+  const places = async () => {
+    const all = [
+      stamp,
+      strip,
+      viewer.getByTestId("viewer-page"),
+      viewer.getByTestId("viewer-kind"),
+    ];
+    const boxes = await Promise.all(all.map((one) => one.boundingBox()));
+    return boxes.map((box) => box && [box.x, box.y, box.height]);
+  };
+
+  await expect(stamp).toHaveText("1月2日(土)9:07渋谷駅");
+  await expect(strip).toHaveAttribute("aria-valuemax", "2");
+  await expect(strip).toHaveAttribute("aria-valuenow", "1");
+  await expect(viewer.getByRole("link", { name: "Aoi" })).toBeVisible();
+  // The strip fills with the film, and waits with it while it is held.
+  const before = await filled();
+  await expect.poll(filled).toBeGreaterThan(before);
+  await atRest(viewer);
+  const stood = await places();
+  await page.screenshot({ path: info.outputPath("day.png") });
+  const box = (await stage.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
+  await page.mouse.down();
+  await expect(viewer).toHaveAttribute("data-paused", "true");
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+  const held = await played();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  expect(await played()).toBe(held);
+  await page.mouse.up();
+  await expect.poll(played).toBeGreaterThan(held);
+
+  // The right goes on, the left goes back, and nothing moves: not for a longer word, nor without a place.
+  await tap(0.9);
+  await expect(stamp).toHaveText("1月2日(土)18:05");
+  await expect(strip).toHaveAttribute("aria-valuenow", "2");
+  expect(await places()).toEqual(stood);
+  await tap(0.1);
+  await expect(stamp).toContainText("9:07");
+  await expect(strip).toHaveAttribute("aria-valuenow", "1");
+  await tap(0.9);
+  await expect(stamp).toContainText("18:05");
+  await expectReadOverWhite(page, stage.locator(".."));
+
+  // Her day is over by itself: the next friend's begins, and nobody's comes after it.
+  await film.evaluate((video: HTMLVideoElement) => {
+    video.playbackRate = 1;
+  });
+  await expect(viewer.getByRole("link", { name: "Mei" })).toBeVisible({ timeout: 15_000 });
+  await expect(stamp).toHaveText("1月2日(土)14:32");
+  await expect(strip).toHaveAttribute("aria-valuemax", "1");
+  expect(await places()).toEqual(stood);
+  await tap(0.9);
+  await expect(viewer).toBeHidden();
 });
 
 test("a group chat's vlogs stack by the hour, are filmed for it, and play in order", async ({
@@ -249,13 +380,13 @@ test("a group chat's vlogs stack by the hour, are filmed for it, and play in ord
   await expect(list.getByTestId("vlog-tile")).toHaveCount(2);
   await expect(list.getByTestId("vlog-tile").first()).toContainText("帰り道");
 
-  // From the first one on, each with who filmed it.
+  // Person by person as the list has them, each with who filmed it: mine, then Mei's.
   await list.getByRole("button", { name: "みんなのをつづけて再生" }).click();
-  const player = page.getByTestId("vlog-player");
-  await expect(player).toContainText("Mei");
-  await expect(player.getByTestId("vlog-player-place")).toContainText("1 / 2");
-  await expect(player.getByTestId("vlog-player-place")).toContainText("2 / 2", { timeout: 15_000 });
-  await expect(player).toBeHidden({ timeout: 15_000 });
+  const viewer = page.getByTestId("story-viewer");
+  await expect(viewer.getByText("帰り道")).toBeVisible();
+  await expect(viewer.getByRole("link", { name: "Mei" })).toBeVisible({ timeout: 15_000 });
+  await expect(viewer.getByText("部活")).toBeVisible();
+  await expect(viewer).toBeHidden({ timeout: 15_000 });
 
   // A vlog that comes in while the page is open joins the list.
   await postVlog(request, aoi, { caption: "おやつ", group });

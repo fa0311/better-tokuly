@@ -1,5 +1,5 @@
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
-import { moments } from "@tokuly/api";
+import { fromDate, moments } from "@tokuly/api";
 import { expect, test, vi } from "vitest";
 import { applyFeedEvent } from "../happenings/listing";
 import { vlogKeys } from "./keys";
@@ -13,6 +13,7 @@ import {
   vlogAudience,
   vlogHours,
   vlogQueries,
+  vlogReels,
 } from "./vlog";
 
 const vlog = (id: string, date: string, hour: number) => ({ id, date, hour }) as moments.Vlog;
@@ -37,6 +38,34 @@ test("vlogs are grouped by the hour they were posted in, in the order given", ()
   ]);
   expect(zones.map(({ vlogs }) => vlogs.map(({ id }) => id))).toEqual([["a", "c"], ["b"]]);
   expect(vlogHours([])).toEqual([]);
+});
+
+test("a list plays person by person, each from the morning on, from the one asked for", () => {
+  const by = (id: string, author: string | undefined, hour: number) =>
+    ({
+      id,
+      author: author && { id: author },
+      postedAt: fromDate(new Date(2027, 0, 2, hour)),
+    }) as moments.Vlog;
+  // As a list has them: the newest first.
+  const list = [by("c", "aoi", 15), by("b", "mei", 12), by("a", "aoi", 8), by("x", undefined, 7)];
+  const played = (from?: string) => {
+    const { reels, ...at } = vlogReels([...list, by("y", undefined, 6)], from);
+    return {
+      ...at,
+      reels: reels.map(({ user, posts }) => [user?.id, ...posts.map(({ vlog }) => vlog.id)]),
+    };
+  };
+  const order = [
+    ["aoi", "a", "c"],
+    ["mei", "b"],
+    [undefined, "x"],
+    [undefined, "y"],
+  ];
+  expect(played("b")).toEqual({ start: 1, from: "b", reels: order });
+  expect(played()).toEqual({ start: 0, from: "a", reels: order });
+  expect(played("gone")).toEqual({ start: 0, from: "a", reels: order });
+  expect(vlogReels([])).toEqual({ reels: [], start: 0, from: undefined });
 });
 
 test("a comment is one trimmed line of at most the server's length", () => {

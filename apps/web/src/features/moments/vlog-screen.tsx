@@ -17,6 +17,7 @@ import { usePostActions } from "#/features/engagement/post-actions";
 import { NoteVideo } from "#/features/notes";
 import { useTranslation } from "#/lib/use-translation";
 import { useVlog } from "./api";
+import { VlogStamp } from "./vlog-stamp";
 
 const StaticMapPreview = onDemand(
   () => import("#/features/map").then((module) => module.StaticMapPreview),
@@ -81,7 +82,11 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
           attachment={create(media.AttachmentSchema, { kind: media.AssetKind.VIDEO, video })}
           mine={vlog.mine}
           className="mx-auto"
-        />
+        >
+          <div className="@container absolute inset-x-0 bottom-0 scrim-bottom pt-10 pr-14 pb-3 pl-4">
+            <VlogStamp vlog={vlog} />
+          </div>
+        </NoteVideo>
       ) : (
         <p className="grid aspect-[3/4] w-full place-items-center rounded-card bg-surface-3 text-sm text-ink-soft">
           {t("vlog.detail.unavailable")}

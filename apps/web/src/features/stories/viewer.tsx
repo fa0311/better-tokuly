@@ -72,6 +72,7 @@ import { KeepLink } from "#/features/media/keep-link";
 import { momentClient, useToday, vlogClient } from "#/features/moments/api";
 import { HowToUnlock } from "#/features/moments/moment-card";
 import { MomentPair } from "#/features/moments/pair";
+import { VlogStamp } from "#/features/moments/vlog-stamp";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -114,10 +115,12 @@ function stageMedia(segment: DaySegment): media.Attachment | undefined {
   const { video } = segment.vlog;
   // One whose video cannot be had is its poster, and the row goes on after it.
   const playable = Boolean(video?.hlsUrl || video?.mp4Url);
+  // The file where there is one: two seconds need no stream.
+  const film = video?.mp4Url ? { ...video, hlsUrl: "" } : video;
   return create(
     media.AttachmentSchema,
     playable
-      ? { kind: media.AssetKind.VIDEO, video }
+      ? { kind: media.AssetKind.VIDEO, video: film }
       : { kind: media.AssetKind.IMAGE, image: video?.poster },
   );
 }
@@ -205,7 +208,8 @@ export function StoryViewer({
   const writing = typing || Boolean(written);
   const viewers = useVisitSheet<true>(`story viewers ${story?.id}`);
   const covered = sheet !== undefined || viewers.shown === true || share.isOpen;
-  const paused = holding || writing || covered || pickerOpen || menuOpen || hidden || !ready;
+  const stopped = holding || writing || covered || pickerOpen || menuOpen || hidden;
+  const paused = stopped || !ready;
 
   const close = () => closeStoryViewer();
   /** To a page opened from here: back leads to this piece again. */
@@ -223,17 +227,20 @@ export function StoryViewer({
       });
     leaveStoryViewer();
   };
-  const goReel = (delta: number) => {
+  /** Where the reel before this one or after it begins; nothing where there is none. */
+  const reelBeside = (delta: 1 | -1) => {
     let next = position.reel + delta;
     // Reels of people who are no longer friends are passed over.
     while (next >= 0 && next < reels.length && gone(next)) next += delta;
-    if (next < 0) return;
-    if (next >= reels.length) {
-      close();
-      return;
-    }
-    setReady(false);
-    setPosition({ reel: next, segment: reelStart(reels[next]!.posts) });
+    const posts = reels[next]?.posts;
+    return posts && { reel: next, segment: reelStart(posts) };
+  };
+  const goReel = (delta: 1 | -1) => {
+    const there = reelBeside(delta);
+    if (there) {
+      setReady(false);
+      setPosition(there);
+    } else if (delta > 0) close();
   };
   const next = () => {
     if (at < segments.length - 1) {
@@ -312,17 +319,11 @@ export function StoryViewer({
   const segmentKey = segment?.key;
   const attachment = useMemo(() => segment && stageMedia(segment), [segmentKey]);
   const segmentIsVideo = attachment ? isVideo(attachment) : false;
-  // A video stops while the viewer is paused and goes on when it is not.
-  useEffect(() => {
-    const player = video.current;
-    if (!player || !segmentIsVideo) return;
-    if (paused) player.pause();
-    else
-      void player.play().catch((error: unknown) => {
-        // Sound needs a tap on some browsers: go on silently rather than not at all.
-        if (playRefused(error)) setMuted(true);
-      });
-  }, [paused, segmentIsVideo]);
+  // Two seconds are over before the next film is there: after a vlog, the next one is loaded under it.
+  const nextReel = reelBeside(1);
+  const after =
+    segments[at + 1] ?? (nextReel && daySegments(reels[nextReel.reel]!.posts)[nextReel.segment]);
+  const waiting = segment?.kind === "vlog" && after?.kind === "vlog" ? after : undefined;
 
   const stage = useStageGestures({
     onTap: (across) => (across < 0.3 ? previous() : next()),
@@ -475,7 +476,7 @@ export function StoryViewer({
 
       <div
         className={cn(
-          "relative flex size-full flex-col overflow-hidden bg-black sm:aspect-[9/16] sm:h-[min(92dvh,56rem)] sm:w-auto sm:shrink-0 sm:rounded-[1.75rem] sm:border-2 sm:border-white/25",
+          "@container-size relative flex size-full flex-col overflow-hidden bg-black sm:aspect-[9/16] sm:h-[min(92dvh,56rem)] sm:w-auto sm:shrink-0 sm:rounded-[1.75rem] sm:border-2 sm:border-white/25",
           !stage.dragging && "transition-transform duration-200 ease-out-soft",
         )}
         // The stage goes with the finger: sideways toward the next person, down (shrinking) to close.
@@ -496,16 +497,24 @@ export function StoryViewer({
           data-testid="story-stage"
         >
           {attachment ? (
-            <SegmentMedia
-              key={segment.key}
-              attachment={attachment}
-              caption={caption}
-              mine={mine}
-              video={video}
-              muted={muted}
-              ready={ready}
-              onReady={setReady}
-            />
+            [segment, waiting].map(
+              (piece) =>
+                piece && (
+                  <SegmentMedia
+                    key={piece.key}
+                    segment={piece}
+                    waits={piece === waiting}
+                    caption={caption}
+                    mine={mine}
+                    video={video}
+                    plays={!stopped}
+                    muted={muted}
+                    onRefused={() => setMuted(true)}
+                    ready={ready}
+                    onReady={setReady}
+                  />
+                ),
+            )
           ) : (
             <div className={cn("size-full", thing ? STORY_GROUND : "bg-black")} />
           )}
@@ -547,7 +556,7 @@ export function StoryViewer({
             ))}
           </div>
           <div ref={head} className="pointer-events-auto mt-2.5 flex items-center gap-2.5">
-            {reel.user && (
+            {reel.user ? (
               <UserLink
                 user={reel.user}
                 onClick={leave}
@@ -578,6 +587,10 @@ export function StoryViewer({
                   </span>
                 </span>
               </UserLink>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm font-black">
+                {t("moments:vlog.someone")}
+              </span>
             )}
             {segmentIsVideo && (
               <button
@@ -645,47 +658,63 @@ export function StoryViewer({
           {story?.title && (
             <p className="text-lg font-black leading-snug break-words">{story.title}</p>
           )}
-          {caption && (
-            <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-              {story ? caption : <EmojiText text={caption} />}
-            </p>
-          )}
-          <div ref={foot} className="pointer-events-auto mt-3 mb-1">
-            {segment.kind !== "story" ? (
-              <ToPage segment={segment} onLeave={leave} />
-            ) : mine ? (
-              <div className="flex min-h-11 items-center gap-2">
-                <OwnerBar story={segment.story} onOpen={() => viewers.show(true)} />
-                {attachment && (
-                  <KeepLink key={segment.key} shown={attachment} said={{ from: "story", mine }} />
-                )}
-              </div>
+          {segment.kind === "vlog" && <VlogStamp vlog={segment.vlog} />}
+          <div
+            className={cn(
+              // Under the stamp is what the stage leaves below a film of 3:4, or what the words and the bar need:
+              // the stamp stands at the film's lower edge, and the same for every clip.
+              segment.kind === "vlog" &&
+                "flex min-h-[calc((100cqh-100cqw*4/3)/2)] flex-col justify-between",
+            )}
+          >
+            {segment.kind === "vlog" ? (
+              <p className="mt-4 line-clamp-2 h-[2lh] text-[15px] leading-relaxed break-words">
+                <EmojiText text={caption} />
+              </p>
             ) : (
-              <>
-                <QuickReactions
-                  given={myReaction}
-                  burst={burst}
-                  onReact={(emoji) => void react(emoji)}
-                  onPickerChange={setPickerOpen}
-                />
-                {/* A reply is a message: its room stays where the owner takes none. */}
-                <div className="mt-2.5 min-h-11">
-                  {messageTo(reel.user, owner?.reach, "web") && (
-                    <StoryReply
-                      key={segment.story.id}
-                      name={nameOf({ user: reel.user })}
-                      words={words}
-                      onWords={(text) => {
-                        draft.save(text);
-                        setReply({ storyId: segment.story.id, text });
-                      }}
-                      onWriting={setTyping}
-                      onSend={() => void sendReply()}
-                    />
+              caption && (
+                <p className="mt-1 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+                  {story ? caption : <EmojiText text={caption} />}
+                </p>
+              )
+            )}
+            <div ref={foot} className="pointer-events-auto mt-3 mb-1">
+              {segment.kind !== "story" ? (
+                <ToPage segment={segment} onLeave={leave} />
+              ) : mine ? (
+                <div className="flex min-h-11 items-center gap-2">
+                  <OwnerBar story={segment.story} onOpen={() => viewers.show(true)} />
+                  {attachment && (
+                    <KeepLink key={segment.key} shown={attachment} said={{ from: "story", mine }} />
                   )}
                 </div>
-              </>
-            )}
+              ) : (
+                <>
+                  <QuickReactions
+                    given={myReaction}
+                    burst={burst}
+                    onReact={(emoji) => void react(emoji)}
+                    onPickerChange={setPickerOpen}
+                  />
+                  {/* A reply is a message: its room stays where the owner takes none. */}
+                  <div className="mt-2.5 min-h-11">
+                    {messageTo(reel.user, owner?.reach, "web") && (
+                      <StoryReply
+                        key={segment.story.id}
+                        name={nameOf({ user: reel.user })}
+                        words={words}
+                        onWords={(text) => {
+                          draft.save(text);
+                          setReply({ storyId: segment.story.id, text });
+                        }}
+                        onWriting={setTyping}
+                        onSend={() => void sendReply()}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -767,9 +796,15 @@ export function StoryViewer({
 
 interface SegmentMediaProps {
   attachment: media.Attachment;
+  /** It is loaded, unseen, for when the one before it is over. */
+  waits: boolean;
   mine: boolean;
   video: RefObject<HTMLVideoElement | null>;
+  /** Nothing holds the viewer up. */
+  plays: boolean;
   muted: boolean;
+  /** The browser plays it only without its sound. */
+  onRefused(): void;
   /** It can be shown. */
   ready: boolean;
   onReady(ready: boolean): void;
@@ -830,18 +865,31 @@ function RunningBar({
 }
 
 /** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
-function SegmentMedia({ caption, ...props }: SegmentMediaProps & { caption: string }) {
-  if (isVideo(props.attachment)) return <SegmentFilm {...props} />;
-  const { attachment, mine, ready, onReady } = props;
+function SegmentMedia({
+  segment,
+  caption,
+  ...props
+}: Omit<SegmentMediaProps, "attachment"> & { segment: DaySegment; caption: string }) {
+  const attachment = useMemo(() => stageMedia(segment), [segment.key]);
+  if (!attachment) return null;
+  const { mine, waits, ready, onReady } = props;
   return (
-    <SegmentPhoto
-      image={attachment.image}
-      mine={mine}
-      ready={ready}
-      onReady={onReady}
-      alt={caption}
-      className="object-contain"
-    />
+    <div className={cn("absolute inset-0", waits && "invisible")}>
+      {isVideo(attachment) ? (
+        <SegmentFilm attachment={attachment} {...props} />
+      ) : (
+        !waits && (
+          <SegmentPhoto
+            image={attachment.image}
+            mine={mine}
+            ready={ready}
+            onReady={onReady}
+            alt={caption}
+            className="object-contain"
+          />
+        )
+      )}
+    </div>
   );
 }
 
@@ -913,29 +961,55 @@ function SmallPhoto({ image, mine, alt }: { image: common.Image; mine: boolean; 
   );
 }
 
-/** The video of a story. While it says that it did not come, the story waits. */
-function SegmentFilm({ attachment, video, muted, ready, onReady }: SegmentMediaProps) {
+/** A video on the stage (`video`), or waiting for it. While it says that it did not come, the story waits. */
+function SegmentFilm({
+  attachment,
+  waits,
+  video,
+  plays,
+  muted,
+  onRefused,
+  onReady,
+}: Omit<SegmentMediaProps, "ready">) {
   const { t } = useTranslation("media");
   const info = attachment.video;
-  const film = useShownFilm(video, useVideoSource(info));
-  const wait = useEffectEvent(() => onReady(false));
+  const own = useRef<HTMLVideoElement>(null);
+  const film = useShownFilm(own, useVideoSource(info));
+  /** The try that can play. */
+  const [loaded, setLoaded] = useState<number>();
+  const ready = loaded === film.tries && !film.failed;
+  const comesOn = useEffectEvent(() => {
+    video.current = own.current;
+    onReady(ready);
+  });
   useEffect(() => {
-    if (film.failed) wait();
-  }, [film.failed]);
+    if (!waits) comesOn();
+  }, [waits, ready, film.tries]);
+  const refused = useEffectEvent(onRefused);
+  // Asked to play before it can: a stream whose first picture is not at its very start is begun only then.
+  useEffect(() => {
+    if (waits) return;
+    if (!plays) own.current?.pause();
+    else
+      void own.current?.play().catch((error: unknown) => {
+        // Sound needs a tap on some browsers: go on silently rather than not at all.
+        if (playRefused(error)) refused();
+      });
+  }, [waits, plays, muted, film.tries]);
   return (
     <>
       <video
         key={film.tries}
-        ref={video}
+        ref={own}
         poster={pictureUrl(info?.poster, 720) || undefined}
         muted={muted}
         playsInline
         preload="auto"
         {...film.heard}
-        onCanPlay={() => onReady(true)}
+        onCanPlay={() => setLoaded(film.tries)}
         className="size-full object-contain"
       />
-      {film.failed ? (
+      {waits ? null : film.failed ? (
         <ViewerFailed words={t("viewer.filmFailed")} read={film.read} />
       ) : (
         !ready && <OnItsWay />

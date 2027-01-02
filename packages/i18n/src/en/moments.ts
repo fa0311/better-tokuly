@@ -199,7 +199,6 @@ export default {
     groupEmptyBody: "When someone films one for this group, it stays here for 24 hours.",
     groupsEmpty: "You have no group chats yet",
     groupsEmptyBody: "Make a group, and everyone's two seconds line up here by the hour.",
-    next: "Next",
     openCamera: "Open the camera",
     playDay: "Play the day",
     dayVideo: {
@@ -211,9 +210,7 @@ export default {
       failed: "Couldn't get the day's video",
     },
     playGroup: "Play everyone's",
-    playing: "{{current}} / {{total}}",
-    close: "Close",
-    openCard: "View {{name}}'s vlog",
+    openCard: "View {{name}}'s vlog from {{time}}",
     ownCard: "View the vlog from {{time}}",
     someone: "Someone",
     review: {

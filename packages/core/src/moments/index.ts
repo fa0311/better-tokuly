@@ -51,7 +51,9 @@ export {
   countdownText,
   latenessText,
   momentDayLabel,
+  type VlogStamp,
   vlogHourLabel,
+  vlogStamp,
   vlogTime,
   vlogWhen,
 } from "./text";
@@ -65,9 +67,11 @@ export {
   VLOG_SECONDS,
   type VlogAudienceChoice,
   type VlogHour,
+  type VlogReel,
   vlogAudience,
   vlogHours,
   vlogQueries,
+  vlogReels,
   vlogsChanged,
   vlogViewed,
 } from "./vlog";

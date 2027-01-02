@@ -194,6 +194,12 @@ export function useUprightClip() {
   return { maxWidth: useWindowDimensions().height * 0.7 * 0.75 };
 }
 
+/** What an upright clip (3:4) leaves under it, as wide as the window and in its middle. */
+export function useUnderUprightClip(): number {
+  const { width, height } = useWindowDimensions();
+  return Math.max(0, (height - (width * 4) / 3) / 2);
+}
+
 /** How many tiles stand side by side: a phone's number, and more as soon as each stays `tile` wide. */
 export const tilesAcross = (width: number, { phone, tile }: { phone: number; tile: number }) =>
   Math.max(phone, Math.floor(width / tile));

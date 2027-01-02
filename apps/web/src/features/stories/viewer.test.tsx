@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { common, create, moments, notes } from "@tokuly/api";
+import { common, create, fromDate, moments, notes } from "@tokuly/api";
+import { vlogReels } from "@tokuly/core/moments";
 import { storyPosts } from "@tokuly/core/stories";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -12,6 +13,7 @@ let confirm: () => Promise<void> = async () => {};
 let linkRead = true;
 const viewed = vi.hoisted(() => vi.fn(async () => ({})));
 const momentViewed = vi.hoisted(() => vi.fn(async () => ({})));
+const vlogViewed = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock("#/features/emoji", () => ({
   EmojiText: ({ text }: { text: string }) => text,
@@ -36,7 +38,7 @@ vi.mock("#/features/engagement/link-target", () => ({
 vi.mock("#/features/map/data", () => ({ useFriendsById: () => ({}) }));
 vi.mock("#/features/moments/api", () => ({
   momentClient: () => ({ markMomentViewed: momentViewed }),
-  vlogClient: () => ({}),
+  vlogClient: () => ({ markVlogViewed: vlogViewed }),
   useToday: () => ({ data: undefined }),
 }));
 vi.mock("#/features/moments/moment-card", () => ({ HowToUnlock: () => "unlock" }));
@@ -295,4 +297,89 @@ it("begins the bar of each piece from nothing, on the way on and on the way back
   expect(bars()).toEqual([0, 0]);
   page.remove();
   vi.unstubAllGlobals();
+});
+
+it("plays vlogs person by person with the time of each on it, the next one loaded under the one that plays", async () => {
+  const vlog = (id: string, author: string, hour: number, rest: object = {}) =>
+    create(moments.VlogSchema, {
+      id,
+      author: { id: author },
+      video: { mp4Url: `/media/${id}.mp4`, hlsUrl: `/media/${id}/main.m3u8` },
+      date: "2027-01-02",
+      hour,
+      postedAt: fromDate(new Date(2027, 0, 2, hour, 32)),
+      ...rest,
+    });
+  const asked: string[] = [];
+  const named = (film: HTMLVideoElement) => /media\/(\w+)\./.exec(film.src)?.[1] ?? "";
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function (
+    this: HTMLMediaElement,
+  ) {
+    asked.push(named(this as HTMLVideoElement));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue();
+  // The newest first, as a list has them.
+  const { reels, start, from } = vlogReels(
+    [
+      vlog("late", "aoi", 18),
+      vlog("hers", "mei", 12),
+      vlog("early", "aoi", 9, { caption: "朝だよ", where: { placeName: "渋谷駅" } }),
+    ],
+    "early",
+  );
+  openStoryViewer(reels, { reelIndex: start, postId: from });
+  const page = document.createElement("div");
+  document.body.append(page);
+  await act(async () =>
+    drawnIn(page).render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StoryViewer reels={reels} startReel={start} startPostId={from} />
+      </QueryClientProvider>,
+    ),
+  );
+  const films = () =>
+    [...page.querySelectorAll("video")].map((film) => [
+      named(film),
+      film.closest(".invisible") ? "waits" : "plays",
+    ]);
+  const stamp = () => page.querySelector("[data-testid=vlog-stamp]")?.textContent;
+  const canPlay = (at: number) =>
+    act(async () => page.querySelectorAll("video")[at]?.dispatchEvent(new Event("canplay")));
+  const press = (key: string) =>
+    act(async () => {
+      for (const type of ["keydown", "keyup"])
+        document.dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true }));
+    });
+
+  expect(stamp()).toBe("1月2日(土)9:32渋谷駅");
+  expect(films()).toEqual([
+    ["early", "plays"],
+    ["late", "waits"],
+  ]);
+  // Asked before it can play: a stream that does not begin at 0 is taken up only then.
+  expect(asked).toEqual(["early"]);
+  // The one that waits says nothing of the one that plays.
+  await canPlay(1);
+  expect(vlogViewed).not.toHaveBeenCalled();
+  await canPlay(0);
+  expect(vlogViewed.mock.calls).toEqual([[{ vlogId: "early" }]]);
+
+  // It was ready by then: it is watched at once, and the next friend's waits.
+  const next = page.querySelectorAll("video")[1];
+  expect(new Set(asked)).toEqual(new Set(["early"]));
+  await press("ArrowRight");
+  expect(asked.at(-1)).toBe("late");
+  expect(page.querySelector("video")).toBe(next);
+  expect(stamp()).toBe("1月2日(土)18:32");
+  expect(films()).toEqual([
+    ["late", "plays"],
+    ["hers", "waits"],
+  ]);
+  expect(vlogViewed.mock.calls).toEqual([[{ vlogId: "early" }], [{ vlogId: "late" }]]);
+  await press("ArrowRight");
+  expect(films()).toEqual([["hers", "plays"]]);
+  await press("ArrowLeft");
+  expect(stamp()).toContain("9:32");
+  page.remove();
+  vi.restoreAllMocks();
 });

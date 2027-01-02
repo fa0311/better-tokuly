@@ -1,6 +1,7 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
-import { moments } from "@tokuly/api";
+import { type common, moments, toMillis } from "@tokuly/api";
 import { type ClientSource, forgetQueries, journal, nextCursor, pushToAll, reread } from "../query";
+import type { DayPost } from "../stories/segments";
 import { vlogKeys } from "./keys";
 
 const { VlogAudience } = moments;
@@ -111,6 +112,39 @@ export function vlogHours(vlogs: readonly moments.Vlog[]): VlogHour[] {
     else hours.set(key, { date, hour, vlogs: [vlog] });
   }
   return [...hours.values()];
+}
+
+/** What one person posted of a list of vlogs, as the player of stories takes it. */
+export interface VlogReel {
+  user: common.UserSummary | undefined;
+  /** Oldest first, the order they play in. */
+  posts: Extract<DayPost, { kind: "vlog" }>[];
+}
+
+/**
+ * A list's vlogs as they play, a reel for each person: the people in the order the list first names them, each with
+ * their clips in the order of their times. It starts at the vlog asked for (reel `start`, vlog `from`), else at the
+ * beginning.
+ */
+export function vlogReels(
+  vlogs: readonly moments.Vlog[],
+  vlogId?: string,
+): { reels: VlogReel[]; start: number; from: string | undefined } {
+  const people = new Map<string, VlogReel>();
+  for (const vlog of vlogs) {
+    // Two that name nobody are not known to be one person's.
+    const key = vlog.author?.id ?? vlog.id;
+    const reel = people.get(key) ?? { user: vlog.author, posts: [] };
+    reel.posts.push({ kind: "vlog", vlog });
+    people.set(key, reel);
+  }
+  const reels = [...people.values()];
+  for (const { posts } of reels)
+    posts.sort((a, b) => toMillis(a.vlog.postedAt) - toMillis(b.vlog.postedAt));
+  const start = reels.findIndex(({ posts }) => posts.some(({ vlog }) => vlog.id === vlogId));
+  return start < 0
+    ? { reels, start: 0, from: reels[0]?.posts[0]?.vlog.id }
+    : { reels, start, from: vlogId };
 }
 
 /** Who a vlog is for, as the capture screen offers it. */

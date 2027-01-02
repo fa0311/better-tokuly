@@ -304,6 +304,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/moments/settings.tsx": owner(),
     "(app)/(pages)/vlog/index.tsx": member(),
     "(app)/vlog/new.tsx": owner(undefined, { moving: true }),
+    "(app)/vlog/play.tsx": member(undefined, { moving: true }),
     "(app)/(pages)/vlog/[id].tsx": owner("_app/vlog.$vlogId.tsx", {
       params: (w) => ({ id: w.vlog }),
       moving: true,
