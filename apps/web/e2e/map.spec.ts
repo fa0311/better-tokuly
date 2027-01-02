@@ -243,10 +243,9 @@ test("a friend's moment of today sits on the map where it was taken and opens it
 
   await openMap(page);
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
-  await expect(async () => {
-    await tapHappening(page, aoi);
-    await expect(page.getByTestId("post-card")).toBeVisible({ timeout: 1_500 });
-  }).toPass({ timeout: 20_000 });
+  // Pressed once: what one press opens stays until it is closed.
+  expect(await tapHappening(page, aoi)).toBe("post");
+  await expect(page.getByTestId("post-card")).toBeVisible();
   await page.getByTestId("post-card").getByRole("link", { name: "ひらく" }).click();
   await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
   await expect(page.getByTestId("moment-detail")).toBeVisible();
