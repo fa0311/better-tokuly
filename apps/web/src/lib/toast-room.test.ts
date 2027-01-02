@@ -91,6 +91,17 @@ describe("where a toast hangs that comes while another shows", () => {
     expect(startOfNext(true, list)).toBe(90);
   });
 
+  it("is under a bar that holds its place, where that is, and under the one of what fills the screen", () => {
+    for (const kind of ["sticks", "bar"] as const) {
+      // A frame in the middle of the screen, which its bar does not begin at the top of.
+      const bar = document.body.appendChild(at("header", 150, 50));
+      bar.getAnimations = () => [];
+      const leaves = takesRoom(bar, kind);
+      expect(startOfNext(false, toasts(24, 0))).toBe(200 + 12 - 24);
+      leaves();
+    }
+  });
+
   it("goes by where the word sticks in a sheet that scrolls by itself, inside its own padding", () => {
     const sheet = document.body.appendChild(at("div", 100, 600));
     sheet.style.cssText = "overflow-y: auto; padding-top: 20px";

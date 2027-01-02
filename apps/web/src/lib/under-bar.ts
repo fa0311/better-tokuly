@@ -4,8 +4,9 @@ import { useStandsOnBottom, useTaken, useTakesRoom, useUrgent } from "./toast-ro
 // Apart from `toast-room`, which every page loads: only what comes over a page needs this.
 
 /**
- * The ref of the row of buttons at the top of what fills the screen, where that does not begin at the top of the
- * screen (a stage in the middle of a wide one): what hangs under a bar hangs under this one then.
+ * The ref of the row of buttons at the top of what fills the screen and has no `PageHeader` (a story, a short), which
+ * may begin further down or have more rows than a page's: what hangs under a bar hangs under this one then, a call
+ * that rings and, on a wide screen, the toasts.
  */
 export function useBar<T extends HTMLElement>(): RefCallback<T> {
   return useTakesRoom("bar");

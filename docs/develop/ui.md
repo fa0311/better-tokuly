@@ -963,8 +963,8 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 fills the screen, and so is the screen of the call they are in. The banner hangs where a
 page's or a viewer's bar ends, under an SOS that runs there: the way out of what is open and a viewer's other buttons stay
 free, nothing under it moves, and the keyboard and the field typed in stay as they were (`useHangsUnderBar` of
-`#/lib/under-bar` on the web; what fills the screen but does not begin at its top, a story's stage on a wide one, says
-where its bar ends with `useBar`). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
+`#/lib/under-bar` on the web; what fills the screen and draws a bar of its own, a story's stage or a short's, says
+where that ends with `useBar`, and toasts on a wide screen hang under it too). In the app it is an `UrgentCard` (`components/urgent.tsx`), drawn in the window in front as
 the toasts are. The call's
 screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
 banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
@@ -1096,8 +1096,9 @@ overlay of the app and cannot hold an icon, a description or a third choice.
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
   stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
-  sticks there as the page scrolls: the page's bar (`useStickyHead` says so for it), the word for what arrived
-  (`useSticksToTop` of `#/lib/toast-room`), stuck by then or not. It stays where it came while the page under it
+  stays there as the page scrolls: the page's bar, whether it sticks or holds its place (`PageHeader` says so itself), the
+  word for what arrived (`useSticksToTop` of `#/lib/toast-room`), stuck by then or not, and the bar of what fills the
+  screen without a `PageHeader` (a story, a short: `useBar`). It stays where it came while the page under it
   changes, and one that comes later goes by the page as it is then: where more sticks to the top by now, it hangs below
   that and below the toasts that show, in a stack of its own (`startOfNext`; the patch of `sonner`). What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`). A new inbox entry is
