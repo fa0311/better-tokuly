@@ -26,6 +26,7 @@ export {
   audienceOption,
   chosenAudience,
   isOpenAudience,
+  namesItsCircle,
   noteAudience,
   postsIntoChannel,
   replyAudience,

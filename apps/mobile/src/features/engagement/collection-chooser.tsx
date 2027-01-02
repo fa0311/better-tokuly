@@ -43,6 +43,9 @@ export function useCollectionName() {
   };
 }
 
+/** How much of the window's height the sheet takes: the list that arrives moves nothing in it. */
+const SHEET_HEIGHT = 0.6;
+
 /**
  * Which of the viewer's collections hold a subject, as the web's chooser:
  * switch one on to add it, off to take it out, make a new collection on the
@@ -103,7 +106,7 @@ export function CollectionChooser({
   const named = collectionsToChoose(collections.data ?? [], subject);
 
   return (
-    <Sheet visible={visible} onClose={onClose} testID="collection-chooser">
+    <Sheet visible={visible} onClose={onClose} testID="collection-chooser" height={SHEET_HEIGHT}>
       <FormScrollView
         contentContainerClassName="gap-3 px-4 pb-6"
         footer={

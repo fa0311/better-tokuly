@@ -1,5 +1,13 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  tapNotification,
+  test,
+} from "./support";
 
 // A link that is followed closes what lies over the page it opens, as in the app; over words that were
 // typed and not sent it asks first (`src/lib/followed-link.ts`).
@@ -19,18 +27,6 @@ async function twoGroups(request: APIRequestContext, me: Account): Promise<[stri
   };
   return [await group("放課後メンバー"), await group("べつのグループ")];
 }
-
-/** A tap on a notification of the device, as the service worker tells the page of it. */
-const tapNotification = (page: Page, path: string): Promise<void> =>
-  page.evaluate((to) => {
-    const { port1 } = new MessageChannel();
-    navigator.serviceWorker.dispatchEvent(
-      new MessageEvent("message", {
-        data: { type: "tokuly:notification-click", id: "", path: to },
-        ports: [port1],
-      }),
-    );
-  }, path);
 
 /** The form that starts being together, from a group's page: it belongs to no page. */
 async function openForm(page: Page, group: string, kind: "studyRoom" | "party"): Promise<Locator> {

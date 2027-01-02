@@ -1565,3 +1565,15 @@ export async function make(page: Page, name: string): Promise<void> {
 /** Which sign-out is meant: of this account, here. Asked in the settings and on "Your data". */
 export const answerSignOut = (page: Page): Promise<void> =>
   page.getByRole("dialog").getByRole("button", { name: "ログアウト", exact: true }).click();
+
+/** A tap on a notification of the device, as the service worker tells the page of it. */
+export const tapNotification = (page: Page, path: string): Promise<void> =>
+  page.evaluate((to) => {
+    const { port1 } = new MessageChannel();
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "tokuly:notification-click", id: "", path: to },
+        ports: [port1],
+      }),
+    );
+  }, path);
