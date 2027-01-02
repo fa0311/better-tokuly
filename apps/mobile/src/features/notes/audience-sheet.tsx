@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { common, social } from "@tokuly/api";
+import { common } from "@tokuly/api";
 import { type AudienceOffer, NOTE_FOR } from "@tokuly/core/audience";
 import { customCirclesQuery } from "@tokuly/core/friends";
 import {
@@ -8,6 +8,7 @@ import {
   type AudienceKey,
   audienceOption,
   chosenAudience,
+  namesItsCircle,
 } from "@tokuly/core/notes";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +17,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
-import { api } from "#/lib/api";
+import { circleClient } from "#/features/friends/circles";
 import { NamedPeople } from "./named-people";
 
 /**
@@ -47,7 +48,7 @@ export function AudienceSheet({
 }) {
   const { t } = useTranslation("notes");
   // The one the field picks from: once a list is offered, which one it is stands with it.
-  const lists = useQuery(customCirclesQuery(() => api().service(social.CircleService)));
+  const lists = useQuery(customCirclesQuery(circleClient));
   const current = value && audienceOption(value).key;
   // A list is offered to who has one.
   const { circle, ...others } = NOTE_FOR;
@@ -93,7 +94,7 @@ export function AudienceSheet({
           />
         </ScrollView>
         {footer ?? (
-          <Button testID="audience-done" block onPress={onClose}>
+          <Button testID="audience-done" block disabled={!namesItsCircle(value)} onPress={onClose}>
             {t("visibility.done")}
           </Button>
         )}

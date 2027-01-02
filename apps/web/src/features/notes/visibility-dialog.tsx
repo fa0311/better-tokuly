@@ -1,5 +1,5 @@
 import type { notes } from "@tokuly/api";
-import { type Audience, noteAudience, sameAudience } from "@tokuly/core/notes";
+import { type Audience, namesItsCircle, noteAudience, sameAudience } from "@tokuly/core/notes";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -25,7 +25,7 @@ export function VisibilityDialog({ note, onClose }: { note: notes.Note; onClose(
             {t("visibility.cancel")}
           </Button>
           <Button
-            disabled={sameAudience(value, noteAudience(note))}
+            disabled={!namesItsCircle(value) || sameAudience(value, noteAudience(note))}
             loading={saving}
             onClick={async () => {
               setSaving(true);

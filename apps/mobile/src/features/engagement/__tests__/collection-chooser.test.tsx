@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, engagement } from "@tokuly/api";
+import { Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -50,6 +51,26 @@ it("has the field for a new collection out of sight until the ones there are sta
   );
   expect(await screen.findByTestId("collection-c1")).toBeVisible();
   expect(newOne()).toBeVisible();
+});
+
+/** The height the sheet gives what is in it, and whether what is at its foot takes the room over it. */
+function room() {
+  const styles = [];
+  for (let at = screen.getByTestId("collection-done").parent; at; at = at.parent)
+    styles.push(StyleSheet.flatten(at.props.style) ?? {});
+  return {
+    height: styles.find(({ height }) => typeof height === "number")?.height,
+    fills: styles.some(({ flexGrow, minHeight }) => flexGrow === 1 && minHeight === 1),
+  };
+}
+
+it("is as tall before the collections are there as after, so that they move nothing", async () => {
+  const collections = await open();
+  const tall = { height: Math.round(Dimensions.get("window").height * 0.6), fills: true };
+  expect(room()).toEqual(tall);
+  await act(async () => collections.resolve({ collections: [] }));
+  await waitFor(() => expect(newOne()).toBeVisible());
+  expect(room()).toEqual(tall);
 });
 
 it("offers a new collection also where the ones there are could not be read", async () => {

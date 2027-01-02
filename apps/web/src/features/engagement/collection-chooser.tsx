@@ -100,6 +100,8 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
+      // As tall whatever is in it: the list that arrives moves nothing.
+      className="h-[70dvh] sm:h-[32rem]"
       title={t("bookmarks.chooserTitle")}
       description={t("bookmarks.chooserLead")}
       footer={

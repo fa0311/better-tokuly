@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
 import { PROFILE_CARD_FOR, PROFILE_PART_FOR } from "@tokuly/core/audience";
+import { customCirclesQuery } from "@tokuly/core/friends";
 import { ownAddress } from "@tokuly/core/hosts";
 import {
   audiencesOf,
@@ -405,10 +406,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
     staleTime: Number.POSITIVE_INFINITY,
   });
   // The owner's own circles, for cards only some of them see (shared with the friends screens).
-  const { data: circles } = useQuery({
-    queryKey: ["social", "circles", "list"],
-    queryFn: () => api().service(social.CircleService).listCircles({}),
-  });
+  const { data: circles } = useQuery(customCirclesQuery(() => api().service(social.CircleService)));
   /** The prompt chosen for the next card ("" for a question of one's own); not part of what is saved. */
   const [picking, setPicking] = useState("");
   const form = useAppForm({
@@ -433,9 +431,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const used = new Set(cards.map((c) => c.promptId));
   const available = (prompts?.prompts ?? []).filter((p) => !used.has(p.id));
   // A list is offered to who has one.
-  const hasLists = circles?.circles.some(
-    (circle) => circle.kind !== social.CircleKind.CLOSE_FRIENDS,
-  );
+  const hasLists = Boolean(circles?.length);
 
   return (
     <Part saving={saving} title={t("cards.title")} lead={t("cards.lead")}>

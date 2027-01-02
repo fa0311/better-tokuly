@@ -22,16 +22,20 @@ export function circleBg(color: social.CircleColor): string {
 /** The viewer's circles: 親しいともだち first, then their own lists in their order. */
 export const circlesQuery = (client: ClientSource<typeof social.CircleService>) => ({
   queryKey: circleKeys.list,
-  queryFn: async () => (await client().listCircles({})).circles,
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    (await client().listCircles({}, { signal })).circles,
 });
 
-/** The viewer's custom circles, an audience to post to (close friends has a choice of its own). */
+const ownLists = (circles: social.Circle[]) =>
+  circles.filter((circle) => circle.kind === social.CircleKind.CUSTOM);
+
+/**
+ * Those the viewer made, an audience to post to (close friends has a choice of its own): a look at
+ * the same read, so that where one is offered and where one is picked never wait for each other.
+ */
 export const customCirclesQuery = (client: ClientSource<typeof social.CircleService>) => ({
-  queryKey: circleKeys.custom,
-  queryFn: async ({ signal }: { signal: AbortSignal }) =>
-    (await client().listCircles({}, { signal })).circles.filter(
-      (circle) => circle.kind === social.CircleKind.CUSTOM,
-    ),
+  ...circlesQuery(client),
+  select: ownLists,
   staleTime: 60_000,
 });
 

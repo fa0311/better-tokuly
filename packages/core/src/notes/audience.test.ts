@@ -5,6 +5,7 @@ import {
   audienceFields,
   audienceOption,
   isOpenAudience,
+  namesItsCircle,
   noteAudience,
   postsIntoChannel,
   replyAudience,
@@ -76,6 +77,13 @@ describe("audiences as the API takes them", () => {
         { visibility: Visibility.PRIVATE, directUserIds: ["b", "a"] },
       ),
     ).toBe(true);
+  });
+
+  it("knows a circle that is not named yet", () => {
+    expect(namesItsCircle({ visibility: Visibility.CIRCLE })).toBe(false);
+    expect(namesItsCircle({ visibility: Visibility.CIRCLE, circleId: "c1" })).toBe(true);
+    expect(namesItsCircle({ visibility: Visibility.FRIENDS })).toBe(true);
+    expect(namesItsCircle(undefined)).toBe(true);
   });
 
   it("knows a reply to a channel's note goes into the channel", () => {

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, chat, common, create, notes, stamp } from "@tokuly/api";
+import { Code, ConnectError, chat, common, create, notes, social, stamp } from "@tokuly/api";
 import { shouldRetry } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -63,6 +63,7 @@ function account(
     /** The note answered. */
     note?: notes.Note;
     createNote?: (request: Record<string, unknown>) => Promise<unknown>;
+    listCircles?: () => Promise<{ circles: social.Circle[] }>;
   } = {},
 ) {
   const calls: { method: string; request: Record<string, unknown> }[] = [];
@@ -131,7 +132,9 @@ function account(
         }),
       }),
     },
-    "tokuly.social.v1.CircleService": { listCircles: async () => ({ circles: [] }) },
+    "tokuly.social.v1.CircleService": {
+      listCircles: options.listCircles ?? (async () => ({ circles: [] })),
+    },
     "tokuly.social.v1.FriendService": {
       listFriends: async () => ({ friends: [{ user: FRIEND }] }),
     },
@@ -412,6 +415,55 @@ describe("ComposeScreen", () => {
     });
     expect(sent.idempotencyKey).toBe("idempotency-1");
     expect(bob.calls).toEqual([]);
+  });
+
+  it("posts to a circle with the circle it was offered for, which is read once", async () => {
+    const club = create(social.CircleSchema, {
+      id: "c-club",
+      kind: social.CircleKind.CUSTOM,
+      name: "部活",
+    });
+    const listCircles = jest
+      .fn<Promise<{ circles: social.Circle[] }>, []>()
+      .mockResolvedValueOnce({ circles: [club] })
+      // Another read would not be there yet when the note goes.
+      .mockReturnValue(new Promise(() => {}));
+    const alice = account({ listCircles });
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "部活のみんなへ");
+    await fireEvent.press(screen.getByTestId("note-audience"));
+    await fireEvent.press(await screen.findByTestId("audience-circle"));
+    await fireEvent.press(screen.getByTestId("audience-done"));
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() =>
+      expect(alice.calls.some((call) => call.method === "createNote")).toBe(true),
+    );
+    expect(alice.calls.find((call) => call.method === "createNote")!.request).toMatchObject({
+      visibility: common.Visibility.CIRCLE,
+      circleId: "c-club",
+    });
+    expect(listCircles).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not post to a circle before it is known which", async () => {
+    const alice = account({
+      listCircles: () => new Promise(() => {}),
+      draft: create(notes.DraftSchema, {
+        id: "d-circle",
+        content: { text: "部活のみんなへ", visibility: common.Visibility.CIRCLE },
+      }),
+    });
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(<ComposeScreen draft="d-circle" />);
+    expect(await screen.findByDisplayValue("部活のみんなへ")).toBeOnTheScreen();
+    expect(screen.getByTestId("note-post")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("note-audience"));
+    expect(await screen.findByTestId("audience-done")).toBeDisabled();
+    // Nothing else is held back.
+    await fireEvent.press(screen.getByTestId("audience-friends"));
+    expect(screen.getByTestId("audience-done")).toBeEnabled();
+    expect(screen.getByTestId("note-post")).toBeEnabled();
   });
 
   it("leaves after a successful post without re-enabling the unsaved guard", async () => {

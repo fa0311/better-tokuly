@@ -8,6 +8,7 @@ import {
   audienceOption,
   isOpenAudience,
   type NotePlace,
+  namesItsCircle,
   noteAudience,
   notesKeys,
   picturesOfDraft,
@@ -178,9 +179,11 @@ export function useNoteOptions({
     },
     map,
     idempotencyKey,
-    /** What was set is whole: a poll has its choices, a time was chosen. */
+    /** What was set is whole: a circle is named, a poll has its choices, a time was chosen. */
     ready:
-      (!poll || checkPoll(poll, NOTE_POLL).ready) && (!scheduleOpen || scheduleAt !== undefined),
+      (inChannel || namesItsCircle(chosen)) &&
+      (!poll || checkPoll(poll, NOTE_POLL).ready) &&
+      (!scheduleOpen || scheduleAt !== undefined),
     /** Kept in this browser with the words of a note not sent. */
     kept: {
       audience: chosen,
@@ -486,7 +489,14 @@ export function NoteTools({
           onOpenChange={(open) => !open && setAudienceOpen(false)}
           title={t("audience:title")}
           description={replyTo ? t("visibility.replyHint") : undefined}
-          footer={<Button onClick={() => setAudienceOpen(false)}>{t("visibility.done")}</Button>}
+          footer={
+            <Button
+              disabled={!namesItsCircle(options.wanted)}
+              onClick={() => setAudienceOpen(false)}
+            >
+              {t("visibility.done")}
+            </Button>
+          }
         >
           <VisibilityChoices
             value={options.wanted}

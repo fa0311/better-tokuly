@@ -995,7 +995,9 @@ of the keyboard only in the window that has it, and a sheet or a full-screen mod
 app's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
 `footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
-from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
+from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. So has
+a form over a list of unknown length (the collections a thing is put in): its title stands still when the list comes,
+and its `footer` is at the sheet's foot. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` and lists do it, in a form or not. Under it there is room for what is said about it and the button that sends it, the
 tall one too, or for the next field, its box whole (`ROOM_UNDER`): a field that is in view without that room is moved up as well. On a page, a list

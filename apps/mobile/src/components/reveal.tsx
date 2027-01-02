@@ -57,9 +57,13 @@ export function useReveal(
   return reveal;
 }
 
+/** In a sheet with a height of its own (`height` of `Sheet`): the form takes all the room there is. */
+export const InTallSheet = createContext(false);
+
 /**
  * A form in a sheet, which itself stands above the keyboard: the fields scroll, and `footer`, what the
- * form is sent with, stays under them, so that the field typed in and the button are both in view. It
+ * form is sent with, stays under them, so that the field typed in and the button are both in view. In a
+ * sheet with a height of its own the footer is at its foot, whatever the fields leave free. It
  * takes the content's own classes for its room at the sides.
  */
 export function FormScrollView({
@@ -68,6 +72,7 @@ export function FormScrollView({
 }: ComponentProps<typeof ScrollView> & { footer?: ReactNode }) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const reveal = useReveal(scroller);
+  const tall = useContext(InTallSheet);
   const fields = (
     <ScrollView
       ref={scroller}
@@ -78,7 +83,7 @@ export function FormScrollView({
   return (
     <Reveal value={reveal}>
       {footer ? (
-        <View className="shrink" style={LEAST_ROOM}>
+        <View className="shrink" style={[LEAST_ROOM, tall && { flexGrow: 1 }]}>
           {fields}
           <View className={props.contentContainerClassName} style={{ paddingTop: 8 }}>
             {footer}

@@ -4,6 +4,7 @@ import { engagementKeys } from "@tokuly/core/engagement";
 import { formatDate, formatNumber } from "@tokuly/core/format";
 import {
   type Audience,
+  namesItsCircle,
   noteAudience,
   noteQueries,
   noteSubject,
@@ -101,7 +102,7 @@ export function VisibilitySheet({ note, onClose }: { note: notes.Note; onClose()
         <Button
           testID="note-visibility-save"
           block
-          disabled={sameAudience(value, noteAudience(note))}
+          disabled={!namesItsCircle(value) || sameAudience(value, noteAudience(note))}
           loading={saving}
           onPress={async () => {
             setSaving(true);
