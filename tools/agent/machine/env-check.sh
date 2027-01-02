@@ -26,7 +26,10 @@ grep -q 'REAL=' "$HOME/.cargo/bin/sccache" 2>/dev/null && ok "~/.cargo/bin/sccac
 [ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache" ] && ok "real sccache present" || bad "real sccache missing at $TOKULY_DEV_HOME/libexec/sccache"
 [ "$(cat "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache.patch" 2>/dev/null)" = "$(sha256sum < "$(dirname "$(readlink -f "$0")")/sccache-rust-basedirs.patch")" ] && ok "real sccache shares its cache across worktrees (sccache-rust-basedirs.patch)" || bad "real sccache is not built with the current sccache-rust-basedirs.patch: run setup-build.sh"
 max=$("$HOME/.cargo/bin/sccache" --show-stats 2>/dev/null | awk '/Max cache size/{print $4,$5}')
-case "$max" in "30 GiB") ok "sccache cache limit $max";; *) bad "sccache cache limit '${max:-unknown}', expected 30 GiB";; esac
+# As set for this machine (`setup-build.sh`); the server reads it when it starts.
+limit=$(sed -n 's/^size = //p' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache.toml" 2>/dev/null)
+limit="$((${limit:-0} / 1073741824)) GiB"
+if [ "$max" = "$limit" ]; then ok "sccache cache limit $max"; else bad "sccache cache limit '${max:-unknown}', set to $limit: run sccache --stop-server once no build runs"; fi
 
 # The gates are copies: they and what they read of the machine are the repository's.
 cmp -s "$HOME/.cargo/bin/sccache" "$(dirname "$(readlink -f "$0")")/rustc-gate" && cmp -s "$TOKULY_DEV_HOME/libexec/machine.sh" "$(dirname "$(readlink -f "$0")")/machine.sh" \
