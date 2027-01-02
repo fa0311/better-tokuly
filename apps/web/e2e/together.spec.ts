@@ -320,11 +320,14 @@ test("a followed thread with news is over the conversations until it is read", a
   await expect(page.getByTestId("now-threads")).toContainText("新しい返信", { timeout: 45_000 });
   await page.getByTestId("now-threads").click();
   await expect(page).toHaveURL(/\/communities/);
-  await page
-    .getByRole("link", { name: /文化祭の出し物/ })
-    .first()
-    .click();
-  await expect(page.getByText("たこ焼きがいい！")).toBeVisible();
+  // A notification may say the reply too: it is read once the thread itself has it on the screen.
+  await saved(page, "MarkRead", () =>
+    page
+      .getByRole("link", { name: /文化祭の出し物/ })
+      .first()
+      .click(),
+  );
+  await expect(page.getByTestId("community-reply")).toContainText("たこ焼きがいい！");
   await page.goto("/chat");
   await expect(page.getByTestId("free-row")).toBeVisible();
   await expect(page.getByTestId("now-threads")).toHaveCount(0);
