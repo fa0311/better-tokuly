@@ -1,15 +1,9 @@
 import type { DescMessage, DescService, Message } from "@bufbuild/protobuf";
-import {
-  type Client,
-  Code,
-  ConnectError,
-  createClient,
-  type Interceptor,
-  type Transport,
-} from "@connectrpc/connect";
+import { type Client, createClient, type Interceptor, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isNoAnswer, isStaleToken } from "./errors.js";
 import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { answerLimitMs, within } from "./limits.js";
 import { outliving, type WaitingWrite, WaitingWrites } from "./outlive.js";
 import { ServerReach } from "./reach.js";
 import {
@@ -38,12 +32,6 @@ export interface ApiOptions {
   fetch?: typeof globalThis.fetch;
   /** Preferred language sent as `Accept-Language`. */
   language?: () => string;
-  /**
-   * How long a call that names no `timeoutMs` of its own waits for its answer (`withAnswerLimit`).
-   * For a platform whose requests have no limit: a connection that went dead under one neither
-   * answers nor refuses it. Without it the platform decides.
-   */
-  answerLimitMs?: number;
   /** Shared by the `Api`s of one server (an app with several accounts); its own by default. */
   versionGate?: VersionGate;
 }
@@ -88,7 +76,7 @@ export interface Api {
  * token went stale is retried once after a refresh, so callers never see
  * token expiry. (A stream cannot be sent again from here: it fails, and the
  * token is replaced for whoever opens it anew.) One refused because the account is too young
- * (`Session.noticeTooYoung`) has the session learn so.
+ * (`Session.noticeTooYoung`) has the session learn so. Every call but a stream ends (`limits.ts`).
  */
 export function createApi(options: ApiOptions): Api {
   const plainFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
@@ -200,11 +188,9 @@ export function createApi(options: ApiOptions): Api {
     baseUrl: options.baseUrl,
     useBinaryFormat: true,
     fetch: withCredentials,
-    interceptors: [common, authenticate, tellAnswers, aloneInBrowser],
+    interceptors: [common, authenticate, tellAnswers, aloneInBrowser, endInTime],
   });
-  const transport = options.answerLimitMs
-    ? withAnswerLimit(connect, options.answerLimitMs)
-    : connect;
+  const transport = withOwnLimit(connect);
 
   const clients = new Map<DescService, Client<DescService>>();
   return {
@@ -229,28 +215,37 @@ export function createApi(options: ApiOptions): Api {
   };
 }
 
+/** What tells the server how long its answer is waited for: it stops then too. */
+const LIMIT_HEADER = "connect-timeout-ms";
+
 /**
- * `transport`, whose every call but a stream ends: answered, refused, or given up
- * (`DeadlineExceeded`) after the call's own `timeoutMs`, `limitMs` unless it names one. The server
- * is told the limit and stops then too. The wait ends here even under a fetch that does not heed
- * its signal.
+ * Every call but a stream ends: answered, refused, or given up (`DeadlineExceeded`) after its limit
+ * (`answerLimitMs`). It counts from here, the last step before the request goes out: what a call
+ * waited for first (a token, its turn among the browser's tabs) is not part of it.
  */
-function withAnswerLimit(transport: Transport, limitMs: number): Transport {
+const endInTime: Interceptor = (next) => (request) => {
+  // One that names a limit of its own has it for all of it (`withOwnLimit`).
+  if (request.stream || request.header.has(LIMIT_HEADER)) return next(request);
+  const ms = answerLimitMs(request.method);
+  // A copy: the same request may be sent once more, with a limit again.
+  const header = new Headers(request.header);
+  header.set(LIMIT_HEADER, String(ms));
+  const { signal } = request;
+  return within(ms, (ending) => {
+    const end = () => ending.abort(signal.reason);
+    if (signal.aborted) end();
+    else signal.addEventListener("abort", end, { once: true });
+    return next({ ...request, header, signal: ending.signal });
+  });
+};
+
+/** `transport`, whose calls that name a shorter limit of their own (`timeoutMs`) end by it, all they wait for included. */
+function withOwnLimit(transport: Transport): Transport {
   return {
     stream: transport.stream.bind(transport),
-    async unary(method, signal, timeoutMs = limitMs, ...rest) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const tooLong = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new ConnectError("no answer in time", Code.DeadlineExceeded)),
-          timeoutMs,
-        );
-      });
-      try {
-        return await Promise.race([transport.unary(method, signal, timeoutMs, ...rest), tooLong]);
-      } finally {
-        clearTimeout(timer);
-      }
+    unary(method, signal, timeoutMs, ...rest) {
+      const call = () => transport.unary(method, signal, timeoutMs, ...rest);
+      return timeoutMs ? within(timeoutMs, call) : call();
     },
   };
 }

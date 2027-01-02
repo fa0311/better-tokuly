@@ -10,6 +10,7 @@ import {
   has,
   make,
   needs,
+  pressFocused,
   rpc,
   shareHere,
   signInAs,
@@ -227,7 +228,7 @@ for (const [what, { at, opener, dialog: name, words, main, opens }] of Object.en
     const dialog = page.getByRole("dialog", { name, exact: true });
     const field = dialog.getByRole("textbox").first();
     const open = async (how: "Enter" | "click") => {
-      if (how === "click") await button.click();
+      if (how === "click") await pressFocused(button);
       else {
         await button.focus();
         await page.keyboard.press("Enter");

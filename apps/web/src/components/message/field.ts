@@ -1,4 +1,14 @@
-import { type Completes, completed, inserted, type Typing, typingAt } from "@tokuly/core/message";
+import {
+  type Completes,
+  changed,
+  completed,
+  inserted,
+  type Letter,
+  lettersOf,
+  type Typing,
+  textOf,
+  typingAt,
+} from "@tokuly/core/message";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDraft } from "#/lib/use-draft";
 
@@ -14,6 +24,11 @@ export interface ComposerField {
   moved(caret: number): void;
   /** Replaces the text; the caret goes to its end, or where it is told. */
   put(text: string, caret?: number): void;
+  /**
+   * The words as this was drawn with are sent: they leave the field, and what was typed since stays. So it is
+   * called by what sent them, not by a callback that a later drawing replaces (`onSuccess` of a mutation).
+   */
+  sent(): void;
   /** Replaces the text while it is being written: the caret goes on where it is told. */
   replace(next: { text: string; caret: number }): void;
   /** Puts an emoji where the selection is. */
@@ -42,11 +57,11 @@ export function useComposerField({
   initial?: string | (() => string);
   /** What is completed while it is typed. */
   completes?: Completes;
-  /** What is written to or answered (`draftKey` of `@tokuly/core/drafts`): its words are kept until `put("")`. */
+  /** What is written to or answered (`draftKey` of `@tokuly/core/drafts`): its words are kept until they are `sent`, or `put("")`. */
   draft?: string;
   /** The room keeps the words itself. */
   kept?: boolean;
-  /** Every change of the text, the ones of `replace`, `insert` and `complete` too; not those of `put`. */
+  /** Every change of the text, the ones of `replace`, `insert` and `complete` too; not those of `put` and `sent`. */
   onChange?(text: string): void;
 } = {}): ComposerField {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -55,7 +70,10 @@ export function useComposerField({
   const begin = () => draft.text || first();
   // What the field starts with is no draft.
   const keep = (next: string) => draft.save(next === first() ? "" : next);
-  const [text, setText] = useState(begin);
+  const [words, setWords] = useState(() => lettersOf(begin()));
+  const text = textOf(words);
+  /** The words by now: a key may have come since this was drawn. */
+  const now = useRef(words);
   const [caret, setCaret] = useState(text.length);
   // Text that is there already is not being typed: nothing is offered for it until it changes.
   const [dismissed, setDismissed] = useState(true);
@@ -71,8 +89,12 @@ export function useComposerField({
     input.current?.setSelectionRange(at, at);
   }, [text, caret]);
 
-  const show = (next: string, at = next.length) => {
-    setText(next);
+  const write = (next: Letter[]) => {
+    now.current = next;
+    setWords(next);
+  };
+  const show = (next: Letter[], at = textOf(next).length) => {
+    write(next);
     setCaret(at);
     setDismissed(true);
   };
@@ -81,11 +103,11 @@ export function useComposerField({
   useEffect(() => {
     if (shown.current === key) return;
     shown.current = key;
-    if (key !== undefined) show(begin());
+    if (key !== undefined) show(lettersOf(begin()));
   }, [key]);
 
   const change = (next: string, at: number) => {
-    setText(next);
+    write(changed(now.current, next).letters);
     setCaret(at);
     setDismissed(false);
     keep(next);
@@ -94,6 +116,11 @@ export function useComposerField({
   const place = (next: { text: string; caret: number }) => {
     caretAfter.current = next.caret;
     change(next.text, next.caret);
+  };
+  const stand = (next: Letter[], at?: number) => {
+    draft.save(textOf(next));
+    // An answer that came late is about the words it was for, not about those in the field by now.
+    if (shown.current === key) show(next, at);
   };
   const typing = dismissed ? null : typingAt(text, Math.min(caret, text.length), completes);
 
@@ -104,10 +131,17 @@ export function useComposerField({
     typing,
     typed: change,
     moved: setCaret,
-    put: (next, at) => {
-      draft.save(next);
-      // An answer that came late is about the words it was for, not about those in the field by now.
-      if (shown.current === key) show(next, at);
+    put: (next, at) => stand(lettersOf(next), at),
+    sent: () => {
+      const went = new Set(words);
+      const left = (letters: Letter[]) => letters.filter((letter) => !went.has(letter));
+      const rest = shown.current === key ? left(now.current) : [];
+      if (rest.length === 0) return stand(rest);
+      const field = input.current;
+      const before = lettersOf(textOf(now.current).slice(0, field?.selectionStart)).length;
+      const at = textOf(left(now.current.slice(0, before))).length;
+      if (field && field === document.activeElement) caretAfter.current = at;
+      stand(rest, at);
     },
     replace: place,
     insert: (added) => {

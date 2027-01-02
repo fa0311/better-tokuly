@@ -38,6 +38,7 @@ export * as spaces from "./gen/tokuly/spaces/v1/spaces_pb.js";
 export * as stamp from "./gen/tokuly/stamp/v1/stamp_pb.js";
 export * as video from "./gen/tokuly/video/v1/video_pb.js";
 export * as wallet from "./gen/tokuly/wallet/v1/wallet_pb.js";
+export { ANSWER_LIMIT_MS, answerLimitMs, within } from "./limits.js";
 export * from "./nested.js";
 export type { WaitingWrite } from "./outlive.js";
 export * from "./reach.js";

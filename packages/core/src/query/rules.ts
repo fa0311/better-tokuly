@@ -2,6 +2,13 @@ import type { DescService } from "@bufbuild/protobuf";
 import type { Client } from "@connectrpc/connect";
 import { Code, ConnectError, errorReason, isRateLimited, retryAfterMs } from "@tokuly/api";
 
+declare module "@tanstack/query-core" {
+  interface Register {
+    /** `limitMs`: how long the slow call has that a read makes (`answerLimitMs`), for an app whose reads end by themselves. */
+    queryMeta: { limitMs?: number };
+  }
+}
+
 /** Errors that will not get better by asking again. */
 const FINAL_CODES = new Set([
   Code.NotFound,
@@ -11,6 +18,9 @@ const FINAL_CODES = new Set([
   Code.FailedPrecondition,
   Code.AlreadyExists,
   Code.Unimplemented,
+  // It had its time (`limits.ts` of `@tokuly/api`): the person waited that long and is told, not
+  // made to wait as long again.
+  Code.DeadlineExceeded,
 ]);
 
 /** The longest wait a rate-limited query is asked again after; longer, the screen shows the error. */
@@ -51,14 +61,8 @@ export function retryDelay(failures: number, error: unknown): number {
   return (isRateLimited(error) && retryAfterMs(error)) || Math.min(1000 * 2 ** failures, 30_000);
 }
 
-/**
- * What a query and a change do by default, on the web and in the app.
- * `had` names the errors of a read that was given its time already: it is not asked again.
- */
-export function queryDefaults(
-  isOnline: () => boolean,
-  had: (error: unknown) => boolean = () => false,
-) {
+/** What a query and a change do by default, on the web and in the app. */
+export function queryDefaults(isOnline: () => boolean) {
   return {
     queries: {
       staleTime: 30_000,
@@ -67,8 +71,7 @@ export function queryDefaults(
       // has. The library's own way is to pause it, which no screen can tell from a slow answer: its
       // loading state stood for as long as the network was away.
       networkMode: "always",
-      retry: (failures: number, error: unknown) =>
-        isOnline() && !had(error) && shouldRetry(failures, error),
+      retry: (failures: number, error: unknown) => isOnline() && shouldRetry(failures, error),
       retryDelay,
       // What is on screen is read again by itself once the network is back.
       refetchOnReconnect: true,

@@ -174,6 +174,8 @@ test("an error of a form takes the room kept for it: the button stays under the 
   await box.check();
   const beforeBox = await place();
   await box.uncheck();
+  // Left, as with the key that goes on: in Safari the mouse puts no focus on it.
+  await box.focus();
   await box.blur();
   await expect(said(page.locator("form"))).toBeVisible();
   expect(await place()).toBe(beforeBox);

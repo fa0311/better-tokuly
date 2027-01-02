@@ -27,7 +27,8 @@
       ],
       "spaces": ["useSpaceTopic"],
       "stories": ["useInPlace"],
-      "video": ["usePartyRoom", "useReplacedFile"]
+      "video": ["usePartyRoom", "useReplacedFile"],
+      "wallet": ["useCountUp"]
     }
   },
   {

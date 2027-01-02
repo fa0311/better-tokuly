@@ -2,15 +2,16 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApi } from "./client.js";
+import { type ApiOptions, createApi } from "./client.js";
 import { errorReason } from "./errors.js";
-import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
 import {
   GetAssetResponseSchema,
   MediaService,
   type WatchAssetResponse,
   WatchAssetResponseSchema,
 } from "./gen/tokuly/media/v1/media_pb.js";
+import { ANSWER_LIMIT_MS } from "./limits.js";
 import type { SessionAnswer } from "./session.js";
 import { API_VERSION } from "./version.js";
 
@@ -254,13 +255,13 @@ describe("a call that needs a refresh nobody answers", () => {
   });
 });
 
-describe("a call nobody answers, with an answer limit", () => {
+describe("a call nobody answers", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
   /** Answers the refresh and nothing else, under a fetch that ignores its signal. */
-  function deadAfterRefresh() {
+  function deadAfterRefresh(options: Partial<ApiOptions> = {}) {
     const { fetch } = server();
     const sent: { path: string; signal?: AbortSignal | null; limit: string | null }[] = [];
     const silent = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -274,32 +275,108 @@ describe("a call nobody answers, with an answer limit", () => {
       baseUrl: "https://tokuly.test",
       client: "web",
       fetch: silent,
-      answerLimitMs: 30_000,
+      ...options,
     });
-    return { sent, media: api.service(MediaService) };
+    return { sent, api, media: api.service(MediaService) };
+  }
+  /** What a call ended with, once it did. */
+  function outcome(call: Promise<unknown>) {
+    const ended: { error?: unknown } = {};
+    void call.catch((error) => {
+      ended.error = error;
+    });
+    return ended;
   }
 
-  it("ends once the limit is over, here and on the server", async () => {
+  it.each(["web", "ios", "android", "desktop"] as const)(
+    "ends once the limit is over, here and on the server (%s)",
+    async (client) => {
+      vi.useFakeTimers();
+      const { sent, api, media } = deadAfterRefresh({ client });
+      api.session.assumeSignedOut();
+      const ended = outcome(media.getAsset({ assetId: "a" }));
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1_000);
+      expect(ended.error).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(ended.error).toMatchObject({ code: Code.DeadlineExceeded });
+      expect(sent).toMatchObject([
+        { path: "GetAsset", limit: String(ANSWER_LIMIT_MS), signal: { aborted: true } },
+      ]);
+    },
+  );
+
+  it("gives a slow call the time the server gives it", async () => {
     vi.useFakeTimers();
     const { sent, media } = deadAfterRefresh();
-    let ended: unknown;
-    void media.getAsset({ assetId: "a" }).catch((error) => (ended = error));
-    await vi.advanceTimersByTimeAsync(29_000);
-    expect(ended).toBeUndefined();
+    const ended = outcome(media.cutOutSubject({}));
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(ended.error).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(ended).toMatchObject({ code: Code.DeadlineExceeded });
-    expect(sent).toMatchObject([{ path: "GetAsset", limit: "30000", signal: { aborted: true } }]);
+    expect(ended.error).toMatchObject({ code: Code.DeadlineExceeded });
+    expect(sent).toMatchObject([{ limit: "120000" }]);
   });
 
-  it("waits as long as the call itself says", async () => {
+  it("counts from when the request goes out, not from its wait for the browser's other tabs", async () => {
     vi.useFakeTimers();
-    const { media } = deadAfterRefresh();
-    let ended: unknown;
-    void media.getAsset({ assetId: "a" }, { timeoutMs: 60_000 }).catch((error) => (ended = error));
-    await vi.advanceTimersByTimeAsync(59_000);
-    expect(ended).toBeUndefined();
+    let turn = () => {};
+    const { sent, api } = deadAfterRefresh({
+      browserSession: {
+        alone: async (work) => {
+          await new Promise<void>((resolve) => {
+            turn = resolve;
+          });
+          return work();
+        },
+        tell: () => {},
+        hear: () => () => {},
+      },
+    });
+    api.session.assumeSignedOut();
+    const ended = outcome(api.service(AuthService).signIn({}));
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS + 5_000);
+    expect(ended.error).toBeUndefined();
+    expect(sent).toEqual([]);
+    turn();
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1_000);
+    expect(sent).toHaveLength(1);
+    expect(ended.error).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(ended).toMatchObject({ code: Code.DeadlineExceeded });
+    expect(ended.error).toMatchObject({ code: Code.DeadlineExceeded });
+  });
+
+  it("waits no longer than the call itself says", async () => {
+    vi.useFakeTimers();
+    const { sent, media } = deadAfterRefresh();
+    const ended = outcome(media.getAsset({ assetId: "a" }, { timeoutMs: 15_000 }));
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(ended.error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended.error).toMatchObject({ code: Code.DeadlineExceeded });
+    expect(sent).toMatchObject([{ limit: "15000" }]);
+  });
+
+  it("is over at once for whoever calls it off", async () => {
+    const { sent, media } = deadAfterRefresh();
+    const off = new AbortController();
+    void media.getAsset({ assetId: "a" }, { signal: off.signal }).catch(() => {});
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    off.abort();
+    expect(sent[0]?.signal?.aborted).toBe(true);
+  });
+
+  it("leaves a stream open", async () => {
+    vi.useFakeTimers();
+    const { sent, media } = deadAfterRefresh();
+    const watch = outcome(
+      (async () => {
+        for await (const _ of media.watchAsset({ assetId: "a" })) {
+          // Nothing is sent here.
+        }
+      })(),
+    );
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(watch.error).toBeUndefined();
+    expect(sent).toMatchObject([{ path: "WatchAsset", limit: null }]);
   });
 });
 

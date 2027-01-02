@@ -259,32 +259,34 @@ export function GiftSheet({
                   </Text>
                 </View>
               )}
-              <View className="flex-row flex-wrap gap-1.5">
-                {tiers.map((option) => {
-                  const look = tierColors(option);
-                  const selected = tier?.level === option.level;
-                  return (
-                    <Pressable
-                      key={option.level}
-                      testID={`gift-tier-${option.level}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={t("gift.tierLabel", {
-                        count: Number(option.minCoins),
-                        level: option.level,
-                        coins: exact(option.minCoins),
-                      })}
-                      onPress={() => form.setFieldValue("amount", String(option.minCoins))}
-                      className={`h-10 w-[23%] items-center justify-center rounded-xl border-2 ${selected ? "border-ink" : "border-transparent"}`}
-                      style={{ backgroundColor: look.background }}
-                    >
-                      <Text className="text-xs font-black" style={{ color: look.text }}>
-                        {compact(option.minCoins)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Field label={t("gift.tiers")}>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {tiers.map((option) => {
+                    const look = tierColors(option);
+                    const selected = tier?.level === option.level;
+                    return (
+                      <Pressable
+                        key={option.level}
+                        testID={`gift-tier-${option.level}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={t("gift.tierLabel", {
+                          count: Number(option.minCoins),
+                          level: option.level,
+                          coins: exact(option.minCoins),
+                        })}
+                        onPress={() => form.setFieldValue("amount", String(option.minCoins))}
+                        className={`h-10 w-[23%] items-center justify-center rounded-xl border-2 ${selected ? "border-ink" : "border-transparent"}`}
+                        style={look.surface}
+                      >
+                        <Text className="text-xs font-black" style={{ color: look.text }}>
+                          {compact(option.minCoins)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Field>
               <form.AppField
                 name="amount"
                 validators={{

@@ -978,6 +978,8 @@ test("the next person to sign in on the same browser gets their own settings, no
   if (!isWide(page)) {
     await page.getByRole("link", { name: "もどる" }).click();
     await expect(page).toHaveURL(/\/settings\/group\/privacy$/);
+    // The address is there before the page: until then 「もどる」 is the one that led here.
+    await expect(page.getByRole("heading", { name: "プライバシーと安全", level: 1 })).toBeVisible();
     await page.getByRole("link", { name: "もどる" }).click();
   }
   await page.getByRole("link", { name: /^あなたのデータ/ }).click();

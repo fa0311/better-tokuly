@@ -5,7 +5,7 @@ the pnpm workspace (`"@tokuly/core": "workspace:*"`).
 
 | package | what it holds |
 | --- | --- |
-| `@tokuly/api` | the generated API (Protobuf + Connect RPC), the session and its token refresh, errors |
+| `@tokuly/api` | the generated API (Protobuf + Connect RPC), the session and its token refresh, how long a call waits for its answer (`limits.ts`, the same in every app; the slow calls are listed there), errors |
 | `@tokuly/realtime` | the realtime connection (WebTransport, WebSocket fallback) and its frames |
 | `@tokuly/webrtc` | WebRTC against the media server (WHIP, WHEP) and the capture a broadcast starts from; apps that run in a browser engine (web, studio) |
 | `@tokuly/cutout` | the canvas of the cut-out editor (cutting a picture out of its background): runs in a browser engine, on the web and in the page the phone app keeps in a web view (`/page`, driven by `/protocol`); the controls are each app's |

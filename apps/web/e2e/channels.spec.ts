@@ -1,6 +1,14 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { openCollection } from "./collections";
-import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  createAccount,
+  dismissDevServerOverlay,
+  expect,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 // The tests post through the composer and wait on several round trips.
 test.describe.configure({ timeout: 90_000 });
@@ -20,12 +28,7 @@ interface ChannelJson {
 
 const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
 
-test.beforeEach(async ({ page }) => {
-  // The dev server's own hiccups show as an overlay that swallows clicks.
-  await page.addLocatorHandler(page.locator("vite-error-overlay"), async (overlay) => {
-    await overlay.evaluate((element) => element.remove());
-  });
-});
+test.beforeEach(async ({ page }) => dismissDevServerOverlay(page));
 
 async function agree(request: APIRequestContext, account: Account): Promise<void> {
   const rules = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, account);

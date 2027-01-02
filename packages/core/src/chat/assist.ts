@@ -1,5 +1,5 @@
 import { equals, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
-import { chat, errorReason } from "@tokuly/api";
+import { answerLimitMs, chat, errorReason } from "@tokuly/api";
 import type { ClientSource } from "../query";
 import { chatKeys } from "./keys";
 
@@ -128,6 +128,7 @@ export const agreementPoints = (recipient: chat.AssistRecipient) =>
 /** A message in another language: what it is kept under, asked for once. */
 export const translationQuery = (message: chat.Message, language: string) => ({
   queryKey: chatKeys.translation(message, language),
+  meta: { limitMs: answerLimitMs(chat.AssistService.method.translateMessage) },
   staleTime: Number.POSITIVE_INFINITY,
   retry: false,
 });

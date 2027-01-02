@@ -2316,6 +2316,59 @@ test("a friend's reel opens at what is new, also when all of it was watched befo
   await expect(item).toContainText("1 / 3");
 });
 
+test("a friend's reel that is never answered plays what was kept once the call's limit is over", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const aoi = await friendAt(request, me, "Aoi", 0.003, 0.003);
+  const reel = "tokuly.feed.v1.MapStoryService/ListMapStories";
+  const entries = async () =>
+    (await rpc<{ reels?: { items?: unknown[] }[] }>(request, reel, { userId: aoi.userId }, me))
+      .reels?.[0]?.items?.length ?? 0;
+  for (const message of ["いちばんめ", "にばんめ"])
+    await rpc(
+      request,
+      "tokuly.geo.v1.PlaceService/CheckIn",
+      { position: { lat: HERE.lat + 0.003, lng: HERE.lng + 0.003 }, message },
+      aoi,
+    );
+  await expect.poll(entries, { timeout: 20_000 }).toBe(2);
+
+  await page.clock.install();
+  await openMap(page, `/map?friend=${aoi.userId}`);
+  const play = page.getByTestId("friend-sheet").getByRole("button", { name: "ストーリー" });
+  const panel = page.getByTestId("story-panel");
+  const item = panel.getByTestId("story-item");
+  await play.click();
+  await expect(item).toContainText("1 / 2");
+  await panel.getByRole("button", { name: "一時停止" }).click();
+  const next = panel.getByRole("button", { name: "つぎへ" });
+  await next.click();
+  await next.click();
+  await expect(panel).toHaveCount(0);
+
+  // From now on the connection is dead: neither answered nor refused.
+  let asked = 0;
+  await page.route(`**/${reel}`, () => {
+    asked += 1;
+  });
+  await play.click();
+  await expect.poll(() => asked).toBe(1);
+  // The time stands still from here, and goes on only as far as it is told to.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  await page.clock.runFor(25_000);
+  await expect(panel).toBeVisible();
+  await expect(item).toHaveCount(0);
+  const waiting = await panel.boundingBox();
+  await page.clock.runFor(5_000);
+  await expect(item).toContainText("/ 2");
+  await expect(page.getByText("最新の内容を読み込めなかった")).toBeVisible();
+  expect(await panel.boundingBox()).toEqual(waiting);
+  expect(asked).toBe(1);
+});
+
 test("a reel keeps its height and its buttons from entry to entry, and back from what an entry opens leads to it", async ({
   page,
   me,

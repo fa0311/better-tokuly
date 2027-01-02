@@ -1,6 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { writeGallery } from "../../../tools/screens/gallery.ts";
 import { ownServer, wrongDatabase } from "../../../tools/screens/own-server.ts";
@@ -82,6 +84,26 @@ it("knows a running server of one's own by its pages, and the database it is see
   for (const url of [undefined, "", "postgres://tokuly@127.0.0.1:5432/tokuly_dev"])
     expect(wrongDatabase(mine, url)).toMatch(/export TOKULY_E2E_DATABASE_URL=".+\/tokuly_mine"$/);
   rmSync(home, { recursive: true });
+});
+
+it("prints what it can do where it is asked for help, and makes nothing", () => {
+  const home = mkdtempSync(join(tmpdir(), "screens-help-"));
+  try {
+    for (const app of ["web", "mobile"])
+      for (const asked of [["--help"], ["--dark", "-h"]]) {
+        const command = new URL(`../../${app}/screens/run.ts`, import.meta.url);
+        const said = spawnSync("node", [fileURLToPath(command), ...asked], {
+          encoding: "utf8",
+          env: { ...process.env, TOKULY_DEV_HOME: home },
+        });
+        expect(said).toMatchObject({ status: 0, stderr: "" });
+        expect(said.stdout).toContain(`pnpm --filter @tokuly/${app} screens --check`);
+        expect(said.stdout).not.toContain("import");
+      }
+    expect(readdirSync(home)).toEqual([]);
+  } finally {
+    rmSync(home, { recursive: true });
+  }
 });
 
 it("takes a screen of the device that was cut off for none", () => {

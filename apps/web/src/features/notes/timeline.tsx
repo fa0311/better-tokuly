@@ -153,6 +153,7 @@ export function Timeline({ source, leading, empty, ref }: TimelineProps) {
       <ArrivedPill
         start={start}
         newest={newest}
+        drawn={query.data}
         testId="timeline-new"
         label={
           fresh !== null &&

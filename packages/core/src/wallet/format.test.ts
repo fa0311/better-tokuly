@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coinValues, formatCoins, parseMemo, timeLeft } from "./format";
+import { coinsRolling, coinValues, formatCoins, parseMemo, timeLeft } from "./format";
 
 describe("formatCoins", () => {
   it("groups digits without rounding large balances", () => {
@@ -17,6 +17,18 @@ describe("formatCoins", () => {
 
   it("gives a line the number for its plural with the coins as they are written", () => {
     expect(coinValues(1200n)).toEqual({ count: 1200, coins: "1,200" });
+  });
+});
+
+describe("coinsRolling", () => {
+  it("goes from one amount to the other, up or down, the most of it early", () => {
+    expect(coinsRolling(1000n, 2000n, 0)).toBe(1000n);
+    expect(coinsRolling(1000n, 2000n, 0.5)).toBe(1875n);
+    expect(coinsRolling(2000n, 1000n, 0.5)).toBe(1125n);
+  });
+
+  it("ends on the very amount, however large", () => {
+    expect(coinsRolling(0n, 12_345_678_901_234_567_891n, 1)).toBe(12_345_678_901_234_567_891n);
   });
 });
 

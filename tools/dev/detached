@@ -14,13 +14,14 @@ for fd in /dev/fd/*; do
   fd=${fd##*/}
   case $fd in 0 | 1 | 2 | 255 | *[!0-9]*) ;; *) eval "exec $fd>&-" ;; esac
 done
-session=()
-if command -v setsid >/dev/null; then session=(setsid)
-else session=(perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' --); fi # macOS: the same call from perl
+# macOS's own `nohup` also leaves the desktop session, and runs nothing once that has ended, as keepalive.sh's has after
+# a logout. So perl does there what POSIX asks of `nohup`, and makes the session, for which macOS has no command.
+if [ "$(uname)" = Darwin ]; then own=(perl -MPOSIX -e '$SIG{HUP} = "IGNORE"; POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' --)
+else own=(setsid nohup); fi
 if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/private" ] && command -v systemd-run >/dev/null; then
   export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   # Probed first: a systemd that cannot make a scope must not keep the service from starting.
   scope=(systemd-run --user --scope --quiet --collect --slice=tokuly.slice -p OOMPolicy=continue)
-  if "${scope[@]}" true 2>/dev/null; then exec "${session[@]}" nohup "${scope[@]}" "$@"; fi
+  if "${scope[@]}" true 2>/dev/null; then exec "${own[@]}" "${scope[@]}" "$@"; fi
 fi
-exec "${session[@]}" nohup "$@"
+exec "${own[@]}" "$@"

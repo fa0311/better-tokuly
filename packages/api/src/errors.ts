@@ -75,6 +75,11 @@ export function isNoAnswer(error: unknown): boolean {
   return NO_ANSWER_CODES.has(error.code) && errorReason(error) === undefined;
 }
 
+/** The call had its time and no answer came (`limits.ts`): whoever waited is told, and not made to wait as long again. */
+export function ranOutOfTime(error: unknown): boolean {
+  return error instanceof ConnectError && error.code === Code.DeadlineExceeded;
+}
+
 export function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
 }

@@ -1,5 +1,5 @@
 import { notifyManager, type Query, type QueryClient, type QueryKey } from "@tanstack/query-core";
-import { isNoAnswer } from "@tokuly/api";
+import { isNoAnswer, notThere } from "@tokuly/api";
 
 /** The app's realtime connection, as far as reading again needs it (`RealtimeClient`). */
 export interface WelcomingConnection {
@@ -154,4 +154,16 @@ export function rereadWhenBack(
     off();
     clearTimeout(timer);
   };
+}
+
+/**
+ * Whether what failed is a read over what is already on screen: that stays, and the app says in a toast that
+ * it is from before. One that fails with nothing to show is its screen's to say (`LoadFailed`), a next page is
+ * `LoadMore`'s, and what is gone since (an invite link that was ended) is no failure: its place says so (`NotRead`).
+ */
+export function failedOverRows(error: unknown, query: Query<unknown, unknown, unknown>): boolean {
+  const { data, fetchMeta } = query.state;
+  return (
+    data !== undefined && query.getObserversCount() > 0 && !fetchMeta?.fetchMore && !notThere(error)
+  );
 }

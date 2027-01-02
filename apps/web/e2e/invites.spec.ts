@@ -7,6 +7,7 @@ import {
   createAccount,
   createHangout,
   expect,
+  pressFocused,
   rpc,
   signInAs,
   tabKey,
@@ -27,7 +28,7 @@ const sheetOf = (page: Page) =>
 async function ask(page: Page, friend: Account, button: string) {
   const sheet = sheetOf(page);
   await sheet.getByRole("button", { name: friend.displayName }).click();
-  await sheet.getByRole("button", { name: button }).click();
+  await pressFocused(sheet.getByRole("button", { name: button }));
 }
 
 test("a community's sheet: a link with its code and QR code, sent to a friend, who joins by it; ended, it lets nobody in", async ({

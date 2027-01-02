@@ -4,7 +4,7 @@ import { canMention, chatTextParts, tierByLevel } from "@tokuly/core/live";
 import { router } from "expo-router";
 import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, View, type ViewStyle } from "react-native";
 import { profileHref, UserFace, UserName, useIdentity, useNameOf } from "#/components/identity";
 import { type LineMenuContent, MessageLine } from "#/components/message";
 import { Notice } from "#/components/notice";
@@ -12,10 +12,14 @@ import { SentStamp } from "#/features/stamps/sent-stamp";
 
 const { ChatMessageKind, ChatRole } = live;
 
-/** A tier's colours for a gift: its flat colour, or the first of the top tier's gradient. */
-export function tierColors(tier: live.GiftTier | undefined): { background: string; text: string } {
-  if (!tier) return { background: "#e4def5", text: "#17122b" };
-  return { background: tier.gradientColors[0] || tier.backgroundColor, text: tier.textColor };
+/** A tier's colours for a gift: what it stands on, flat or the gradient of the top tier, and its words. */
+export function tierColors(tier: live.GiftTier | undefined): { surface: ViewStyle; text: string } {
+  if (!tier) return { surface: { backgroundColor: "#e4def5" }, text: "#17122b" };
+  const surface =
+    tier.gradientColors.length > 1
+      ? { backgroundImage: `linear-gradient(100deg, ${tier.gradientColors.join(", ")})` }
+      : { backgroundColor: tier.backgroundColor };
+  return { surface, text: tier.textColor };
 }
 
 const ROLE_KEYS: Partial<Record<live.ChatRole, string>> = {
@@ -83,7 +87,7 @@ export function GiftBubble({
       <View
         testID="gift-highlight"
         className="h-8 max-w-40 flex-row items-center gap-1.5 rounded-full border-2 border-ink pr-3 pl-1"
-        style={{ backgroundColor: colors.background }}
+        style={colors.surface}
       >
         <UserFace link={false} author={message.author} size="xs" />
         <Text numberOfLines={1} className="text-xs font-black" style={{ color: colors.text }}>
@@ -95,7 +99,7 @@ export function GiftBubble({
     <View
       testID="gift-bubble"
       className="overflow-hidden rounded-2xl border-2 border-ink"
-      style={{ backgroundColor: colors.background }}
+      style={colors.surface}
     >
       {/* Drawn by hand: who gave it and how much, on the gift's colour. */}
       <View className="flex-row items-center gap-2 px-3 py-2">

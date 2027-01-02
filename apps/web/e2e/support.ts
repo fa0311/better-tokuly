@@ -586,6 +586,18 @@ export const OF_THE_WEB = {
 };
 
 /**
+ * The dev server reports its own hiccups (a proxied connection reset when
+ * some other browser closed) as an overlay on every open page, and the
+ * overlay swallows the next click. It says nothing about the app: remove it
+ * whenever it is in the way.
+ */
+export async function dismissDevServerOverlay(page: Page): Promise<void> {
+  await page.addLocatorHandler(page.locator("vite-error-overlay"), async (overlay) => {
+    await overlay.evaluate((element) => element.remove());
+  });
+}
+
+/**
  * Signs the browser in as `account` without going through the login form:
  * the web sign-in call leaves the refresh cookie in the browser context, and
  * the app restores the session from it on the next page load.
@@ -1157,6 +1169,10 @@ export const tabKey = (page: Page): string => (likeSafari(page) ? "Alt+Tab" : "T
 /** What has the focus once `button` was pressed with the mouse: in Safari not the button, but the dialog it is in. */
 export const focusOfPress = (button: Locator, dialog: Locator): Locator =>
   likeSafari(button.page()) ? dialog : button;
+
+/** Presses `button` so that it has the focus: with the mouse, and in Safari, where that leaves it none, with a key. */
+export const pressFocused = (button: Locator): Promise<void> =>
+  likeSafari(button.page()) ? button.press("Enter") : button.click();
 
 /**
  * Another speaker, chosen in the open dialog of a call's devices: its name. WebKit plays a call on the device's own
