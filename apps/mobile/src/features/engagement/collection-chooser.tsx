@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { FillsDown, Held } from "#/components/held";
 import { NotRead, notRead, Section, Skeleton } from "#/components/page";
@@ -88,7 +88,7 @@ export function CollectionChooser({
         );
         if (!created) return;
         if (created.collection) await bookmark.save(created.collection.id);
-        formApi.reset();
+        sentFields(formApi, value, ["name"]);
         await Promise.all([reread(), refreshBookmarks(queryClient)]);
       } catch (error) {
         showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");

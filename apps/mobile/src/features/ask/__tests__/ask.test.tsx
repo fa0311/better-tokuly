@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ask, create, media } from "@tokuly/api";
 import { usePreventRemove } from "expo-router";
 import type { ReactNode } from "react";
@@ -64,7 +64,7 @@ jest.mock("#/features/session/store", () => ({
 const asker = { id: "u-secret", handle: "secret", displayName: "ひみつの人" };
 
 /** The question-box API as the server answers it, with what the screen sent. */
-function server(questions: ask.Question[]) {
+function server(questions: ask.Question[], asked = () => Promise.resolve()) {
   const sent: Record<string, unknown[]> = {};
   const note = (method: string, request: unknown) => {
     sent[method] = [...(sent[method] ?? []), request];
@@ -85,7 +85,11 @@ function server(questions: ask.Question[]) {
         return { counts: { unread: 0, inbox: 1 } };
       },
       blockSender: record("blockSender"),
-      askQuestion: record("askQuestion"),
+      askQuestion: async (request: unknown) => {
+        note("askQuestion", request);
+        await asked();
+        return {};
+      },
       answerQuestion: record("answerQuestion"),
       updateAnswer: record("updateAnswer"),
       createReport: record("createReport"),
@@ -336,6 +340,23 @@ describe("words not sent yet", () => {
     expect(jest.mocked(usePreventRemove).mock.lastCall?.[0] ?? false).toBe(false);
     await fireEvent.press(screen.getByTestId(send));
     await waitFor(() => expect(useDrafts.getState().texts).toEqual({}));
+  });
+
+  it("keeps what is typed for the next question while one is on its way, on the next visit too", async () => {
+    let answer = () => {};
+    const sent = server([], () => new Promise((resolve) => (answer = resolve)));
+    await show(<Asking box={box} />);
+    await fireEvent.changeText(await screen.findByTestId("ask-input"), "すきな色は？");
+    await fireEvent.press(screen.getByTestId("ask-send"));
+    await waitFor(() => expect(sent.askQuestion).toHaveLength(1));
+    await fireEvent.changeText(screen.getByTestId("ask-input"), "すきな色は？あと、");
+    await act(async () => answer());
+    // It is said first that the one before was sent.
+    await fireEvent.press(await screen.findByTestId("ask-another"));
+    expect(screen.getByTestId("ask-input")).toHaveDisplayValue("あと、");
+    await screen.unmount();
+    await show(<Asking box={box} />);
+    expect(await screen.findByTestId("ask-input")).toHaveDisplayValue("あと、");
   });
 
   it("asks before the changes to an answer that is there are lost, and not over it as it is", async () => {

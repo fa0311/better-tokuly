@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -69,5 +69,30 @@ describe("the notes mutes", () => {
     await fireEvent.press(screen.getByTestId("mutes-add"));
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(screen.getByTestId("mutes-word")).toHaveDisplayValue("あ");
+  });
+
+  it("keep the word typed for the next one while the one before is added", async () => {
+    let answer = () => {};
+    const added: unknown[] = [];
+    await open({
+      getMuteSettings: async () => ({ words: [], renotesHiddenFrom: [] }),
+      updateMutedWords: ({ words }: { words: unknown[] }) => {
+        added.push(words.at(-1));
+        return new Promise((resolve) => (answer = () => resolve({})));
+      },
+    });
+    const field = () => screen.getByTestId("mutes-word");
+    await fireEvent.changeText(await screen.findByTestId("mutes-word"), "ねこ");
+    await fireEvent.press(screen.getByTestId("mutes-add"));
+    await waitFor(() => expect(added).toEqual([{ text: "ねこ", regex: false }]));
+    await fireEvent.changeText(field(), "ねこいぬ");
+    await fireEvent(screen.getByTestId("mutes-regex"), "valueChange", true);
+    await act(async () => answer());
+    await waitFor(() => expect(field()).toHaveDisplayValue("いぬ"));
+    await fireEvent.press(screen.getByTestId("mutes-add"));
+    await waitFor(() => expect(added).toHaveLength(2));
+    expect(added[1]).toEqual({ text: "いぬ", regex: true });
+    await act(async () => answer());
+    await waitFor(() => expect(field()).toHaveDisplayValue(""));
   });
 });

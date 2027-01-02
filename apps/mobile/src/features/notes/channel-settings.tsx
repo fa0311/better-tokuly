@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { Gone, NotRead, notRead, Page, Section, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -84,7 +84,6 @@ function Moderators({ channel }: { channel: notes.NoteChannel }) {
         .addChannelModerator({ channelId: channel.id, userId: profile?.user?.id ?? "" });
     },
     done: () => {
-      form.reset();
       say(NOTES_ANSWERS, "channels:manage.added");
       reload();
     },
@@ -110,7 +109,8 @@ function Moderators({ channel }: { channel: notes.NoteChannel }) {
     defaultValues: { handle: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await add.send(value.handle.trim().replace(/^@/, ""));
+        if (await add.send(value.handle.trim().replace(/^@/, "")))
+          sentFields(formApi, value, ["handle"]);
       } catch (error) {
         showRefusal(formApi, error, { USER_NOT_FOUND: "handle" }, NS);
       }

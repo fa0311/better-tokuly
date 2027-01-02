@@ -21,7 +21,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { refuseField, showRefusal, useAppForm } from "#/components/form";
+import { refuseField, sentFields, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { FillsDown, Held } from "#/components/held";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -213,8 +213,7 @@ function Moderators({ channelId }: { channelId: string }) {
       try {
         const answer = await add.send(value.handle);
         if (answer === null) refuseField(formApi, "handle", t("moderation.noSuchUser"));
-        // What was typed for the next one meanwhile stays.
-        else if (answer && formApi.state.values.handle === value.handle) formApi.reset();
+        else if (answer) sentFields(formApi, value, ["handle"]);
       } catch (error) {
         showRefusal(formApi, error, {}, "live");
       }
@@ -360,9 +359,7 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
     defaultValues: { word: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const stored = await save.send({ add: value.word.trim() });
-        // What was typed for the next one meanwhile stays.
-        if (stored && formApi.state.values.word === value.word) formApi.reset();
+        if (await save.send({ add: value.word.trim() })) sentFields(formApi, value, ["word"]);
       } catch (error) {
         showRefusal(formApi, error, BANNED_WORD_FIELD_OF_REASON, "live");
       }

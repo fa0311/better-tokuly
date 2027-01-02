@@ -6,6 +6,7 @@ import {
 } from "@tanstack/form-core";
 import { errorReason } from "@tokuly/api";
 import * as v from "valibot";
+import { changed, type Letter, lettersOf, textOf } from "../message/typing";
 
 /**
  * How a form on TanStack Form behaves in every app: when a field says what is wrong with it, how
@@ -138,8 +139,39 @@ export const asPressed =
   (sent: Sent): Answer | undefined => {
     const { store } = sent.formApi;
     const same = !presses.has(store) || evaluate(presses.get(store), sent.value);
-    return same ? onSubmit?.(sent) : undefined;
+    return same ? followed(store as Followed, () => onSubmit?.(sent)) : undefined;
   };
+
+/** The store of a form, which is what TanStack Form's own are. */
+interface Followed {
+  readonly state: { values: unknown };
+  subscribe(told: () => void): { unsubscribe(): void };
+}
+
+/** What each form on its way held since it was sent, one after the other (`sentFields`). */
+const heldSince = new WeakMap<object, unknown[]>();
+
+/** Keeps what is made of the fields from when they are sent until `send` is done. */
+function followed<Answer>(store: Followed, send: () => Answer): Answer {
+  const held = [store.state.values];
+  heldSince.set(store, held);
+  const { unsubscribe } = store.subscribe(() => {
+    if (store.state.values !== held.at(-1)) held.push(store.state.values);
+  });
+  const over = () => {
+    unsubscribe();
+    if (heldSince.get(store) === held) heldSince.delete(store);
+  };
+  let answer: Answer;
+  try {
+    answer = send();
+  } catch (error) {
+    over();
+    throw error;
+  }
+  void Promise.resolve(answer).then(over, over);
+  return answer;
+}
 
 /** What of a form this needs: its store makes it that form (`submitOnce`). */
 interface Saved<Values> {
@@ -160,6 +192,51 @@ export function savedWhole<Values>(form: Saved<Values>, sent: Values): boolean {
   if (whole) savedWith.delete(form.store);
   else savedWith.set(form.store, sent);
   return whole;
+}
+
+/** How often words left each form from among others that stay, by its store. */
+const cuts = new WeakMap<object, number>();
+
+/** Changes when sent words left the form while others stay: the keyboard may still be converting them (`cuts` of the app's fields). */
+export const cutsOf = (form: { store: object }): number => cuts.get(form.store) ?? 0;
+
+/** What is left of `words` once those that were sent are out of them, whatever was typed around or in place of them. */
+function typedSince(words: readonly string[]): string {
+  const sent = lettersOf(words[0] ?? "");
+  const went = new Set<Letter>(sent);
+  return textOf(
+    words
+      .slice(1)
+      .reduce<Letter[]>((letters, next) => changed(letters, next).letters, sent)
+      .filter((letter) => !went.has(letter)),
+  );
+}
+
+/**
+ * For the `onSubmit` of a form that stays for the next one (a word to mute, an item of a list): what stood in its
+ * fields `words` is sent and leaves them, and what was typed since stays, as `sent()` of a composer's field does.
+ * `chosen` are fields that are no words (a date): emptied unless chosen anew since. Every other field stays as it is.
+ */
+export function sentFields<Values extends object>(
+  form: Saved<Values> & {
+    reset(values: never, options?: { keepDefaultValues?: boolean }): void;
+    setFieldValue(name: never, value: never): void;
+  },
+  sent: Values,
+  words: readonly (keyof Values)[],
+  chosen: readonly (keyof Values)[] = [],
+): void {
+  const now = form.state.values;
+  const held = [sent, ...((heldSince.get(form.store) ?? []) as Values[]), now];
+  const left: Partial<Record<keyof Values, unknown>> = {};
+  for (const field of words) left[field] = typedSince(held.map((values) => String(values[field])));
+  for (const field of chosen) left[field] = evaluate(now[field], sent[field]) ? "" : now[field];
+  if (words.some((field) => left[field] !== "")) cuts.set(form.store, cutsOf(form) + 1);
+  savedWith.delete(form.store);
+  form.reset({ ...now, ...left } as never, { keepDefaultValues: true });
+  // Typed: nothing that is read again writes over it.
+  for (const field of [...words, ...chosen])
+    if (left[field] !== "") form.setFieldValue(field as never, left[field] as never);
 }
 
 /** What a form is changed from: what it was last saved with while it stayed open, before that what it was `opened` with. */

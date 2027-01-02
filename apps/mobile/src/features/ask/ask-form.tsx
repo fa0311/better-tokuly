@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, sentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useNameOf } from "#/components/identity";
 import { AsksOverAttached } from "#/components/leave-guard";
 import { ReadWhileWriting } from "#/components/reveal";
@@ -74,8 +74,8 @@ export function useSendForm({
           imageAssetId: photos.assetIds[0] ?? "",
         });
         if (!sent) return;
-        draft.save("");
-        formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
+        sentFields(formApi, value, ["text"]);
+        draft.save(formApi.state.values.text);
         photos.clear();
       } catch (error) {
         showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");

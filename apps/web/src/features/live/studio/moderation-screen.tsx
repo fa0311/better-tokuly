@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
+import { refuseField, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -67,8 +67,7 @@ function Moderators({ channelId }: { channelId: string }) {
           refuseField(formApi, "handle", t("moderation.noSuchUser"));
           return;
         }
-        // What was typed for the next one meanwhile stays.
-        if (formApi.state.values.handle === value.handle) formApi.reset();
+        sentFields(formApi, value, ["handle"]);
         say(LIVE_ANSWERS, "moderation.added", { name: nameOf({ user: response.moderator?.user }) });
         void refresh();
       } catch (error) {
@@ -209,7 +208,7 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
     onSubmit: async ({ value, formApi }) => {
       try {
         store(await changeBannedWords(chatClient, channelId, { add: value.word.trim() }));
-        if (formApi.state.values.word === value.word) formApi.reset();
+        sentFields(formApi, value, ["word"]);
       } catch (error) {
         showRefusal(formApi, error, BANNED_WORD_FIELD_OF_REASON, "live");
       }

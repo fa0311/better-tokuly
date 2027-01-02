@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { EmptyState, OneColumn, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -44,7 +44,7 @@ export function Categories() {
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await emojiAdminClient().createCategory({ name: value.name.trim() });
-        formApi.reset();
+        sentFields(formApi, value, ["name"]);
         toast.success(t("admin.categoryCreated"));
         await applied(response.categories);
       } catch (error) {

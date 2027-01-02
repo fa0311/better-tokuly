@@ -16,7 +16,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -231,7 +231,7 @@ function MutedWords({
       const added = parseMutedWords(value.words).filter((word) => !words.includes(word));
       try {
         if (added.length > 0) await onChange([...words, ...added]);
-        formApi.reset();
+        sentFields(formApi, value, ["words"]);
       } catch (error) {
         showRefusal(formApi, error, MUTED_WORDS_FIELD_OF_REASON, "ask");
       }

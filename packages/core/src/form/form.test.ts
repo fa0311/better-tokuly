@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   asPressed,
   changedFrom,
+  cutsOf,
   FORM_OPTIONS,
   goesOn,
   isBroken,
@@ -13,6 +14,7 @@ import {
   refusedField,
   refuseField,
   savedWhole,
+  sentFields,
   shownProblem,
   submitOnce,
   withForm,
@@ -240,6 +242,102 @@ describe("a submit during a check", () => {
     unmount();
     await done;
     expect(form.state.isSubmitting).toBe(false);
+  });
+});
+
+describe("a form that adds to a list and stays for the next one", () => {
+  const START = { word: "", note: "", day: "", regex: false };
+
+  /** A form whose answer comes when `answer` is called. */
+  const adder = () => {
+    let answer: (() => void) | undefined;
+    let refused = false;
+    const form = new FormApi({
+      ...FORM_OPTIONS,
+      defaultValues: START,
+      onSubmit: asPressed(
+        async ({
+          value,
+          formApi,
+        }: {
+          value: typeof START;
+          formApi: Parameters<typeof sentFields<typeof START>>[0];
+        }) => {
+          await new Promise<void>((resolve) => (answer = resolve));
+          if (!refused) sentFields(formApi, value, ["word", "note"], ["day"]);
+        },
+      ),
+    });
+    form.mount();
+    for (const name of ["word", "note", "day", "regex"] as const)
+      new FieldApi({ form, name }).mount();
+    const typed = (...words: string[]) => {
+      for (const word of words) form.setFieldValue("word", word);
+    };
+    const press = async (meanwhile: () => void) => {
+      const sent = submitOnce(form);
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      meanwhile();
+      answer?.();
+      answer = undefined;
+      await sent;
+    };
+    const refuse = (now: boolean) => {
+      refused = now;
+    };
+    return { form, typed, press, refuse };
+  };
+
+  for (const [what, since, left] of [
+    ["nothing", [], ""],
+    ["more at the end", ["cat d", "cat dog"], " dog"],
+    ["something before it", ["a cat"], "a "],
+    ["a word in its place", ["", "c", "ca", "car"], "car"],
+    ["a word in the place of its last letters", ["ca", "car"], "r"],
+    ["something that was taken back", ["cats", "cat"], ""],
+    ["less", ["c"], ""],
+    ["a surrogate pair", ["cat🐈"], "🐈"],
+  ] as [string, string[], string][])
+    it(`keeps what was typed since: ${what}`, async () => {
+      const { form, typed, press } = adder();
+      typed("cat");
+      await press(() => typed(...since));
+      expect(form.state.values.word).toBe(left);
+      expect(isUnsaved(form)).toBe(left !== "");
+      expect(cutsOf(form)).toBe(left === "" ? 0 : 1);
+    });
+
+  it("empties each of its words by itself, and a day only when no other was chosen", async () => {
+    const { form, typed, press } = adder();
+    typed("cat");
+    form.setFieldValue("note", "loud");
+    form.setFieldValue("day", "2027-01-02");
+    await press(() => form.setFieldValue("note", "loud one"));
+    expect(form.state.values).toEqual({ ...START, note: " one" });
+    typed("dog");
+    form.setFieldValue("day", "2027-01-02");
+    await press(() => form.setFieldValue("day", "2027-01-03"));
+    expect(form.state.values).toMatchObject({ word: "", day: "2027-01-03" });
+  });
+
+  it("leaves every other field as it is now, not as it was sent", async () => {
+    const { form, typed, press } = adder();
+    typed("cat");
+    await press(() => form.setFieldValue("regex", true));
+    expect(form.state.values).toEqual({ ...START, regex: true });
+  });
+
+  it("counts from the press that was answered, not from one before it that was refused", async () => {
+    const { form, typed, press, refuse } = adder();
+    typed("cat");
+    refuse(true);
+    await press(() => typed("car"));
+    expect(form.state.values.word).toBe("car");
+    refuse(false);
+    await press(() => typed("car!"));
+    expect(form.state.values.word).toBe("!");
+    await press(() => typed("!?"));
+    expect(form.state.values.word).toBe("?");
   });
 });
 

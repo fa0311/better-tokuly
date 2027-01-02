@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-form";
 import {
   asPressed,
+  cutsOf,
   FORM_OPTIONS,
   isBroken,
   isUnsaved,
@@ -21,6 +22,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -71,8 +73,9 @@ import { NeedsScript } from "./needs-script";
  *
  * A form in a dialog is a `FormDialog` (`./form-dialog`). `onSubmit` catches what the server says
  * and gives it to `showRefusal`, which puts it under its field or says it in a toast. A form that changes
- * something closes only if `savedWhole` says so, and one that stays goes on with `goesOn`: what was typed
- * while it was being saved is never thrown away.
+ * something closes only if `savedWhole` says so, and one that stays goes on with `goesOn`; one that adds to a list
+ * and stays for the next one gives its fields to `sentFields`: what was typed while it was being saved is never
+ * thrown away.
  */
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
@@ -85,6 +88,7 @@ export {
   reasonOf,
   refuseField,
   savedWhole,
+  sentFields,
 } from "@tokuly/core/form";
 
 /** The i18n namespace a form's reasons are looked up in first (`errors.<REASON>` there). */
@@ -330,6 +334,43 @@ function focusAfterSubmit(form: HTMLFormElement, before: Element | null) {
   } else if (now !== before && before instanceof HTMLElement && before.isConnected) before.focus();
 }
 
+/** What of a form this needs. */
+type Cut = Parameters<typeof cutsOf>[0] & Pick<ReturnType<typeof useFormContext>, "store">;
+
+/**
+ * The caret stays where it is in what is being typed when the words before it leave the field (`sentFields`): text
+ * that is put into a field takes the caret to its end.
+ */
+function useCaretKept(form: Cut) {
+  const { store } = form;
+  const cuts = useStore(store, () => cutsOf({ store }));
+  const kept = useRef<{ field: HTMLInputElement | HTMLTextAreaElement; fromEnd: number[] }>(null);
+  useEffect(() => {
+    let known = cutsOf({ store });
+    // Told before the field is drawn without the words.
+    return store.subscribe(() => {
+      if (cutsOf({ store }) === known) return;
+      known = cutsOf({ store });
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+      const { value, selectionStart, selectionEnd } = field;
+      // Null of a field that has no caret to ask for (an address, a number).
+      if (selectionStart === null || selectionEnd === null) return;
+      kept.current = {
+        field,
+        fromEnd: [value.length - selectionStart, value.length - selectionEnd],
+      };
+    }).unsubscribe;
+  }, [store]);
+  useLayoutEffect(() => {
+    if (!kept.current) return;
+    const { field, fromEnd } = kept.current;
+    kept.current = null;
+    const [start = 0, end = 0] = fromEnd.map((from) => Math.max(0, field.value.length - from));
+    field.setSelectionRange(start, end);
+  }, [cuts]);
+}
+
 /**
  * The `<form>` element: submitting runs the rules and then `onSubmit`. The
  * browser's own checks are off (`noValidate`): the rules say what is wrong,
@@ -366,6 +407,7 @@ function Form({
     // Once what is wrong is on the page.
     requestAnimationFrame(() => element.current && focusAfterSubmit(element.current, before));
   };
+  useCaretKept(form);
   const element = useRef<HTMLFormElement>(null);
   const hydrating = useHydrating();
   useEffect(() => {

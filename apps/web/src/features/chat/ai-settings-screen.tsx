@@ -9,7 +9,7 @@ import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -205,7 +205,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
       try {
         store((await assistClient().setOwnApiKey({ provider, apiKey: value.key.trim() })).settings);
         say(CHAT_ANSWERS, "aiSettings.keySaved");
-        formApi.reset();
+        if (savedWhole(formApi, value)) formApi.reset();
       } catch (error) {
         showRefusal(formApi, error, API_KEY_FIELD_OF_REASON, "chat");
       }

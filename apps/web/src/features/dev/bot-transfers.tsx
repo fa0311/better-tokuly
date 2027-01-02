@@ -10,7 +10,7 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -207,7 +207,7 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
       } catch (error) {
         return showRefusal(formApi, error, { RECIPIENT_NOT_FOUND: "handle" }, "dev");
       }
-      formApi.reset();
+      sentFields(formApi, value, ["handle"]);
       toast.success(t("bots.transfer.sent"));
       await refresh();
     },

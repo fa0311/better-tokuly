@@ -13,7 +13,7 @@ import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core
 import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { showRefusal, useAppForm } from "#/components/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { Held } from "#/components/held";
 import { Notice } from "#/components/notice";
@@ -178,8 +178,7 @@ function AddMutedWord({
     onSubmit: async ({ value, formApi }) => {
       try {
         await onAdd(value.word.trim());
-        // A word typed while this one was stored stays.
-        if (formApi.state.values.word === value.word) formApi.reset();
+        sentFields(formApi, value, ["word"]);
       } catch (error) {
         showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, NS);
       }

@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useHandleOf } from "#/components/identity";
 import { FieldRow } from "#/components/ui/field";
-import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
+import { refuseField, sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -83,7 +83,7 @@ function AdminTools() {
         );
       }
       // The same badge often goes to the next person: only the reason is asked anew.
-      formApi.reset({ ...value, reason: "" }, { keepDefaultValues: true });
+      sentFields(formApi, value, ["reason"]);
       await queryClient.invalidateQueries({ queryKey: ["quest", "admin"] });
     },
   });

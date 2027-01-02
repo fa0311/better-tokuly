@@ -16,7 +16,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
-import { reasonOf, showRefusal, useAppForm } from "#/components/form";
+import { reasonOf, sentFields, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Section } from "#/components/page";
@@ -143,7 +143,7 @@ function AddDays({ term }: { term: school.Term }) {
         if (!answer) return;
         refreshSchool(queryClient, "timetable");
         // The kind and the day stay for the next one.
-        formApi.reset({ ...value, name: "", endDate: "" }, { keepDefaultValues: true });
+        sentFields(formApi, value, ["name"], ["endDate"]);
       } catch (error) {
         showRefusal(
           formApi,

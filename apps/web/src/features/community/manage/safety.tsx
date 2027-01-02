@@ -14,7 +14,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { sentFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -170,8 +170,7 @@ function AddMutedWord({
     onSubmit: async ({ value, formApi }) => {
       try {
         onAdded(await moderationClient().addMutedWord({ communityId, word: value.word.trim() }));
-        // A word typed meanwhile stays.
-        if (formApi.state.values.word === value.word) formApi.reset();
+        sentFields(formApi, value, ["word"]);
       } catch (error) {
         showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, NS);
       }

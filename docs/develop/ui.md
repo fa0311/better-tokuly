@@ -593,6 +593,11 @@ written in a screen.
   nothing was changed since, and otherwise stays open with all its words, measured against what was just saved. A
   composer's field says so with `saved()` of `useComposerField`, a form with `savedWhole`; a form that stays on its page
   goes on with `goesOn`, and one that sends only what differs asks `changedFrom` (`@tokuly/core/form`).
+- **A field that adds to a list stays for the next one** (a word to mute, an item, a person by name, a link's note):
+  once the answer is there the words that were sent leave it, and what was typed since stays, for the next press; the
+  other fields stay as they are. A composer's field does it with `sent()`, a form with `sentFields`
+  (`@tokuly/core/form`). A field for one value (an amount, a key, a link) is emptied only when `savedWhole` says so: a
+  part of a value is none. A form that makes something and goes away closes on the answer.
 - **A draft goes with its thing** (`dropDraftsOf` of each client, `isAbout` of `@tokuly/core/drafts/gone`), where the
   client learns that it is gone for good: a deleted note, story or moment, an unsent message, a comment, thread or answer
   deleted here. What only left public view (a comment held for its review, a thread the staff hid) may come back, and

@@ -330,6 +330,8 @@ shows one whole.
   start and never by a condition, or a toast where the form closes at once. The form stays open with what was typed.
 - **A form that changes something closes with `if (savedWhole(formApi, value))`**, and one that stays goes on with
   `goesOn`: what was typed while it was being saved stays (`isUnsaved` is what a question before leaving asks).
+- **A form that adds to a list and stays for the next one** gives the fields to empty to
+  `sentFields(formApi, value, ["word"])`: what was typed since the press stays in them, and the caret where it is.
 - **In a dialog it is a `FormDialog`** (`components/ui/form-dialog.tsx`), inside `<form.AppForm>`.
 - The layer does the rest: when an error shows, Enter, one submit per press, the focus on the first wrong field.
 - The submit button stays on and says what is missing. It is off only where that is plain to see: a field that adds to

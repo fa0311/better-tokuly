@@ -208,6 +208,25 @@ describe("PlanChecklistScreen", () => {
     expect(screen.getByTestId("checklist-input").props.value).toBe("");
   });
 
+  it("keeps what is typed for the next thing while one is being added", async () => {
+    const { service } = server();
+    let answer = () => {};
+    service.addChecklistItem = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ item: { ...SHEET, id: "i9", text: "お菓子" } });
+      });
+    await show(<PlanChecklistScreen planId="p1" />);
+    const field = () => screen.getByTestId("checklist-input");
+    await screen.findByText("レジャーシート");
+    await act(() => fireEvent.changeText(field(), "お菓子"));
+    await act(() => fireEvent.press(screen.getByTestId("checklist-add")));
+    // Written in the place of the one before, with letters of it.
+    for (const text of ["", "お", "お茶"]) await act(() => fireEvent.changeText(field(), text));
+    await act(async () => answer());
+    expect(await screen.findByText("お菓子")).toBeOnTheScreen();
+    expect(field().props.value).toBe("お茶");
+  });
+
   it("takes an item on, shown at once", async () => {
     const { sent } = server();
     await show(<PlanChecklistScreen planId="p1" />);

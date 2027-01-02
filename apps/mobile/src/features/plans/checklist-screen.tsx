@@ -33,7 +33,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { savedWhole, showRefusal, useAppForm } from "#/components/form";
+import { savedWhole, sentFields, showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { notRead, Page, Section } from "#/components/page";
@@ -100,7 +100,7 @@ function Checklist({ plan }: { plan: plans.Plan }) {
     defaultValues: { text: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        if (await add.mutateAsync(value.text)) formApi.reset();
+        if (await add.mutateAsync(value.text)) sentFields(formApi, value, ["text"]);
       } catch (error) {
         showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
       }
