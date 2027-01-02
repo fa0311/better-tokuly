@@ -115,6 +115,14 @@ const onlyFirst = (level: Level, inside: object) => ({
   routes: [{ ...level.routes[0], state: inside }],
 });
 
+/** What covers the whole screen, over the pages with the tabs. */
+const signedInLevel = () =>
+  levelOf(
+    levelOf((container?.current?.getRootState() as Level | undefined)?.routes[0])?.routes.find(
+      (route) => route.name === "(app)",
+    ),
+  );
+
 /**
  * Back to the tabs, on `tab` (its route, with a query if need be: `map?panel=ghost`): everything
  * over them closes, at any depth, and no second set of tabs is stacked. One step for the
@@ -125,11 +133,7 @@ export function openTab(tab: string, { afresh = false } = {}): void {
   linkFollowed();
   const href = `/${tab.replace(/^\//, "")}`;
   const [name = "", query] = href.slice(1).split("?");
-  const signedIn = levelOf(
-    levelOf((container?.current?.getRootState() as Level | undefined)?.routes[0])?.routes.find(
-      (route) => route.name === "(app)",
-    ),
-  );
+  const signedIn = signedInLevel();
   const pages = levelOf(signedIn?.routes[0]);
   if (!signedIn?.key || pages?.routes[0]?.name !== "(tabs)") {
     router.navigate(href as Href);
@@ -156,6 +160,32 @@ export function openTab(tab: string, { afresh = false } = {}): void {
         onlyFirst(pages, { index: routes.indexOf(opened), routes }),
       ) as Parameters<typeof CommonActions.reset>[0],
     ),
+    target: signedIn.key,
+  });
+}
+
+/**
+ * For a screen that covers the tabs and comes in the place of every page `name` under it, however it was
+ * opened and whatever lies between: they close, and the way back leads to what was before them.
+ */
+export function takePlaceOf(name: string): void {
+  const signedIn = signedInLevel();
+  if (!signedIn?.key) return;
+  let closed = false;
+  const routes = signedIn.routes.flatMap((route) => {
+    const pages = route.name === "(pages)" ? levelOf(route) : undefined;
+    const left = pages?.routes.filter((page) => page.name !== name);
+    if (!left || left.length === pages?.routes.length) return [route];
+    closed = true;
+    return left.length > 0
+      ? [{ ...route, state: { ...pages, index: left.length - 1, routes: left } }]
+      : [];
+  });
+  if (!closed) return;
+  container?.current?.dispatch({
+    ...CommonActions.reset({ ...signedIn, index: routes.length - 1, routes } as Parameters<
+      typeof CommonActions.reset
+    >[0]),
     target: signedIn.key,
   });
 }

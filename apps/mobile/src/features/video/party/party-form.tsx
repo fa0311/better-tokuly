@@ -75,9 +75,7 @@ export function NewPartyFields({
       // The room opens straight away with the seat this call already gave us.
       queryClient.setQueryData(videoKeys.party(code), session);
       onDone();
-      // In the video's place: its player does not go on playing under the party's. The party covers
-      // the tabs, so replacing the video's page would take them along.
-      if (of) router.back();
+      // The room takes the place of the video's page itself (`PartyRoomView`).
       router.push(`/party/${code}`);
     } catch (error) {
       alertError(error);

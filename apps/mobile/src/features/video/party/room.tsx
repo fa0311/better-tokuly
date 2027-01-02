@@ -40,6 +40,7 @@ import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { TryAgain } from "#/components/try-again";
 import { InviteSheet } from "#/features/invites/sheet";
+import { takePlaceOf } from "#/features/navigation/tabs-under";
 import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
@@ -91,6 +92,10 @@ export function PartyRoomView({
   const [inviting, setInviting] = useState(false);
   const [changing, setChanging] = useState(false);
   const [menu, setMenu] = useState(false);
+
+  // In the place of every video's page under it, whose player would play on under the party's. Only
+  // now: who looks at an invitation and goes back is at their video again.
+  useEffect(() => takePlaceOf("watch/[videoId]"), []);
 
   const wide = useLayout().widthClass !== "compact";
   const isHost = viewer.role === PartyRole.HOST;

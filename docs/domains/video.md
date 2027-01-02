@@ -90,6 +90,10 @@ that `live` and `shorts` build on.
   without its link: who is in it, and who was invited and may watch what it plays (`party::known_to`, which the list of
   who is together asks too). Another host chose no map, so a handover takes it off, as its end does. Maps that are open are
   told by `video.party.reach_changed`. It has no entry in the activity log: that would stay, and be for every friend.
+- **A party comes in the place of a video's page**, however it was opened (started beside the video, a link, a
+  notification), so that no second player goes on under its own. On the web every page does. In the app, whose pages
+  stay, the room does it once the person is in it (`takePlaceOf` of `features/navigation/tabs-under.ts`); an
+  invitation that is only looked at leaves the video where it was.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. Who may not drive has volume, subtitles and full screen; what else plays or stops a
   film (the browser's window over other pages, media keys) does nothing for them. A party ends when its video's audience
