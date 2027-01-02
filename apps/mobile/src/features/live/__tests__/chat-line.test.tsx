@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import { UIManager } from "react-native";
-import { ChatLine } from "../chat-line";
+import { ChatLine, GiftBubble } from "../chat-line";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
@@ -39,6 +39,27 @@ describe("ChatLine", () => {
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/u/[handle]",
       params: { handle: "aoi" },
+    });
+  });
+
+  it("draws a gift on its tier's colour, and the top tier's on all of its colours", async () => {
+    const gift = create(live.ChatMessageSchema, {
+      ...message,
+      kind: live.ChatMessageKind.GIFT,
+      gift: create(live.ChatGiftSchema, { coins: 50000n, tier: 12 }),
+    });
+    const tier = (gradientColors: string[]) =>
+      create(live.GiftTierSchema, {
+        level: 12,
+        backgroundColor: "#111111",
+        textColor: "#222222",
+        gradientColors,
+      });
+    const shown = await render(<GiftBubble message={gift} tiers={[tier([])]} />);
+    expect(screen.getByTestId("gift-bubble")).toHaveStyle({ backgroundColor: "#111111" });
+    await shown.rerender(<GiftBubble message={gift} tiers={[tier(["#ff0000", "#00ff00"])]} />);
+    expect(screen.getByTestId("gift-bubble")).toHaveStyle({
+      backgroundImage: "linear-gradient(100deg, #ff0000, #00ff00)",
     });
   });
 

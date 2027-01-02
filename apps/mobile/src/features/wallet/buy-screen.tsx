@@ -197,7 +197,9 @@ function PackageCard({
           })}
         </Text>
       )}
-      <View className="mt-auto h-10 w-full items-center justify-center rounded-full bg-brand">
+      <View
+        className={`mt-auto h-10 w-full items-center justify-center rounded-full ${overLimit ? "bg-surface-2" : "bg-brand"}`}
+      >
         <Text className={`font-black ${overLimit ? "text-ink-soft" : "text-on-brand"}`}>
           {overLimit ? t("limit.overLimit") : price}
         </Text>
@@ -239,7 +241,6 @@ function PurchaseSheet({
   );
   const development = provider === DEVELOPMENT_PROVIDER;
   const price = formatMoney(pkg.priceMinor, pkg.currency, i18n.language);
-  const priceLine = development ? `${price}  ${t("shop.dialog.free")}` : price;
   const settled = purchase && purchase.status !== wallet.PurchaseStatus.PENDING;
 
   return (
@@ -249,6 +250,7 @@ function PurchaseSheet({
         {purchase ? (
           <PurchaseProgress
             purchase={purchase}
+            celebrate
             footer={
               purchase.status === wallet.PurchaseStatus.COMPLETED ? (
                 <Button testID="wallet-purchase-done" block onPress={onClose}>
@@ -269,7 +271,16 @@ function PurchaseSheet({
                 <Fact label={t("shop.dialog.coins")}>{coinText(pkg.coins)}</Fact>
                 <Fact label={t("shop.dialog.bonus")}>{coinText(pkg.bonusCoins, true)}</Fact>
                 <Fact label={t("shop.dialog.total")}>{coinText(pkg.coins + pkg.bonusCoins)}</Fact>
-                <Fact label={t("shop.dialog.price")}>{priceLine}</Fact>
+                <Fact label={t("shop.dialog.price")}>
+                  {development ? (
+                    <Text className="min-w-0 flex-1 text-right font-bold text-ink">
+                      <Text className="text-ink-soft line-through">{price}</Text>
+                      {`  ${t("shop.dialog.free")}`}
+                    </Text>
+                  ) : (
+                    price
+                  )}
+                </Fact>
                 <Fact label={t("shop.dialog.provider")}>{providerName(provider, t)}</Fact>
               </Facts>
             </View>

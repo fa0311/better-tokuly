@@ -55,3 +55,12 @@ export function timeLeft(
 
 /** The values of a line that counts coins: the number that picks the plural, and the coins as they are written. */
 export const coinValues = (coins: bigint) => ({ count: Number(coins), coins: formatCoins(coins) });
+
+/**
+ * What an amount rolling from `from` to `to` reads at `progress` (0 to 1) of its time: fast at first, slower as it
+ * arrives, and exactly `to` at the end.
+ */
+export function coinsRolling(from: bigint, to: bigint, progress: number): bigint {
+  if (progress >= 1) return to;
+  return from + BigInt(Math.round(Number(to - from) * (1 - (1 - progress) ** 3)));
+}
