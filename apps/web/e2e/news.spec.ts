@@ -644,7 +644,10 @@ test.describe("staff", () => {
     await more.press("ArrowUp");
     await expect(page.getByRole("menuitem", { name: "削除する" })).toBeFocused();
     await page.keyboard.press("Escape");
-    await more.press("Enter");
+    // Until the list has gone the focus is in it, and no key is the button's.
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
     const entries = page.getByRole("menuitem");
     await expect(entries.first()).toBeFocused();
     await page.keyboard.press("ArrowDown");

@@ -1,5 +1,7 @@
 import zlib from "node:zlib";
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { stamp } from "@tokuly/api";
 import { grantCoins, laidOut } from "./coins";
 import { type TestFile, uploadPicture } from "./pictures";
 import {
@@ -814,9 +816,21 @@ test.describe("review", () => {
 
   test("a moderator approves a submitted pack and it is in the store", async ({
     page,
+    server,
     request,
   }) => {
     const pack = await submittedPack(request, { stamps: 2 });
+    // The tests beside this one decide packs of the same queue: one above it that goes would move it.
+    await server.route(`**/${REVIEW}/ListReviewQueue`, async (route) => {
+      const response = await route.fetch();
+      const queue = fromBinary(stamp.ListReviewQueueResponseSchema, await response.body());
+      const own = queue.items.filter((item) => item.pack?.summary?.id === pack.id);
+      if (own.length > 0) queue.items = own;
+      await route.fulfill({
+        response,
+        body: Buffer.from(toBinary(stamp.ListReviewQueueResponseSchema, queue)),
+      });
+    });
     try {
       await signInAs(page, await adminAccount(request));
       await open(page, "/admin/stamps");

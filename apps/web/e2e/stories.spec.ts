@@ -518,8 +518,11 @@ test("a highlight keeps a story on the profile, for friends too", async ({
   await highlights.getByRole("button", { name: "編集", exact: true }).click();
   await page.getByRole("button", { name: `「${name}1」を編集` }).click();
   await page.getByRole("dialog").getByLabel("なまえ").fill(`${name}2`);
+  // What the first save said has gone: what is seen then is said of this one.
+  const saved = page.getByText("ハイライトを保存したよ！");
+  await expect(saved).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByText("ハイライトを保存したよ！")).toBeVisible();
+  await expect(saved).toBeVisible();
   await expect(highlights.getByTestId("highlight")).toContainText(`${name}2`);
 
   // Saving returns to the manage list.
