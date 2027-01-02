@@ -1161,6 +1161,8 @@ test("the accent colour recolours the app and the other preferences are saved", 
 
   await page.getByRole("combobox", { name: "距離の単位" }).click();
   await page.getByRole("option", { name: /マイル/ }).click();
+  // The list lies over the switch until it has closed, and takes what is pressed there.
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   // A toast may come over it, whose press the app hands on: pressed a second time it would be on again.
   await pressUnderToast(page.getByRole("switch", { name: /動画の自動再生/ }));
   // The changes are sent one after the other; what is off is left out of the answer.
