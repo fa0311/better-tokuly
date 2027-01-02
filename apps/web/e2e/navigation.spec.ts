@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { AnyRouter } from "@tanstack/react-router";
 import { type SectionParent, SUB_PAGES, subPagesOf } from "@tokuly/core/navigation";
 import {
   atRest,
@@ -625,6 +626,57 @@ test("what is typed while the sign-up page is still the server's HTML stays once
   await expect(page.getByText("パスワードは8文字以上にしてね")).toBeVisible();
   await expect(page.getByText("なまえは1〜40文字で入力してね")).toHaveCount(0);
   await expect(page.getByText("利用規約への同意が必要だよ")).toHaveCount(0);
+});
+
+test("a page scrolled before its code arrives stays there, and a press held meanwhile counts", async ({
+  page,
+  server,
+}) => {
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await server.route("**/assets/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  // The router says when it has drawn the page for the first time.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "__TSR_ROUTER__", {
+      configurable: true,
+      set(router: AnyRouter) {
+        Object.defineProperty(window, "__TSR_ROUTER__", { value: router, writable: true });
+        queueMicrotask(() =>
+          router.subscribe("onRendered", () =>
+            document.documentElement.setAttribute("data-drawn", ""),
+          ),
+        );
+      },
+    });
+  });
+  // Low enough that the button is below the screen's foot at both widths.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 500 });
+  await page.goto("/signup", { waitUntil: "commit" });
+  const submit = page.locator('form button[type="submit"]');
+  await submit.hover();
+  const place = () => page.evaluate(() => Math.round(window.scrollY));
+  const at = await place();
+  expect(at).toBeGreaterThan(0);
+
+  await page.mouse.down();
+  arrive();
+  await expect(page.locator("html[data-drawn]")).toBeAttached();
+  expect(await place()).toBe(at);
+  await page.mouse.up();
+  await expect(page.getByText("パスワードは8文字以上にしてね")).toBeVisible();
+
+  // Loaded again, the page is where it was left.
+  await submit.hover();
+  const left = await place();
+  expect(left).toBeGreaterThan(0);
+  await page.reload();
+  await expect(page.locator("html[data-drawn]")).toBeAttached();
+  await expect.poll(place).toBe(left);
 });
 
 test("sign-up says what is wrong under each field, and puts the server's refusal under its field", async ({
