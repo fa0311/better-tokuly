@@ -694,7 +694,8 @@ hidden.
   of it, because whoever reads follows, requests, counts or posts reads the views that leave such servers out
   (`federation_current_followers`, `federation_current_following`, `federation_waiting_follow_requests`, `federation_current_follow_counts`,
   `note_remote_open_authors`; the numbers of a note: `Federation::leaving_counts`). **Read those, not the tables, wherever
-  something is shown, counted or sent.** Lifting the suspension ends the job: an account it had not reached is there as before.
+  something is shown, counted or sent.** Lifting the suspension ends the job: what it had not reached is there as before. An account's follows, requests, posts and
+  pictures are there or gone together; its likes, boosts and replies went before them, so they can be gone where the follow is back.
   Staff see how many accounts are left (`Instance.accounts_to_clear`).
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.

@@ -163,8 +163,10 @@ service FederationService {
 //   of it here goes (follows both ways, its posts, its interactions): nobody
 //   is shown any of it from the answer on, and a job clears it away
 //   (`Instance.accounts_to_clear`). Lifting it ends the job and brings back
-//   nothing that was cleared away by then; within hours the server is told how
-//   every account known there stands.
+//   nothing that was cleared away by then: first what its accounts did to
+//   notes here, all of it, then each account's follows and posts together, so
+//   a follow can be back without the likes and replies. Within hours the
+//   server is told how every account known there stands.
 service FederationAdminService {
   // Servers, most recently heard from first: those with `policy` (when
   // set), or whose host starts with `query`.

@@ -133,11 +133,26 @@ async fn nothing_of_a_suspended_server_is_shown_before_the_job_has_run() {
 
     assert!(left(&ctx, &staff, &remote.host()).await.is_some_and(|accounts| accounts >= 2));
     assert!(ctx.app.job_waits(ClearServer::KIND, remote.host()).await);
+    // Whoever follows an account there reads its posts, by a row that goes with their author.
+    let reading = async || -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE a.actor_uri = $2), count(*) FILTER (WHERE a.actor_uri = $3)
+             FROM note_remote_readers r JOIN note_remote_authors a ON a.id = r.author_id WHERE r.user_id = $1",
+        )
+        .bind(yui.id)
+        .bind(remote.actor("bob"))
+        .bind(other.actor("bob"))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(reading().await, (1, 1));
     // After every page what is shown is the same.
     while ctx.fed.clear_server(&remote.host()).await.unwrap() {
         of_the_other().await;
     }
     of_the_other().await;
+    assert_eq!(reading().await, (0, 1), "nobody reads what is gone, and the other is read as before");
     assert_eq!(left(&ctx, &staff, &remote.host()).await, None);
     let stored: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM federation_followers JOIN federation_remote_actors ON uri = actor_uri WHERE host = $1)
@@ -193,9 +208,15 @@ async fn the_job_goes_on_where_it_stopped_and_ends_with_the_suspension() {
     let (note, _) = published(&ctx, &yui).await;
     let host = a_host();
     known(&ctx, &host, 500, &yui, note).await;
+    // Let back while the likes go: every follow is there, and the likes that were not reached.
     decide(&ctx, &staff, &host, "SUSPEND").await;
-    // The likes go first: 200, 200, and 100.
-    for _ in 0..3 {
+    assert!(ctx.fed.clear_server(&host).await.unwrap());
+    decide(&ctx, &staff, &host, "UNSPECIFIED").await;
+    assert_eq!((shown(&ctx, &yui).await, counters(&ctx, &yui, note).await), ((500, 50, 100, 50), (300, 0, 0)));
+
+    decide(&ctx, &staff, &host, "SUSPEND").await;
+    // The likes go first: 200, and 100.
+    for _ in 0..2 {
         assert!(ctx.fed.clear_server(&host).await.unwrap());
     }
     assert_eq!(left(&ctx, &staff, &host).await, Some(500));

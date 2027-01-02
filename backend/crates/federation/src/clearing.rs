@@ -11,10 +11,13 @@
 //! The job `federation.clear_server` then takes it away, a page a run: first what its accounts did to our notes,
 //! because that is where they speak to people here; then all the rest of each account; then the deliveries, which are not
 //! sent meanwhile either ([`crate::delivery`]). A page is a transaction that also moves the mark of how far it got and queues
-//! the next, so a run that dies repeats one page. An account is gone as a whole or there as a whole.
+//! the next, so a run that dies repeats one page.
 //!
 //! A suspension that ends while the job runs takes the row along: the next run finds nothing to do, and what was not
-//! reached yet is there again. Both take the row's lock, so no page is half done.
+//! reached yet is there again. An account's follows, requests, posts and pictures are there together or gone together;
+//! what it did to our notes went before them, so a follow can be back whose likes and replies are not. Going account by
+//! account instead would leave what the server's people said in inboxes here until their account's turn. Both take the
+//! row's lock, so no page is half done.
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
