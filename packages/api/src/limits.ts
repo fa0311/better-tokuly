@@ -39,11 +39,18 @@ export const SLOW_CALLS: Readonly<Record<string, number>> = {
   "tokuly.wallet.v1.WalletService/StartPurchase": PAYMENT_MS,
   "tokuly.wallet.v1.WalletService/ConfirmPurchase": PAYMENT_MS,
   "tokuly.wallet.v1.WalletService/CancelPurchase": PAYMENT_MS,
-  // Its articles leave the search one by one: 109 s for 200,000.
+  // The numbering of its events at commit, two for each article: 109 s for 200,000 articles.
   "tokuly.feed.v1.NewsAdminService/DeleteNewsSource": LONGEST_MS,
-  // The category's emoji are gone through one by one: 28 s and 29 s for 50,000.
+  // The numbering of its events at commit, one for each emoji: 28 s for 50,000 emoji.
   "tokuly.emoji.v1.EmojiAdminService/RenameCategory": LONGEST_MS,
+  // The same numbering, one event for each emoji: 29 s for 50,000 emoji.
   "tokuly.emoji.v1.EmojiAdminService/DeleteCategory": LONGEST_MS,
+  // The insert that ends each person's consent, at an address that changed: 43 s for 1,000,000 people.
+  "tokuly.dev.v1.MiniAppReviewService/ReviewMiniApp": LONGEST_MS,
+  // The insert that ends each person's consent: 65 s for 1,000,000 people.
+  "tokuly.dev.v1.MiniAppReviewService/TakeDownMiniApp": LONGEST_MS,
+  // The insert that ends each person's consent: 68 s for 1,000,000 people.
+  "tokuly.dev.v1.MiniAppService/DeleteMiniApp": LONGEST_MS,
 };
 
 /** How long a call of `method` waits for its answer. */
