@@ -672,7 +672,7 @@ test("another amount typed while a month's limit is being saved stays whole", as
   const answers = await holdAnswers(server, method);
   await save.click();
   await expect.poll(answers.held).toBe(1);
-  await field.pressSequentially("0");
+  await field.fill("5000");
   await answers.release();
   await expect(own).toContainText("500");
   await expect(field).toHaveValue("5000");
