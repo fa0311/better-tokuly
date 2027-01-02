@@ -1,9 +1,10 @@
 import type { DescMethod, DescService } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import * as dev from "./gen/tokuly/dev/v1/dev_pb.js";
 import * as api from "./index.js";
 import { ANSWER_LIMIT_MS, answerLimitMs, SLOW_CALLS } from "./limits.js";
 
-const methods = Object.values(api)
+const methods = Object.values({ ...api, dev })
   .flatMap((domain) => (typeof domain === "object" ? Object.values(domain) : []))
   .filter((value): value is DescService => value?.kind === "service")
   .flatMap(({ methods }) => methods);
