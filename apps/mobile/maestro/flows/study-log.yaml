@@ -22,8 +22,10 @@ env:
     timeout: 15000
 
 # This week's totals by day and subject, then the year's calendar.
-- scrollUntilVisible:
-    element: { id: "school-summary" }
+# To the total itself: the card counts as in view from its first line above the tab bar.
+- runFlow:
+    file: ../subflows/scroll-to.yaml
+    env: { ID: "summary-total" }
 - tapOn: { id: "summary-period-month" }
 - assertVisible: { id: "summary-total" }
 - scrollUntilVisible:
