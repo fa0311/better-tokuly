@@ -7,6 +7,7 @@ import { ME_PARTS, STREETS_ZOOM } from "@tokuly/core/map";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
+import * as Reanimated from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { testQueryClient } from "#/testing/query";
@@ -32,7 +33,8 @@ jest.mock("expo-location", () => {
 
 // The map is the device's.
 const mockFitBounds = jest.fn();
-const mockEaseTo = jest.fn();
+const mockMove = jest.fn();
+const mockJump = jest.fn();
 interface MockMap {
   onPress?(event: unknown): void;
   onRegionDidChange?(event: unknown): void;
@@ -53,7 +55,12 @@ jest.mock("@maplibre/maplibre-react-native", () => {
     },
     Camera: React.forwardRef((props: { initialViewState: unknown }, ref: unknown) => {
       mockMap.opensAt = props.initialViewState;
-      React.useImperativeHandle(ref, () => ({ fitBounds: mockFitBounds, easeTo: mockEaseTo }));
+      React.useImperativeHandle(ref, () => ({
+        fitBounds: mockFitBounds,
+        easeTo: mockMove,
+        flyTo: mockMove,
+        jumpTo: mockJump,
+      }));
       return null;
     }),
     GeoJSONSource: ({ id, children, ...props }: { id: string; children?: ReactNode }) =>
@@ -219,13 +226,13 @@ describe("where the map opens", () => {
   it("goes to the person once their first position is known, and not again with the next", async () => {
     await renderMap();
     await load();
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     await found();
-    expect(mockEaseTo).toHaveBeenCalledWith(
+    expect(mockMove).toHaveBeenCalledWith(
       expect.objectContaining({ center: [HOME.lng, HOME.lat], zoom: STREETS_ZOOM }),
     );
     await act(() => useLocations.getState().setOwn({ ...HOME, lat: 34.8 }));
-    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+    expect(mockMove).toHaveBeenCalledTimes(1);
   });
 
   it("stays where the person moved it before their position was known", async () => {
@@ -233,7 +240,7 @@ describe("where the map opens", () => {
     await load();
     await restsAt(141.3, 43, true);
     await found();
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
   });
 
   it("opens where it was left, and somewhere neutral for the next account", async () => {
@@ -255,7 +262,7 @@ describe("where the map opens", () => {
     });
     await load();
     await found();
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     await screen.unmount();
     lifecycle.forget();
     await renderMap();
@@ -282,7 +289,7 @@ describe("MapScreen", () => {
     expect(screen.queryByTestId("map-north")).toBeNull();
     await turnTo(90);
     await fireEvent.press(screen.getByTestId("map-north"));
-    expect(mockEaseTo).toHaveBeenLastCalledWith(
+    expect(mockMove).toHaveBeenLastCalledWith(
       expect.objectContaining({ center: [139.7, 35.66], bearing: 0, pitch: 0 }),
     );
   });
@@ -485,6 +492,63 @@ describe("MapScreen", () => {
     expect(mockFitBounds).toHaveBeenCalledWith([139, 34, 140, 35], expect.any(Object));
   });
 
+  describe("on the way to a friend", () => {
+    const stands = (lng: number, lat: number) =>
+      act(() => {
+        const { upsert, askSnapshot } = useLocations.getState();
+        upsert(create(geo.FriendLocationSchema, { userId: "friend", position: { lng, lat } }));
+        askSnapshot();
+      });
+    const press = () => fireEvent.press(screen.getByTestId("map-carousel-friend-alice"));
+    /** The map is over Shibuya, close enough to see its streets. */
+    const overShibuya = async () => {
+      jest.mocked(useFriendsById).mockReturnValue({
+        friend: create(social.FriendSchema, {
+          user: { id: "friend", handle: "alice", displayName: "アリス" },
+        }),
+      });
+      await renderMap();
+      await act(() => mockMap.onDidFinishLoadingMap?.());
+      await act(() =>
+        mockMap.onRegionDidChange?.({
+          nativeEvent: {
+            center: [139.7, 35.66],
+            zoom: STREETS_ZOOM,
+            bearing: 0,
+            pitch: 0,
+            bounds: [139.69, 35.65, 139.71, 35.67],
+          },
+        }),
+      );
+    };
+
+    it("is seen to travel: the farther the friend, the longer the flight", async () => {
+      await overShibuya();
+      await stands(139.701, 35.661);
+      await press();
+      expect(mockMove).toHaveBeenLastCalledWith(
+        expect.objectContaining({ center: [139.701, 35.661], duration: 600 }),
+      );
+      await fireEvent.press(screen.getByTestId("map-sheet-close"));
+      await stands(135.5, 34.7);
+      await press();
+      expect(mockMove).toHaveBeenLastCalledWith(
+        expect.objectContaining({ center: [135.5, 34.7], duration: 2000 }),
+      );
+      expect(mockJump).not.toHaveBeenCalled();
+    });
+
+    it("is there at once for somebody who wants less motion", async () => {
+      const asked = jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+      await overShibuya();
+      await stands(135.5, 34.7);
+      await press();
+      expect(mockJump).toHaveBeenCalledWith(expect.objectContaining({ center: [135.5, 34.7] }));
+      expect(mockMove).not.toHaveBeenCalled();
+      asked.mockRestore();
+    });
+  });
+
   it("opens a friend's profile from the map even without a location", async () => {
     jest.mocked(useFriendsById).mockReturnValue({
       friend: create(social.FriendSchema, {
@@ -655,7 +719,7 @@ describe("the happenings layer", () => {
       "れん",
     ]);
     // Neither the camera nor a sheet: nothing else on the map moves.
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     expect(mockFitBounds).not.toHaveBeenCalled();
     expect(screen.queryByTestId("map-sheet-close")).toBeNull();
 
@@ -803,7 +867,7 @@ describe("the happenings layer", () => {
     const sheet = within(screen.getByTestId("map-sheet"));
     expect(sheet.getByText("あおい")).toBeOnTheScreen();
     expect(sheet.getByText("あ")).toBeOnTheScreen();
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
+    expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139.7, 35.66] }));
     expect(mockSeen).toHaveBeenCalledWith({ activityIds: ["v1"] });
     // It has no page of its own: what opens is the spot.
     await fireEvent.press(screen.getByTestId("reel-open"));

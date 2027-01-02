@@ -17,9 +17,11 @@ import {
   CLOSEST_ZOOM,
   type FootprintsOf,
   type FoundSubject,
+  flightMs,
   footprintsOf,
   hereOnMap,
   isTurned,
+  type Look,
   type MapPoint,
   ME_SUBTITLES,
   type MePart,
@@ -67,6 +69,7 @@ import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { PlaceBubble } from "#/features/places/parts";
 import { nearParam } from "#/features/search/data";
 import { useMe } from "#/features/session/store";
+import { useLiveliness } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { sideOf, useLayout } from "#/lib/layout";
@@ -268,6 +271,9 @@ export function MapScreen() {
   /** The map is where it opens: at what a link is about, once that is found and the map got there. */
   const [opened, setOpened] = useState(false);
   const [start] = useState(() => openingView(whereItWasLeft));
+  /** What it looks at now, on its way somewhere too: a flight takes as long as its way from here is. */
+  const looksAt = useRef<Look>({ lng: start.center[0], lat: start.center[1], zoom: start.zoom });
+  const still = useLiveliness() === 0;
   const own = useLocations((state) => state.own);
   const awaitsOwn = useAwaitsOwn();
   /** Not left anywhere: it goes to the person once, unless they moved it or it was sent somewhere before. */
@@ -561,12 +567,15 @@ export function MapScreen() {
   const focus = (lng: number, lat: number, withSheet = false) => {
     setOff();
     if (!mapLoaded.current) sentTo.current = [lng, lat, withSheet];
-    camera.current?.easeTo({
-      center: [lng, lat],
+    const to = {
+      center: [lng, lat] as [number, number],
       zoom: STREETS_ZOOM,
-      duration: 600,
       padding: withSheet ? cardRoom : NO_PADDING,
-    });
+    };
+    if (still) return camera.current?.jumpTo(to);
+    const screen = Math.max(mapSize.width, mapSize.height, width);
+    const duration = flightMs(looksAt.current, { lng, lat, zoom: STREETS_ZOOM }, screen);
+    camera.current?.flyTo({ ...to, duration });
   };
   const openFriend = (
     userId: string,
@@ -924,7 +933,8 @@ export function MapScreen() {
           setPanel({ kind: "point", point: pressedPoint(lngLat[0], lngLat[1]) });
         }}
         // Quarter steps: the stacks are worked out again when the zoom moved enough to matter.
-        onRegionIsChanging={({ nativeEvent: { zoom, userInteraction } }) => {
+        onRegionIsChanging={({ nativeEvent: { center, zoom, userInteraction } }) => {
+          looksAt.current = { lng: center[0], lat: center[1], zoom };
           if (userInteraction) seeksOwn.current = false;
           setZoom(Math.round(zoom * 4) / 4);
         }}
@@ -933,6 +943,7 @@ export function MapScreen() {
           arrived();
         }}
         onRegionDidChange={({ nativeEvent: view }) => {
+          looksAt.current = { lng: view.center[0], lat: view.center[1], zoom: view.zoom };
           if (view.userInteraction) seeksOwn.current = false;
           if (mapLoaded.current) flying.current = false;
           arrived();

@@ -10,7 +10,7 @@ import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { MapScreen } from "../map-screen";
 
-const mockEaseTo = jest.fn();
+const mockMove = jest.fn();
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { forwardRef, useImperativeHandle } = require("react");
   const { View } = require("react-native");
@@ -19,7 +19,7 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   return {
     Map: Stub,
     Camera: forwardRef((_props: unknown, ref: unknown) => {
-      useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockEaseTo }));
+      useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockMove, flyTo: mockMove }));
       return null;
     }),
     GeoJSONSource: () => null,
@@ -124,7 +124,7 @@ describe("a post on the map", () => {
     noteOf("aoi");
     await show();
     expect(await screen.findByTestId("post-card")).toHaveTextContent(/ラーメン.*aoi/);
-    expect(mockEaseTo).toHaveBeenCalledWith(
+    expect(mockMove).toHaveBeenCalledWith(
       expect.objectContaining({ center: [HERE.lng, HERE.lat] }),
     );
     expect(screen.getByTestId("post-reactions")).toBeOnTheScreen();

@@ -81,6 +81,7 @@ export {
   socialEffect,
   stepsFlying,
 } from "./effects";
+export { flightMs, type Look } from "./flight";
 export {
   ACTIVITY_EMOJI,
   type FriendChip,

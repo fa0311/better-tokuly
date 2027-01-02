@@ -13,7 +13,7 @@ import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
 
 jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
-const mockEaseTo = jest.fn();
+const mockMove = jest.fn();
 /** The map's own props, to press it. */
 let mockMap: Record<string, (event: unknown) => void> = {};
 jest.mock("@maplibre/maplibre-react-native", () => {
@@ -27,7 +27,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       return Stub(props);
     },
     Camera: React.forwardRef((_props: unknown, ref: unknown) => {
-      React.useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockEaseTo }));
+      React.useImperativeHandle(ref, () => ({
+        fitBounds: jest.fn(),
+        easeTo: mockMove,
+        flyTo: mockMove,
+      }));
       return null;
     }),
     GeoJSONSource: () => null,
@@ -128,7 +132,9 @@ const show = () =>
     </SafeAreaProvider>,
   );
 const zoomTo = (zoom: number) =>
-  act(async () => mockMap.onRegionIsChanging?.({ nativeEvent: { zoom } }));
+  act(async () =>
+    mockMap.onRegionIsChanging?.({ nativeEvent: { center: [HERE.lng, HERE.lat], zoom } }),
+  );
 const press = (lngLat: [number, number]) =>
   act(async () => mockMap.onLongPress?.({ nativeEvent: { lngLat } }));
 const shareWhereIAm = () =>
@@ -150,7 +156,7 @@ describe("a place on the map", () => {
     expect(screen.queryByTestId("place-pin-p1")).toBeNull();
     await openPlace();
     expect(screen.getByTestId("linked-point")).toBeOnTheScreen();
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     expect(actions()).toEqual([
       "checkIn",
       "drop",
@@ -233,7 +239,7 @@ describe("a press on the map", () => {
     await waitFor(() =>
       expect(screen.getByTestId("point-area")).toHaveTextContent("神南 · 渋谷区"),
     );
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     expect(screen.getByTestId("happened-here")).toHaveTextContent(/まだ何も起きてないよ/);
     expect(actions()).toEqual([
       "checkIn",
