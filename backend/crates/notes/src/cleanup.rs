@@ -269,7 +269,7 @@ impl Notes {
         self.count_again(&mut tx, &note, &author).await?;
         answers::take_back(&mut tx, note.id).await?;
         let counters = match note.is_open() {
-            true => note_counts::stored(&mut tx, &around).await?,
+            true => self.stored_counters(&mut tx, &around).await?,
             false => Vec::new(),
         };
         tx.commit().await?;

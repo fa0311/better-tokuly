@@ -186,18 +186,6 @@ impl Search {
         Ok(done.rows_affected())
     }
 
-    /// Has every live document of a kind written to its index again.
-    pub(crate) async fn requeue_kind<'e, E: PgExecutor<'e>>(executor: E, kind: &str) -> AppResult<u64> {
-        let done = sqlx::query(
-            "UPDATE search_documents SET generation = generation + 1, queued_at = now()
-             WHERE kind = $1 AND doc IS NOT NULL",
-        )
-        .bind(kind)
-        .execute(executor)
-        .await?;
-        Ok(done.rows_affected())
-    }
-
     /// Has one row written to the index again whatever its state, so a
     /// removal reaches the engine even if the registry never held the
     /// document. Returns whether the row held a live document before.

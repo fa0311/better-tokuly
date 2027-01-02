@@ -451,7 +451,7 @@ impl Notes {
         let core = &self.core;
         let voters: Vec<Uuid> = sqlx::query_scalar(
             "SELECT v.user_id FROM note_remote_poll_votes v JOIN note_remote_notes n ON n.id = v.note_id
-             JOIN note_remote_authors a ON a.id = n.author_id
+             JOIN note_remote_open_authors a ON a.id = n.author_id
              JOIN note_remote_readers r ON r.author_id = n.author_id AND r.user_id = v.user_id
              WHERE v.note_id = $1 AND n.removed_at IS NULL AND NOT a.suspended",
         )

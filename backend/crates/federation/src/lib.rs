@@ -40,6 +40,7 @@
 //! | `polls` | polls of other servers: reading a `Question`, votes from here |
 //! | [`people`] | the bridge to the social domain |
 //! | [`instances`] | other servers as a whole: staff policies (silence, limit, suspend), hiding a server |
+//! | [`clearing`] | what there was of a suspended server goes, a page at a time |
 //! | `interactions` | likes, boosts, replies and mentions from other servers: counts and notifications |
 //! | `publishing` | notes events → Create, Update and Delete for the followers and who is mentioned |
 //! | `delivery` | the deliveries: signing, sending, retries |
@@ -59,6 +60,7 @@ mod admin_svc;
 mod aliases;
 pub mod as2;
 mod cleanup;
+pub mod clearing;
 pub mod config;
 pub mod delivery;
 pub mod documents;

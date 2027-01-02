@@ -8,6 +8,7 @@ use crate::{
     Federation,
     accounts::{self, Announce, AnnounceJob},
     cleanup,
+    clearing::{ClearServer, ClearServerJob},
     delivery::{Deliver, DeliverJob},
     follow_requests::{ApproveWaiting, ApproveWaitingJob},
     leaving::{CarryFollowers, MoveJob, SendMove},
@@ -72,6 +73,12 @@ impl Federation {
         self.core.jobs.serve(TellCounts, ServeOptions::default(), move |job: TellCountsJob| {
             let federation = federation.clone();
             async move { federation.tell_counts(job.note_id, job.author_id, job.ended).await }
+        });
+        // Run again: it goes on behind the last page that was cleared.
+        let federation = self.clone();
+        self.core.jobs.serve(ClearServer, ServeOptions::default(), move |job: ClearServerJob| {
+            let federation = federation.clone();
+            async move { federation.clear_server(&job.server).await.map(|_| ()) }
         });
         let federation = self.clone();
         self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {

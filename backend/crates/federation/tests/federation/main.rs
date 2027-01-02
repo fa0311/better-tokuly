@@ -2,6 +2,7 @@
 mod batches_migration;
 mod common;
 
+mod clearing;
 mod delivery;
 mod documents;
 mod egress;

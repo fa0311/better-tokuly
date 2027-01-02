@@ -92,16 +92,6 @@ pub(crate) async fn lock_notes(tx: &mut Transaction<'_, Postgres>, notes: &[Uuid
         .await?)
 }
 
-/// Everybody's numbers of these notes, as `tx` leaves them.
-pub(crate) async fn stored(tx: &mut Transaction<'_, Postgres>, notes: &[Uuid]) -> AppResult<Vec<NoteCounters>> {
-    if notes.is_empty() {
-        return Ok(Vec::new());
-    }
-    let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = ANY($1) ORDER BY n.id");
-    let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(notes).fetch_all(&mut **tx).await?;
-    Ok(rows.iter().map(NoteRow::counters).collect())
-}
-
 /// What a change did to the numbers of notes, for the clients that show them:
 /// told once it has committed ([`Notes::push_moved`]).
 #[derive(Debug, Default)]
@@ -119,6 +109,21 @@ pub(crate) struct Moved {
 }
 
 impl Notes {
+    /// Everybody's numbers of these notes, as `tx` leaves them.
+    pub(crate) async fn stored_counters(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        notes: &[Uuid],
+    ) -> AppResult<Vec<NoteCounters>> {
+        if notes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = ANY($1) ORDER BY n.id");
+        let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(notes).fetch_all(&mut **tx).await?;
+        let leaving = self.leaving(tx, &rows).await?;
+        Ok(rows.iter().map(|row| row.counters(&leaving)).collect())
+    }
+
     /// How far the numbers of `notes` are from everybody's for `viewer`; those
     /// not in it are the same. Costs a fixed number of queries for any number of notes.
     pub(crate) async fn apart(&self, viewer: &Viewer, notes: &[Uuid]) -> AppResult<HashMap<Uuid, NoteCountersApart>> {
@@ -169,7 +174,13 @@ impl Notes {
     /// The numbers of one note as `viewer` gets them.
     pub(crate) async fn counters_for(&self, viewer: &Viewer, note: &NoteRow) -> AppResult<NoteCounters> {
         let apart = self.apart(viewer, &[note.id]).await?;
-        Ok(for_reader(note.counters(), apart.get(&note.id)))
+        Ok(for_reader(self.counters_of(note).await?, apart.get(&note.id)))
+    }
+
+    /// The numbers of one note as everybody gets them.
+    pub(crate) async fn counters_of(&self, note: &NoteRow) -> AppResult<NoteCounters> {
+        let leaving = self.leaving(&mut *self.core.db.acquire().await?, [note]).await?;
+        Ok(note.counters(&leaving))
     }
 
     /// [`Self::apart`] for the notes of channels.

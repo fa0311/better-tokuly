@@ -35,10 +35,6 @@ export const SLOW_CALLS: Readonly<Record<string, number>> = {
   "tokuly.federation.v1.FederationService/AddAccountAlias": OTHER_SERVER_MS,
   "tokuly.federation.v1.FederationService/CheckMoveTarget": OTHER_SERVER_MS,
   "tokuly.federation.v1.FederationService/MoveAccount": OTHER_SERVER_MS,
-  // Suspending a server goes through its accounts one by one, as many as there are (`cut_off`).
-  "tokuly.federation.v1.FederationAdminService/SetInstancePolicy": LONGEST_MS,
-  // One `UPDATE` of every document of a kind (`requeue_kind`).
-  "tokuly.search.v1.SearchAdminService/Reindex": LONGEST_MS,
   // A checkout looked for, opened, and voided when another was faster (`resume_checkout`).
   "tokuly.wallet.v1.WalletService/StartPurchase": PAYMENT_MS,
   "tokuly.wallet.v1.WalletService/ConfirmPurchase": PAYMENT_MS,

@@ -157,8 +157,8 @@ Rust entry points (bridges and tools, not for general use):
   author's agreement to the rules and skipping the posting rate limits.
 - `tokuly_notes::listed` — `Notes::listed_note`, `listed_notes_by`, `listed_note_count`: listed notes as an anonymous
   viewer sees them (for federation). `hidden_by_suspension`: whether nothing but its author's suspension hides a note.
-- `tokuly_notes::remote` — `add_reader`, `remove_reader`, `forget_author`, `store`, `delete`, `set_counts`, `origin`,
-  `mutes_words`: posts from other servers (called by federation's bridge, in its own transaction).
+- `tokuly_notes::remote` — `add_reader`, `remove_reader`, `forget_authors`, `close_server`, `open_server`, `store`, `delete`, `set_counts`,
+  `origin`, `mutes_words`: posts from other servers (called by federation's bridge, in its own transaction).
 - Worker entry points, public for tools and tests: `handle_event`, `refresh_trends`, `expire_stories`,
   `close_polls`, `close_remote_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
 

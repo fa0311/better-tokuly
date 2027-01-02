@@ -446,6 +446,7 @@ async fn a_voter_who_goes_is_forgotten_and_the_vote_stays() {
     let staff = ctx.app.user_with_roles("staff", &["moderator"]).await;
     let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "spam" });
     ctx.admin("SetInstancePolicy", Some(&staff), policy).await.unwrap();
+    ctx.clear_away(&remote.host()).await;
     assert_eq!(tally(&ctx, note).await, (vec![2, 0], 2));
     // Suspended and let back in while the poll runs, bob has voted all the same.
     let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_UNSPECIFIED", "reason": "sorted out" });

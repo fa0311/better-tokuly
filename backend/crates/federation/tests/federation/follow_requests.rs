@@ -182,6 +182,8 @@ async fn a_request_goes_with_its_undo_a_block_and_the_end_of_the_account() {
     assert_eq!(ctx.stored_requests(&kai).await, 1);
     let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "spam" });
     ctx.admin("SetInstancePolicy", Some(&staff), policy).await.unwrap();
+    assert!(ctx.requests(&kai).await.is_empty(), "before the job has run");
+    ctx.clear_away(&remote.host()).await;
     assert_eq!(ctx.stored_requests(&kai).await, 0);
 }
 
@@ -485,6 +487,8 @@ async fn a_suspension_takes_who_is_being_approved() {
         approval.commit().await.unwrap();
     });
     suspended.unwrap();
+    assert_eq!(ctx.shown_followers(&kai).await, 0);
+    ctx.clear_away(&remote.host()).await;
     assert_eq!((ctx.follower_count(&kai).await, ctx.stored_requests(&kai).await), (0, 0));
 }
 

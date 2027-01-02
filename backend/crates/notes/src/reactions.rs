@@ -114,7 +114,8 @@ impl Notes {
             self.sync_now(user_id).await;
         }
 
-        self.push_moved(Moved { counters: vec![note.counters()], by: Some(user_id), ..Default::default() }).await;
+        let counters = vec![self.counters_of(&note).await?];
+        self.push_moved(Moved { counters, by: Some(user_id), ..Default::default() }).await;
         self.record_interaction(user_id, note.author_id, InteractionKind::MapReaction).await;
         core.analytics
             .track(
@@ -155,7 +156,8 @@ impl Notes {
         let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1");
         let note: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).fetch_one(&mut *tx).await?;
         tx.commit().await?;
-        self.push_moved(Moved { counters: vec![note.counters()], by: Some(user_id), ..Default::default() }).await;
+        let counters = vec![self.counters_of(&note).await?];
+        self.push_moved(Moved { counters, by: Some(user_id), ..Default::default() }).await;
         match visible {
             Some(_) => self.counters_for(&viewer, &note).await,
             None => Ok(NoteCounters::default()),

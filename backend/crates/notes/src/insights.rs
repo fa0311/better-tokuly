@@ -33,7 +33,7 @@ impl Notes {
         let note = self.own_note(user_id, note_id).await?;
         let viewer = Viewer::load(&self.core, Some(user_id)).await?;
         let apart = self.apart(&viewer, &[note.id]).await?;
-        let counters = note_counts::for_reader(note.counters(), apart.get(&note.id));
+        let counters = note_counts::for_reader(self.counters_of(&note).await?, apart.get(&note.id));
         // Without what happened on other servers, where nobody counts the impressions.
         let here = note_counts::for_reader(
             NoteCounters {

@@ -25,13 +25,16 @@ use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{
     Federation, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
-    RemoteVote, Taken, TallyChange,
+    RemoteVote, Taken, TallyChange, clearing::Leaving,
 };
 use tokuly_media::{
     Media, assets,
     shown::{holders_showing, shown_by},
 };
-use tokuly_notes::remote_polls::RemoteVotes;
+use tokuly_notes::{
+    remote::{LeavingCounts, RemoteCounts},
+    remote_polls::RemoteVotes,
+};
 use tokuly_plans::Plans;
 use tokuly_proto::{
     admin::{CaseSubject, CaseUpload, SealedCheck, ViewCaseUploadResponse},
@@ -69,6 +72,7 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.notes.set_bot(Arc::new(BotForNotes { chat: domains.chat.clone() }));
     domains.chat.set_note_questions(Arc::new(NotesForBot { notes: domains.notes.clone() }));
     domains.federation.set_remote_timeline(Arc::new(PostsFromOtherServers { core: core.clone() }));
+    domains.notes.set_leaving_counts(Arc::new(CountsLeaving { federation: domains.federation.clone() }));
     domains.notes.set_remote_votes(Arc::new(VotesElsewhere { federation: domains.federation.clone() }));
     domains.federation.set_people(Arc::new(PeopleWhoGoAlong { social: domains.social.clone() }));
 }
@@ -359,8 +363,16 @@ impl RemoteTimeline for PostsFromOtherServers {
         tokuly_notes::remote::delete(tx, actor_uri, uri).await.map(|_| ())
     }
 
-    async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
-        tokuly_notes::remote::forget_author(tx, actor_uri).await
+    async fn forget_authors(&self, tx: &mut PgConnection, actor_uris: &[String]) -> AppResult<()> {
+        tokuly_notes::remote::forget_authors(tx, actor_uris).await
+    }
+
+    async fn close_server(&self, tx: &mut PgConnection, server: &str, names: &[String]) -> AppResult<()> {
+        tokuly_notes::remote::close_server(tx, server, names).await
+    }
+
+    async fn open_server(&self, tx: &mut PgConnection, server: &str) -> AppResult<()> {
+        tokuly_notes::remote::open_server(tx, server).await
     }
 
     async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
@@ -384,6 +396,20 @@ impl RemoteTimeline for PostsFromOtherServers {
 
     async fn post_origin(&self, note_id: Uuid) -> AppResult<Option<(String, String)>> {
         tokuly_notes::remote::origin(&self.core, note_id).await
+    }
+}
+
+/// What of a note's numbers is of a server being cleared away: federation knows who did what.
+struct CountsLeaving {
+    federation: Federation,
+}
+
+#[async_trait]
+impl LeavingCounts for CountsLeaving {
+    async fn leaving(&self, conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<HashMap<Uuid, RemoteCounts>> {
+        let leaving = self.federation.leaving_counts(conn, note_ids).await?;
+        let counts = |Leaving { likes, boosts, replies }| RemoteCounts { likes, boosts, replies };
+        Ok(leaving.into_iter().map(|(note_id, leaving)| (note_id, counts(leaving))).collect())
     }
 }
 

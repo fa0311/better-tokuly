@@ -573,7 +573,7 @@ impl Federation {
         let before: Option<Uuid> = page.decode()?;
         let mut rows: Vec<RemoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT f.id AS row_id, f.created_at, f.state, {columns}
-             FROM federation_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
+             FROM federation_current_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
              WHERE f.user_id = $1 AND ($2::uuid IS NULL OR f.id < $2)
              ORDER BY f.id DESC LIMIT $3",
             columns = crate::remote::prefixed_actor_columns("a"),

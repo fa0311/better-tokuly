@@ -15,6 +15,7 @@ use tokuly_core::{
 use crate::{
     Search,
     consumer::{CONSUMER_NAME, TOPICS},
+    reindex::{Reindex, ReindexJob},
     users::{ReindexUsers, ReindexUsersJob},
 };
 
@@ -82,6 +83,13 @@ impl Search {
                 }
             },
         );
+
+        // Again after success: it goes on behind the last page, and nothing is left of a kind that is done.
+        let search = self.clone();
+        self.core.jobs.serve(Reindex, ServeOptions::default(), move |job: ReindexJob| {
+            let search = search.clone();
+            async move { search.reindex_page(&job.kind).await.map(|_| ()) }
+        });
 
         let search = self.clone();
         self.core.jobs.serve(

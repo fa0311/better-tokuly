@@ -28,11 +28,16 @@ use tokuly_core::prelude::*;
 use tokuly_federation::{
     Federation, FederationConfig, Opening, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor,
     RemotePost, RemoteTimeline, RemoteVote, Taken, TallyChange,
+    clearing::Leaving,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
 };
-use tokuly_notes::{Notes, NotesConfig, remote_polls::RemoteVotes};
+use tokuly_notes::{
+    Notes, NotesConfig,
+    remote::{LeavingCounts, RemoteCounts},
+    remote_polls::RemoteVotes,
+};
 use tokuly_notify::{Notify, NotifyConfig};
 use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{TestApp, TestUser};
@@ -226,8 +231,16 @@ impl RemoteTimeline for TimelineBridge {
         tokuly_notes::remote::delete(tx, actor_uri, uri).await.map(|_| ())
     }
 
-    async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
-        tokuly_notes::remote::forget_author(tx, actor_uri).await
+    async fn forget_authors(&self, tx: &mut PgConnection, actor_uris: &[String]) -> AppResult<()> {
+        tokuly_notes::remote::forget_authors(tx, actor_uris).await
+    }
+
+    async fn close_server(&self, tx: &mut PgConnection, server: &str, names: &[String]) -> AppResult<()> {
+        tokuly_notes::remote::close_server(tx, server, names).await
+    }
+
+    async fn open_server(&self, tx: &mut PgConnection, server: &str) -> AppResult<()> {
+        tokuly_notes::remote::open_server(tx, server).await
     }
 
     async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
@@ -251,6 +264,20 @@ impl RemoteTimeline for TimelineBridge {
 
     async fn post_origin(&self, note_id: Uuid) -> AppResult<Option<(String, String)>> {
         tokuly_notes::remote::origin(&self.core, note_id).await
+    }
+}
+
+/// What of a note's numbers is of a server being cleared away: federation knows who did what.
+struct CountsLeaving {
+    federation: Federation,
+}
+
+#[async_trait]
+impl LeavingCounts for CountsLeaving {
+    async fn leaving(&self, conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<HashMap<Uuid, RemoteCounts>> {
+        let leaving = self.federation.leaving_counts(conn, note_ids).await?;
+        let counts = |Leaving { likes, boosts, replies }| RemoteCounts { likes, boosts, replies };
+        Ok(leaving.into_iter().map(|(note_id, leaving)| (note_id, counts(leaving))).collect())
     }
 }
 
@@ -401,6 +428,7 @@ pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
         let fed = Federation::new(core.clone(), identity.clone(), cfg).expect("federation");
         fed.set_public_notes(Arc::new(NotesBridge(notes.clone())));
         fed.set_remote_timeline(Arc::new(TimelineBridge { core: core.clone() }));
+        notes.set_leaving_counts(Arc::new(CountsLeaving { federation: fed.clone() }));
         notes.set_remote_votes(Arc::new(VotesElsewhere { federation: fed.clone() }));
         fed.set_people(Arc::new(PeopleBridge(social.clone())));
         let notify = Notify::new(core.clone(), identity.clone(), NotifyConfig::default()).expect("notify");
@@ -611,6 +639,11 @@ impl Ctx {
             kinds.push(kind);
         }
         kinds
+    }
+
+    /// The job that clears a suspended server away runs to its end.
+    pub async fn clear_away(&self, host: &str) {
+        while self.fed.clear_server(host).await.unwrap() {}
     }
 
     /// The notes of `user`'s following timeline, newest first.

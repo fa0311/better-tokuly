@@ -53,7 +53,8 @@ const ACCOUNT_COLUMNS: &str = "user_id, actor_id, enabled, key_name, private_key
 
 /// How many accounts elsewhere follow an account here (without those that
 /// moved), and how many it follows there. Stored: the triggers of
-/// `federation_followers` and `federation_following` keep it what their rows say.
+/// `federation_followers` and `federation_following` keep it what their rows say, and the view leaves out what is left of
+/// a server that is being cleared away ([`crate::clearing`]).
 #[derive(Debug, Clone, Copy, Default, sqlx::FromRow)]
 pub(crate) struct FollowCounts {
     pub followers: i64,
@@ -64,7 +65,7 @@ pub(crate) struct FollowCounts {
 
 pub(crate) async fn follow_counts<'e>(executor: impl PgExecutor<'e>, user_id: Uuid) -> AppResult<FollowCounts> {
     let counts: Option<FollowCounts> = sqlx::query_as(
-        "SELECT followers, following, following_pending FROM federation_follow_counts WHERE user_id = $1",
+        "SELECT followers, following, following_pending FROM federation_current_follow_counts WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_optional(executor)

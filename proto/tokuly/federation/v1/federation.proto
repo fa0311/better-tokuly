@@ -160,8 +160,10 @@ service FederationService {
 // - LIMIT: that, and no new follows either way.
 // - SUSPEND: nothing from it is taken, nothing is fetched from it or sent
 //   to it but that a note or an account it holds is gone, and what there was
-//   of it here goes (follows both ways, its posts, its interactions).
-//   Lifting it brings none of that back; within hours the server is told how
+//   of it here goes (follows both ways, its posts, its interactions): nobody
+//   is shown any of it from the answer on, and a job clears it away
+//   (`Instance.accounts_to_clear`). Lifting it ends the job and brings back
+//   nothing that was cleared away by then; within hours the server is told how
 //   every account known there stands.
 service FederationAdminService {
   // Servers, most recently heard from first: those with `policy` (when
@@ -564,6 +566,10 @@ message Instance {
   int64 following_count = 9;
   // Likes, boosts, replies and mentions of its accounts kept here.
   int64 interaction_count = 10;
+  // Suspended, and what there was of it is still being cleared away: how many
+  // accounts, its subdomains' included, are left. Nobody is shown any of it
+  // meanwhile. Unset: nothing is being cleared away.
+  optional int64 accounts_to_clear = 11;
 }
 
 message ListInstancesRequest {

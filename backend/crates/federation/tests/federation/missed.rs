@@ -15,6 +15,7 @@ use crate::{
 async fn decide(ctx: &Ctx, staff: &TestUser, host: &str, policy: &str) {
     let decision = json!({ "host": host, "policy": format!("INSTANCE_POLICY_{policy}"), "reason": "スパム" });
     ctx.admin("SetInstancePolicy", Some(staff), decision).await.unwrap();
+    ctx.clear_away(host).await;
 }
 
 /// The server is let back while no pass runs: one that began before and tells it is followed by one that tells it again.

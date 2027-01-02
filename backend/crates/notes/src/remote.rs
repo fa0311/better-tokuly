@@ -18,8 +18,9 @@
 //! post has its own looked at when it is stored. A post is read-only here: no
 //! likes, renotes, replies or quotes, but its poll takes votes ([`crate::remote_polls`]); it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
-use std::cmp::Ordering;
+use std::{cmp::Ordering, collections::HashMap};
 
+use async_trait::async_trait;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
 use tokuly_media::remote::{self as files, Kind};
@@ -34,7 +35,7 @@ use tokuly_proto::{
 
 use crate::{
     Notes,
-    model::{TITLE_CHARS, named, to_json},
+    model::{NoteRow, TITLE_CHARS, named, to_json},
     mutes::TimelineFilter,
     remote_polls::{self, Polled},
 };
@@ -357,13 +358,34 @@ pub async fn remove_reader(tx: &mut PgConnection, user_id: Uuid, actor_uri: Opti
     drop_unread(tx, &gone).await
 }
 
-/// The author is gone on its server: so are its posts here, for everyone.
-pub async fn forget_author(tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
-    let gone: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM note_remote_authors WHERE actor_uri = $1 FOR UPDATE")
-        .bind(actor_uri)
-        .fetch_all(&mut *tx)
-        .await?;
+/// The authors are gone, on their server or for this one: so are their posts here, for everyone.
+pub async fn forget_authors(tx: &mut PgConnection, actor_uris: &[String]) -> AppResult<()> {
+    let gone: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM note_remote_authors WHERE actor_uri = ANY($1) ORDER BY id FOR UPDATE")
+            .bind(actor_uris)
+            .fetch_all(&mut *tx)
+            .await?;
     delete_authors(tx, &gone).await
+}
+
+/// Staff suspended `server`: nobody is shown a post of an author of one of `names` (`host[:port]`) any more, before the
+/// posts themselves are gone. What reads posts from other servers reads their authors from the view
+/// `note_remote_open_authors`, which leaves those out.
+pub async fn close_server(tx: &mut PgConnection, server: &str, names: &[String]) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO note_remote_closed_servers (host, server) SELECT unnest($2::text[]), $1 ON CONFLICT DO NOTHING",
+    )
+    .bind(server)
+    .bind(names)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// The posts of `server` are gone, or it is let back. A name of it that another suspension closes stays closed.
+pub async fn open_server(tx: &mut PgConnection, server: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM note_remote_closed_servers WHERE server = $1").bind(server).execute(tx).await?;
+    Ok(())
 }
 
 /// An account of another server deleted itself. Its votes stay counted, like those of an account of this server that goes
@@ -526,11 +548,39 @@ pub async fn set_counts(tx: &mut PgConnection, note_id: Uuid, likes: i64, boosts
     Ok(())
 }
 
+/// Likes, boosts and replies from other servers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RemoteCounts {
+    pub likes: i64,
+    pub boosts: i64,
+    pub replies: i64,
+}
+
+/// What of the numbers [`set_counts`] stored does not count any more, by note.
+pub(crate) type Leaving = HashMap<Uuid, RemoteCounts>;
+
+/// Which of them are of a server that staff suspended and whose part is not taken out of the stored numbers yet: the
+/// federation domain knows who did what.
+#[async_trait]
+pub trait LeavingCounts: Send + Sync + 'static {
+    async fn leaving(&self, conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<HashMap<Uuid, RemoteCounts>>;
+}
+
+/// Until the server connects the federation domain.
+pub(crate) struct NoneLeaving;
+
+#[async_trait]
+impl LeavingCounts for NoneLeaving {
+    async fn leaving(&self, _: &mut PgConnection, _: &[Uuid]) -> AppResult<HashMap<Uuid, RemoteCounts>> {
+        Ok(HashMap::new())
+    }
+}
+
 /// Where a post from another server comes from: its author's actor and
 /// its object ID; `None` for a note of this server or one that is gone.
 pub async fn origin(core: &Core, note_id: Uuid) -> AppResult<Option<(String, String)>> {
     Ok(sqlx::query_as(
-        "SELECT a.actor_uri, n.uri FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
+        "SELECT a.actor_uri, n.uri FROM note_remote_notes n JOIN note_remote_open_authors a ON a.id = n.author_id
          WHERE n.id = $1 AND n.removed_at IS NULL",
     )
     .bind(note_id)
@@ -653,6 +703,21 @@ impl RemoteRow {
 }
 
 impl Notes {
+    /// What [`NoteRow::counters`] leaves out of the numbers of `notes`. Nothing is asked for those nobody elsewhere did
+    /// anything to.
+    pub(crate) async fn leaving(
+        &self,
+        conn: &mut PgConnection,
+        notes: impl IntoIterator<Item = &NoteRow>,
+    ) -> AppResult<Leaving> {
+        let elsewhere = |note: &NoteRow| note.remote_like_count + note.remote_renote_count + note.remote_reply_count;
+        let note_ids: Vec<Uuid> = notes.into_iter().filter(|note| elsewhere(note) > 0).map(|note| note.id).collect();
+        if note_ids.is_empty() {
+            return Ok(Leaving::new());
+        }
+        self.leaving_counts().leaving(conn, &note_ids).await
+    }
+
     /// The posts of the authors `user_id` reads, newest first: up to
     /// `limit` older than `before`.
     pub(crate) async fn remote_page(
@@ -662,7 +727,7 @@ impl Notes {
         limit: i64,
     ) -> AppResult<Vec<RemoteRow>> {
         let sql = format!(
-            "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
+            "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_open_authors a ON a.id = n.author_id
              WHERE n.author_id IN (SELECT author_id FROM note_remote_readers WHERE user_id = $1)
                AND NOT a.suspended AND n.removed_at IS NULL AND ($2::uuid IS NULL OR n.id < $2)
              ORDER BY n.id DESC LIMIT $3"
@@ -696,7 +761,7 @@ impl Notes {
     ) -> AppResult<Vec<RemoteRow>> {
         let Some(viewer) = viewer.filter(|_| !ids.is_empty()) else { return Ok(Vec::new()) };
         let sql = format!(
-            "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
+            "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_open_authors a ON a.id = n.author_id
              WHERE n.id = ANY($1) AND n.removed_at IS NULL
                AND ($3 OR (NOT a.suspended AND EXISTS (
                    SELECT 1 FROM note_remote_readers r WHERE r.author_id = n.author_id AND r.user_id = $2)))"
