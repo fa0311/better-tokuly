@@ -35,7 +35,10 @@
 //!
 //! A letter keeps its payload, so it must not outlive an erased account:
 //! identity calls [`Core::erase_dead_letters_about`] when it erases one.
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    time::Duration,
+};
 
 use async_nats::jetstream::{
     self,
@@ -299,7 +302,15 @@ impl Reader {
         let stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(unavailable)?;
         let graves = stream.info_with_subjects(bus.subject("dead.>")).await.map_err(unavailable)?;
         let last = graves.info.state.last_sequence;
-        let graves: Vec<(String, usize)> = graves.try_collect().await.map_err(unavailable)?;
+        // The client asks for what follows the names it got, at least once: where a new name came before them by then,
+        // one of them is there again, and the server takes no filter twice. What counts is what was there at first.
+        let graves: BTreeMap<String, usize> = graves
+            .try_fold(BTreeMap::new(), async |mut graves, (subject, letters)| {
+                graves.entry(subject).or_insert(letters);
+                Ok(graves)
+            })
+            .await
+            .map_err(unavailable)?;
         // A wildcard stands for a whole token: a prefix is every grave it fits.
         let wanted = bus.subject(&grave(consumer_prefix.unwrap_or_default()));
         let (filter_subjects, counts): (Vec<String>, Vec<usize>) =

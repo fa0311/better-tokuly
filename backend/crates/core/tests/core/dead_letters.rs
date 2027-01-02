@@ -156,6 +156,29 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
     remove_streams(&bus).await;
 }
 
+/// Consumers bury their first letter while the letters are read, each with a name that comes before those there are: the
+/// server then names one of these twice.
+#[tokio::test]
+async fn letters_are_read_while_consumers_bury_their_first_ones() {
+    let bus = isolated_bus().await;
+    bury_many(&bus, "z-search", "evt.3.notes.note.created", 1).await;
+    let read = AtomicBool::new(false);
+    let buries = async {
+        for name in (0..u32::MAX).rev().take_while(|_| !read.load(Ordering::SeqCst)) {
+            bury_many(&bus, &format!("c{name:010}"), "evt.3.notes.note.created", 1).await;
+        }
+    };
+    let reads = async {
+        for _ in 0..20 {
+            let found = dead_letters::list(&bus, Some("z-"), 10).await.unwrap();
+            assert_eq!(found.len(), 1, "once");
+        }
+        read.store(true, Ordering::SeqCst);
+    };
+    tokio::join!(buries, reads);
+    remove_streams(&bus).await;
+}
+
 /// More letters than are read at a time that nothing can send, before the ones that can be sent.
 #[tokio::test]
 async fn letters_that_cannot_be_sent_keep_no_other_from_its_turn() {
