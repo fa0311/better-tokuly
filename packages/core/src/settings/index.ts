@@ -1,6 +1,13 @@
 import type { identity, MessageInitShape } from "@tokuly/api";
 
-export { DELETION_POINTS, DELETION_SAID, type Deletion, type DeletionWord } from "./deletion";
+export {
+  DELETION_POINTS,
+  DELETION_SAID,
+  type Deletion,
+  type DeletionWord,
+  deletionDaysLeft,
+  namesAccount,
+} from "./deletion";
 export {
   autoplays,
   distanceUnitOf,

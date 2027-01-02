@@ -2,6 +2,7 @@ import type { identity } from "@tokuly/api";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
+import { KeepsHeight } from "#/components/ui/keeps-height";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -31,16 +32,18 @@ export function TooYoungScreen({ me }: { me: identity.Me }) {
         <Button variant="secondary" block onClick={() => setCorrecting(true)}>
           {t("tooYoung.correct")}
         </Button>
-        {me.deletionScheduledAt ? (
-          <DeletionScheduled deletion={deletion} />
-        ) : (
-          <>
-            <p className="text-sm leading-relaxed">{t("tooYoung.deleteLead")}</p>
-            <Button variant="danger" block onClick={() => setDeleting(true)}>
-              {deletion.word("start")}
-            </Button>
-          </>
-        )}
+        <KeepsHeight tall={me.deletionScheduledAt !== undefined} className="flex flex-col gap-4">
+          {me.deletionScheduledAt ? (
+            <DeletionScheduled deletion={deletion} scheduledAt={me.deletionScheduledAt} />
+          ) : (
+            <>
+              <p className="text-sm leading-relaxed">{t("tooYoung.deleteLead")}</p>
+              <Button variant="danger" block onClick={() => setDeleting(true)}>
+                {deletion.word("start")}
+              </Button>
+            </>
+          )}
+        </KeepsHeight>
         <Button
           variant="ghost"
           block

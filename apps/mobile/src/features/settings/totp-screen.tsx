@@ -157,6 +157,7 @@ export function TotpSetupScreen() {
                   namespace="settings"
                   input={typedCode}
                   testID="totp-code"
+                  {...(me?.hasPassword ? { next: "password" } : { sends: true })}
                   label={t("settings:security.totp.step2")}
                   placeholder="123456"
                   hint={t("settings:security.totp.codeHint")}
@@ -172,6 +173,7 @@ export function TotpSetupScreen() {
                     reveals
                     namespace="settings"
                     testID="totp-password"
+                    sends
                     label={t("settings:account.password.current")}
                   />
                 )}

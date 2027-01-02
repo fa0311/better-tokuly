@@ -1,13 +1,15 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity } from "@tokuly/api";
+import { noteServerTime } from "@tokuly/core/server/clock";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { signOut, signOutDevice } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
 import { parkedTokens } from "#/features/session/vault";
 import { api } from "#/lib/api";
+import { keyIn } from "#/testing/keyboard";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { DataScreen } from "../data-screen";
@@ -103,6 +105,44 @@ describe("deleting the account", () => {
 
     await fireEvent.press(screen.getByTestId("deletion-cancel"));
     await screen.findByTestId("deletion-start");
+  });
+
+  it("goes from the password to the handle by the keyboard's own key, which asks once the handle is there", async () => {
+    const state = await open();
+    await fireEvent.press(await screen.findByTestId("deletion-start"));
+    await fireEvent.changeText(screen.getByTestId("deletion-password"), "secret pass");
+    expect(await keyIn("deletion-password")).toBe("deletion-handle");
+    await fireEvent.changeText(screen.getByTestId("deletion-handle"), "sakur");
+    await keyIn("deletion-handle");
+    expect(state.deletions).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("deletion-handle"), "sakura");
+    await keyIn("deletion-handle");
+    await screen.findByTestId("deletion-scheduled");
+    expect(state.deletions).toHaveLength(1);
+  });
+
+  it("says the days by the server's clock, also once it is told after the page opened", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(Date.parse("2027-01-02T06:00:00Z"));
+    try {
+      const state = await open();
+      const erased = new Date(Date.now() + 29 * 24 * 3600 * 1000);
+      await act(async () =>
+        useSessionStore.setState({
+          state: {
+            status: "signedIn",
+            sessionId: "s1",
+            me: { ...state.me, deletionScheduledAt: timestampFromDate(erased) },
+          } as never,
+        }),
+      );
+      expect(screen.getByText(/あと29日/)).toBeOnTheScreen();
+      // The device is a day ahead.
+      await act(async () => noteServerTime(Date.now() - 24 * 3600 * 1000));
+      expect(screen.getByText(/あと30日/)).toBeOnTheScreen();
+    } finally {
+      noteServerTime(1, 1);
+      clock.mockRestore();
+    }
   });
 
   it("says under the password that it is wrong, and deletes nothing", async () => {

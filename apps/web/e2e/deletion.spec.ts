@@ -1,0 +1,114 @@
+import type { Locator, Page } from "@playwright/test";
+import { atRest } from "./answers";
+import {
+  adminAccount,
+  createAccount,
+  expect,
+  expectSamePlaces,
+  PASSWORD,
+  rpc,
+  test,
+} from "./support";
+
+const ACCOUNTS = "tokuly.identity.v1.AccountService";
+const USERS = "tokuly.admin.v1.UserAdminService";
+
+/** What is pressed, and what stands above the card, on the two pages that have it. */
+const WORDS = {
+  ja: {
+    start: "アカウントを削除する",
+    settings: { title: "アカウントの削除", cancel: "削除をキャンセルする", above: "ログアウト" },
+    suspended: {
+      title: "アカウントの削除",
+      cancel: "削除を取り消す",
+      above: "ログインにもどる",
+    },
+  },
+  en: {
+    start: "Delete my account",
+    settings: { title: "Delete account", cancel: "Cancel the deletion", above: "Sign out" },
+    suspended: {
+      title: "Delete account",
+      cancel: "Cancel the deletion",
+      above: "Back to sign-in",
+    },
+  },
+} as const;
+
+/** Takes the deletion back at the end of the page: nothing above moves, and no button comes under the pointer. */
+async function takesBack(
+  page: Page,
+  words: { start: string; cancel: string; title: string },
+  above: Locator,
+) {
+  const cancel = page.getByRole("button", { name: words.cancel });
+  await expect(cancel).toBeVisible();
+  await atRest(page);
+  // The end of the page is what moves it when the card gets shorter.
+  await cancel.evaluate((button) => {
+    for (let box = button.parentElement; box; box = box.parentElement) box.scrollTop = 1e6;
+    window.scrollTo(0, 1e6);
+  });
+  const title = page.getByRole("heading", { name: words.title, exact: true });
+  const places = async () =>
+    Promise.all([title, above].map((each) => each.evaluate((e) => e.getBoundingClientRect().y)));
+  const before = await places();
+  const pressed = (await cancel.boundingBox())!;
+  await cancel.click();
+  const start = page.getByRole("button", { name: words.start });
+  await expect(start).toBeVisible();
+  await expect(cancel).toHaveCount(0);
+  await atRest(page);
+  expectSamePlaces(await places(), before);
+  const red = (await start.boundingBox())!;
+  expect(
+    red.y + red.height <= pressed.y || red.y >= pressed.y + pressed.height,
+    "the red button stands clear of what was pressed",
+  ).toBe(true);
+}
+
+for (const language of ["ja", "en"] as const) {
+  const { start, settings, suspended } = WORDS[language];
+
+  test(`taking the deletion back moves nothing in the settings (${language})`, async ({
+    page,
+    me,
+    request,
+    baseURL,
+  }) => {
+    await rpc(request, `${ACCOUNTS}/RequestAccountDeletion`, { currentPassword: PASSWORD }, me);
+    await page.context().addCookies([{ name: "tokuly_lang", value: language, url: baseURL ?? "" }]);
+    await page.goto("/settings/data");
+    await takesBack(
+      page,
+      { start, ...settings },
+      page.getByRole("heading", { name: settings.above, exact: true }),
+    );
+  });
+
+  test(`taking the deletion back moves nothing on the page of a suspended account (${language})`, async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const target = await createAccount(request, "leaving");
+    await rpc(request, `${ACCOUNTS}/RequestAccountDeletion`, { currentPassword: PASSWORD }, target);
+    await rpc(
+      request,
+      `${USERS}/SuspendUser`,
+      { userId: target.userId, reason: "e2e", permanent: true },
+      await adminAccount(request),
+    );
+    await page.context().addCookies([{ name: "tokuly_lang", value: language, url: baseURL ?? "" }]);
+    await page.goto("/login", { waitUntil: "networkidle" });
+    await page.locator('input[autocomplete~="username"]').fill(target.handle);
+    await page.locator('input[type="password"]').fill(PASSWORD);
+    await page.locator('form button[type="submit"]').click();
+    await expect(page.getByTestId("decision")).toBeVisible();
+    await takesBack(
+      page,
+      { start, ...suspended },
+      page.getByRole("button", { name: suspended.above }),
+    );
+  });
+}

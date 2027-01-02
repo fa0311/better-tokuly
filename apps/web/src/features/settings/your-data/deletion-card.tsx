@@ -1,17 +1,26 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
-import { type identity, toDate } from "@tokuly/api";
+import { type identity, type Timestamp, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
+import { onClockCorrected } from "@tokuly/core/server/clock";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
-import { DELETION_POINTS, DELETION_SAID, type Deletion } from "@tokuly/core/settings";
+import {
+  DELETION_POINTS,
+  DELETION_SAID,
+  type Deletion,
+  deletionDaysLeft,
+  namesAccount,
+} from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { KeepsHeight } from "#/components/ui/keeps-height";
 import { accountClient } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -50,21 +59,21 @@ export function DeletionCard({ deletion, className }: { deletion: Deletion; clas
   const { word, scheduledAt } = deletion;
   const [asking, setAsking] = useState(false);
 
-  if (scheduledAt) {
-    return (
-      <Group title={word("title")} className={className}>
-        <DeletionScheduled deletion={deletion} />
-      </Group>
-    );
-  }
-
   return (
-    <Group title={word("title")} lead={word("lead")} className={className}>
-      <Button variant="danger" size="sm" onClick={() => setAsking(true)}>
-        {word("start")}
-      </Button>
-      {asking && <DeletionDialog deletion={deletion} onClose={() => setAsking(false)} />}
-    </Group>
+    <KeepsHeight tall={scheduledAt !== undefined} className={cn("mt-7 first:mt-0", className)}>
+      {scheduledAt ? (
+        <Group title={word("title")}>
+          <DeletionScheduled deletion={deletion} scheduledAt={scheduledAt} />
+        </Group>
+      ) : (
+        <Group title={word("title")} lead={word("lead")}>
+          <Button variant="danger" size="sm" onClick={() => setAsking(true)}>
+            {word("start")}
+          </Button>
+          {asking && <DeletionDialog deletion={deletion} onClose={() => setAsking(false)} />}
+        </Group>
+      )}
+    </KeepsHeight>
   );
 }
 
@@ -74,10 +83,16 @@ export function OwnDeletionCard({ me }: { me: identity.Me }) {
 }
 
 /** When the scheduled deletion happens, and the way to keep the account. */
-export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
+export function DeletionScheduled({
+  deletion,
+  scheduledAt,
+}: {
+  deletion: Deletion;
+  scheduledAt: Timestamp;
+}) {
   const { i18n } = useTranslation("settings");
   const { word, keep, errors } = deletion;
-  const scheduled = toDate(deletion.scheduledAt);
+  const count = useSyncExternalStore(onClockCorrected, () => deletionDaysLeft(scheduledAt));
 
   const cancel = useMutation({
     mutationFn: keep,
@@ -85,8 +100,6 @@ export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: errors })),
   });
 
-  if (!scheduled) return null;
-  const daysLeft = Math.max(0, Math.ceil((scheduled.getTime() - Date.now()) / (24 * 3600 * 1000)));
   return (
     <>
       <div
@@ -98,12 +111,10 @@ export function DeletionScheduled({ deletion }: { deletion: Deletion }) {
         <div className="min-w-0">
           <p className="font-black">
             {word("scheduled", {
-              date: formatDate(i18n.language, scheduled, "dateLong"),
+              date: formatDate(i18n.language, toDate(scheduledAt), "dateLong") ?? "",
             })}
           </p>
-          <p className="mt-1 text-sm leading-relaxed">
-            {word("scheduledBody", { count: daysLeft })}
-          </p>
+          <p className="mt-1 text-sm leading-relaxed">{word("scheduledBody", { count })}</p>
         </div>
       </div>
       <Button
@@ -141,7 +152,7 @@ export function DeletionDialog({ deletion, onClose }: { deletion: Deletion; onCl
   });
   // Typing the handle makes sure this is the account the person means to delete.
   const [confirmed, sending] = useStore(form.store, (state) => [
-    state.values.typedHandle.trim().replace(/^@/, "").toLowerCase() === handle.toLowerCase(),
+    namesAccount(deletion, state.values.typedHandle),
     state.isSubmitting,
   ]);
 

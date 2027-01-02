@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { keyIn } from "#/testing/keyboard";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { SecurityScreen } from "../security-screen";
@@ -115,8 +116,9 @@ describe("security settings", () => {
     // The key and the codes stay out of screenshots and the app switcher.
     expect(preventScreenCaptureAsync).toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("totp-code"), "12a3456");
+    expect(await keyIn("totp-code")).toBe("totp-password");
     await fireEvent.changeText(screen.getByTestId("totp-password"), "secret-pass");
-    await fireEvent.press(screen.getByTestId("totp-confirm"));
+    await keyIn("totp-password");
 
     expect(await screen.findByTestId("recovery-codes")).toHaveTextContent(/aaaa-bbbb/);
     expect(main.calls).toEqual([

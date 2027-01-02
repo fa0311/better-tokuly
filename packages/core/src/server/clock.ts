@@ -13,7 +13,7 @@ import type { TopicFrame } from "../query";
 let offsetMs = 0;
 
 /** A smaller difference is the way of the answer, not the clock. */
-const NOTICEABLE_MS = 2_000;
+export const NOTICEABLE_MS = 2_000;
 
 const listeners = new Set<() => void>();
 
