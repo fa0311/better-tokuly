@@ -444,8 +444,10 @@ pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
     Ctx { app, fed, notes_domain, notify, routes, reader: Mutex::default() }
 }
 
-/// A transaction that has `tables` to itself, for a test that takes their triggers away; roll it back. It gets all of
-/// them at once or asks again: holding one while it waits for another would stop the other tests of this database.
+/// A transaction that has `tables` to itself, for a test that takes their triggers away or runs a migration again; roll
+/// it back. It gets all of them at once or asks again: holding one while it waits for another would stop the other tests
+/// of this database, or never end where one of them waits the other way round. So `tables` are all that it goes on to
+/// touch, those it only reads too.
 pub async fn alone_with(db: &sqlx::PgPool, tables: &str) -> sqlx::Transaction<'static, sqlx::Postgres> {
     loop {
         let mut tx = db.begin().await.unwrap();
