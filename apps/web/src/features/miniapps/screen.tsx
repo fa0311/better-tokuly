@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, forAdults } from "@tokuly/api";
+import { NetworkError } from "@tokuly/core/errors";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   type Asked,
@@ -27,10 +28,11 @@ import { isAppPath } from "@tokuly/core/search";
 import { rereadCoins } from "@tokuly/core/wallet";
 import type { Call, Card } from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNewest } from "#/components/identity";
 import { askPermission } from "#/components/permission";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
 import { NotRead } from "#/components/ui/not-read";
@@ -39,8 +41,10 @@ import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { API_PATH } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { callOnLeave } from "#/lib/leaving-call";
+import { isOnline, useOnline } from "#/lib/online";
 import { currentPosition, permissionState, requestPermission } from "#/lib/permissions";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -150,6 +154,9 @@ function wayBack(appId: string, { c, b, draft }: MiniAppSearch): string {
   return b && isAppPath(b) ? b : miniAppPageHref(appId);
 }
 
+/** The failure of a page asked for while there is no network; undefined while there may be one. */
+const notConnected = () => (isOnline() ? undefined : new NetworkError());
+
 function Frame({
   miniApp,
   granted,
@@ -179,6 +186,12 @@ function Frame({
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
   const [busy, setBusy] = useState(false);
   const [reloads, setReloads] = useState(0);
+  /**
+   * The frame was begun without a network: why its page has not come. A browser tells no other reason (a frame of
+   * another origin that failed looks like one that loaded, or says nothing), so every other failure stays as the
+   * browser shows it (`docs/develop/miniapps.md`).
+   */
+  const [cutOff, setCutOff] = useState(notConnected);
   const [reporting, setReporting] = useState(false);
   const quietUntil = useRef(0);
   const { p, c, t: threadId, b } = search;
@@ -322,7 +335,11 @@ function Frame({
     let told = false;
     return listenToFrame(
       element,
-      (id, call) => latest.current(calls.asked(id, call)),
+      (id, call) => {
+        // It speaks, so its page is there (the browser had kept it).
+        setCutOff(undefined);
+        latest.current(calls.asked(id, call));
+      },
       (code) => {
         // Its page shows whatever it makes of the refusal: Tokuly says once what is wrong.
         if (code !== "PROTOCOL_MISMATCH" || told) return;
@@ -396,6 +413,18 @@ function Frame({
     if (payment.current) void payment.current.leave();
     else settle();
   };
+
+  const reload = () => {
+    calls.left();
+    dropGone();
+    setCutOff(notConnected());
+    setReloads((count) => count + 1);
+  };
+  const online = useOnline();
+  const backOnline = useEffectEvent(reload);
+  useEffect(() => {
+    if (online && cutOff) backOnline();
+  }, [online, cutOff]);
 
   // The mini app is closed: a payment nobody confirmed is not left open behind it.
   useEffect(() => {
@@ -556,11 +585,7 @@ function Frame({
                   {
                     label: t("menu.reload"),
                     icon: <RotateCw className="size-4" />,
-                    onSelect: () => {
-                      calls.left();
-                      dropGone();
-                      setReloads(reloads + 1);
-                    },
+                    onSelect: reload,
                   },
                   {
                     label: t("menu.revoke"),
@@ -590,24 +615,34 @@ function Frame({
             <LogoMark className="size-16 animate-float" />
           </div>
         ) : (
-          <iframe
-            key={reloads}
-            ref={frame}
-            src={src}
-            title={miniApp.name}
-            // Scripts and forms only: an opaque origin (no cookies or storage of
-            // this site), no top navigation, no pop-ups, no dialogs.
-            sandbox="allow-scripts allow-forms"
-            allow=""
-            // The SDK learns which Tokuly framed it from the referrer's origin.
-            referrerPolicy="origin"
-            className="min-h-0 w-full flex-1 border-0 bg-white"
-            data-testid="mini-app-frame"
-            onLoad={() => {
-              calls.loaded();
-              dropGone();
-            }}
-          />
+          <div className="relative min-h-0 w-full flex-1">
+            <iframe
+              key={reloads}
+              ref={frame}
+              src={src}
+              title={miniApp.name}
+              // Scripts and forms only: an opaque origin (no cookies or storage of
+              // this site), no top navigation, no pop-ups, no dialogs.
+              sandbox="allow-scripts allow-forms"
+              allow=""
+              // The SDK learns which Tokuly framed it from the referrer's origin.
+              referrerPolicy="origin"
+              className={cn("size-full border-0 bg-white", cutOff && "invisible")}
+              data-testid="mini-app-frame"
+              onLoad={() => {
+                calls.loaded();
+                dropGone();
+              }}
+            />
+            {cutOff && (
+              <div
+                data-testid="mini-app-failed"
+                className="absolute inset-0 grid place-items-center overflow-y-auto"
+              >
+                <LoadFailed error={cutOff} reads={[{ isFetching: false, refetch: reload }]} />
+              </div>
+            )}
+          </div>
         )}
       </div>
 
