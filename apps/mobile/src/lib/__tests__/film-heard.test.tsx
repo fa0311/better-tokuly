@@ -57,3 +57,23 @@ it("is still a page's when its film is another one, also while a page without on
   await view.rerender(<Pages films={[{ page: "party", made: 1 }]} />);
   expect([...heard]).toEqual(["party"]);
 });
+
+it("is not taken by a film that is made anew under another one", async () => {
+  front = "party";
+  const view = await render(<Pages films={[{ page: "party" }]} />);
+  await bring("video");
+  await view.rerender(<Pages films={[{ page: "party" }, { page: "video" }]} />);
+  expect([...heard]).toEqual(["video"]);
+  await view.rerender(<Pages films={[{ page: "party", made: 1 }, { page: "video" }]} />);
+  expect([...heard]).toEqual(["video"]);
+});
+
+it("is heard again when a film that lay over it is gone, whichever page is in front", async () => {
+  front = "party";
+  const view = await render(<Pages films={[{ page: "party" }]} />);
+  await bring("note");
+  await view.rerender(<Pages films={[{ page: "party" }, { page: "note" }]} />);
+  expect([...heard]).toEqual(["note"]);
+  await view.rerender(<Pages films={[{ page: "party" }]} />);
+  expect(heard.has("party")).toBe(true);
+});

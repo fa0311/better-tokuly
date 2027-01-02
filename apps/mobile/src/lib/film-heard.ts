@@ -1,51 +1,54 @@
 import { useEventListener } from "expo";
-import { NavigationRouteContext } from "expo-router/react-navigation";
+import { NavigationContext, NavigationRouteContext } from "expo-router/react-navigation";
 import type { VideoPlayer } from "expo-video";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { useScreenInFront } from "./screen-in-front";
 
 /**
  * One film is heard at a time: the one whose page was in front last. A page without one (a profile, a talk)
  * silences nothing, so a film plays on under it. The pages of the app stay under each other, each with its
  * player, and the phone mixes what players of one app play.
+ *
+ * The films there are, by when their pages were in front; the last is heard. Of one page, the one that came
+ * last is: it lies over the others, and once it is gone the one under it is heard again.
  */
-let holder: string | undefined;
-/** The pages that have a film now, and how many each draws. */
-const films = new Map<string, number>();
+let films: readonly { film: string; page: string }[] = [];
 const listeners = new Set<() => void>();
 
-function take(page: string): void {
-  if (holder === page) return;
-  holder = page;
+function order(next: typeof films): void {
+  films = next;
   for (const tell of [...listeners]) tell();
 }
 const listen = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
+const heardFilm = () => films.at(-1)?.film;
 
 /**
- * For whatever draws a page's film: whether it is the one to be heard. It is from when its page is in front
- * until another film's is, and at once when there is no other. `has`: there is a film, and it has a sound.
+ * For whatever draws a film: whether it is the one to be heard. `has`: there is a film, and it has a sound.
+ * One that comes while its page lies under others takes the sound from none of them.
  */
 export function useFilmHeard(has = true): boolean {
-  const alone = useId();
-  const page = useContext(NavigationRouteContext)?.key ?? alone;
-  const inFront = useScreenInFront();
+  const film = useId();
+  const page = useContext(NavigationRouteContext)?.key ?? film;
+  const navigation = useContext(NavigationContext);
+  // Before anything is drawn, and by the navigator's own word: what a render knows of it is from before.
   useLayoutEffect(() => {
     if (!has) return;
-    films.set(page, (films.get(page) ?? 0) + 1);
+    const ofPage = (each: { page: string }) => each.page === page;
+    const toFront = () =>
+      order([...films.filter((each) => !ofPage(each)), ...films.filter(ofPage)]);
+    const at = [...films];
+    at.splice(films.findLastIndex(ofPage) + 1, 0, { film, page });
+    order(at);
+    if (!navigation || navigation.isFocused()) toFront();
+    const off = navigation?.addListener("focus", toFront);
     return () => {
-      const left = (films.get(page) ?? 1) - 1;
-      if (left > 0) films.set(page, left);
-      else films.delete(page);
+      off?.();
+      order(films.filter((each) => each.film !== film));
     };
-  }, [page, has]);
-  useLayoutEffect(() => {
-    if (!has) return;
-    if (inFront || holder === undefined || !films.has(holder)) take(page);
-  }, [page, inFront, has]);
-  return useSyncExternalStore(listen, () => holder === page);
+  }, [film, page, navigation, has]);
+  return useSyncExternalStore(listen, heardFilm) === film;
 }
 
 /**
