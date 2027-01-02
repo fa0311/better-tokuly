@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Code, ConnectError, create, fromDate, video } from "@tokuly/api";
 import { askToJoin } from "@tokuly/core/spaces/joining";
 import { router } from "expo-router";
+import { Dimensions } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -213,6 +214,11 @@ async function open(code = "CODE1") {
   );
 }
 
+/** How wide the app's window is, until the test is over. */
+const inWindow = (width: number) =>
+  jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 800, scale: 1, fontScale: 1 });
+afterEach(() => jest.restoreAllMocks());
+
 /** Opens the party's link and takes a seat. */
 async function join() {
   await open();
@@ -292,7 +298,31 @@ describe("a watch party's room", () => {
     expect(mockHoldFilm).toHaveBeenLastCalledWith(mockPlayer, null);
   });
 
-  it("has room for changing the video before this member may: what is beside it keeps its place", async () => {
+  it("has changing the video in its menu on a phone, for whoever drives: the bar is the same for all", async () => {
+    inWindow(390);
+    account();
+    await join();
+    const bar = () =>
+      screen
+        .getAllByRole("button", { includeHiddenElements: true })
+        .map((button) => button.props.testID)
+        .filter((id) => /^party-(change-video|invite|menu)$/.test(id));
+    expect(bar()).toEqual(["party-invite", "party-menu"]);
+    expect(within(screen.getByTestId("party-invite")).getByText("招待")).toBeOnTheScreen();
+    await act(async () => fireEvent.press(screen.getByTestId("party-menu")));
+    expect(screen.getByTestId("sheet-leave")).toBeOnTheScreen();
+    expect(screen.queryByTestId("sheet-change-video")).toBeNull();
+    await push({
+      case: "partyMemberUpdated",
+      value: create(video.PartyMemberSchema, { ...me, role: video.PartyRole.COHOST }),
+    });
+    await act(async () => fireEvent.press(await screen.findByTestId("sheet-change-video")));
+    expect(await screen.findByText(/えらんだ動画がパーティー全員に流れるよ/)).toBeOnTheScreen();
+    expect(bar()).toEqual(["party-invite", "party-menu"]);
+  });
+
+  it("has room in a wide bar for changing the video before this member may", async () => {
+    inWindow(800);
     account();
     await join();
     const change = () => screen.getByTestId("party-change-video", { includeHiddenElements: true });
@@ -303,6 +333,8 @@ describe("a watch party's room", () => {
     });
     await waitFor(() => expect(change()).toBeEnabled());
     expect(screen.getByTestId("party-change-video")).toBeOnTheScreen();
+    await act(async () => fireEvent.press(screen.getByTestId("party-menu")));
+    expect(screen.queryByTestId("sheet-change-video")).toBeNull();
   });
 
   it("tells the party when the host pauses, and not when the host's player waits for data", async () => {

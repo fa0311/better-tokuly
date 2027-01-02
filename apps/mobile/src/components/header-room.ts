@@ -7,7 +7,7 @@ import { useLayout } from "#/lib/layout";
  * Who gives way in the phone's header, where the title and a button with words have no room side by side. The
  * two are drawn apart (`headerTitle`, `headerRight`), so each says what it needs here, by the screen's route:
  * the title is written smaller first (`HeaderTitle`), then the button's words go and its icon stays
- * (`NewButton`). A word of a title is never broken for a button.
+ * (`HeaderControls`). A word of a title is never broken for a button.
  */
 const useTitles = create<Record<string, number>>(() => ({}));
 
