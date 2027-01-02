@@ -7,9 +7,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { act, fireEvent, screen } from "expo-router/testing-library";
 import { type ReactNode, useState } from "react";
 import { Text } from "react-native";
+import { ClipEditorScreen } from "#/features/live/clip-editor";
 import { ClipScreen } from "#/features/live/clip-screen";
 import { WatchLiveScreen } from "#/features/live/watch-screen";
+import { useTrimmer } from "#/features/media/trim-screen";
 import { MediaViewer } from "#/features/media/viewer";
+import { DayVlogs } from "#/features/moments/day";
 import { VlogDetailScreen } from "#/features/moments/vlog/detail-screen";
 import { useSessionStore } from "#/features/session/store";
 import { SharedShortScreen } from "#/features/shorts/shared-short-screen";
@@ -19,6 +22,7 @@ import { api } from "#/lib/api";
 import { follow, page, renderApp } from "#/testing/app-layouts";
 import { testQueryClient } from "#/testing/query";
 import { PartyScreen } from "../party/party-screen";
+import { VideoEditorScreen } from "../studio/video-editor-screen";
 import { WatchScreen } from "../watch-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -102,7 +106,7 @@ jest.mock("expo-video", () => {
   };
 });
 const filmOf = ({ uri = "" }: MockPlayer) =>
-  /(party|film|other|stream|clip|short|story|vlog|photo)/.exec(uri)?.[1] ?? "none";
+  /(party|film|other|stream|clip|short|story|vlog|photo|cut)/.exec(uri)?.[1] ?? "none";
 const running = () => [...mockPlayers].filter(({ playing }) => playing);
 const heard = () =>
   running()
@@ -127,7 +131,12 @@ const streamOf = (archived: boolean) =>
       status: archived ? live.StreamStatus.ENDED : live.StreamStatus.LIVE,
       channel: { id: "c1", name: "ミナ" },
     },
-    playback: archived ? undefined : { hlsUrl: "https://media.example/stream/index.m3u8" },
+    playback: archived
+      ? undefined
+      : {
+          hlsUrl: "https://media.example/stream/index.m3u8",
+          dvrUrl: "https://media.example/cut/index.m3u8",
+        },
     archiveVideoId: archived ? "stream" : "",
     chat: { enabled: true },
     reportIntervalSeconds: 15,
@@ -152,6 +161,23 @@ function WithPictures() {
         onClose={() => setAt(undefined)}
       />
       {at !== undefined && <Text onPress={() => setAt(undefined)}>looked</Text>}
+    </>
+  );
+}
+/** A page that has a picked video cut to length, as every composer does. */
+function WithTrimmer() {
+  const { trim, element } = useTrimmer();
+  const picked = {
+    uri: "file:///cut.mov",
+    kind: "video",
+    name: "cut.mov",
+    contentType: "video/quicktime",
+    duration: 240,
+  } as const;
+  return (
+    <>
+      <Text onPress={() => void trim(picked, 60)}>trim</Text>
+      {element}
     </>
   );
 }
@@ -260,7 +286,11 @@ beforeEach(async () => {
       getVideo: async ({ videoId }: { videoId: string }) => ({
         video: create(video.VideoSchema, {
           summary: summaryOf(videoId),
-          playback: { hlsUrl: `https://media.example/${videoId}/master.m3u8` },
+          playback: {
+            hlsUrl: `https://media.example/${videoId}/master.m3u8`,
+            durationSeconds: 600,
+          },
+          viewer: { isOwner: videoId === "cut" },
         }),
       }),
       listRelatedVideos: async () => ({ videos: [] }),
@@ -299,6 +329,13 @@ beforeEach(async () => {
     "party/[code]": () => asked(<PartyScreen code="abc" />),
     "chat/[id]/index": page("a talk"),
     "notes/[id]": WithPictures,
+    "notes/drafts": WithTrimmer,
+    "lookback/[date]": () => asked(<DayVlogs date="2027-01-02" vlogs={[vlog]} />),
+    "live/clips/new": () => {
+      const { stream = "", video = "" } = useLocalSearchParams<Record<string, string>>();
+      return asked(<ClipEditorScreen streamId={stream} videoId={video} at={0} />);
+    },
+    "studio/videos/[videoId]": () => asked(<VideoEditorScreen />),
     "clip/[id]": () => asked(<ClipScreen clipId="k1" />),
     "shorts/shared/[id]": () => asked(<SharedShortScreen id="sh1" />),
     "stories/of/[userId]": () => asked(<StoryViewerScreen userId="friend" />),
@@ -436,5 +473,78 @@ it("has the sound through all of a friend's stories, a photo between films too",
   expect(heard()).toEqual([]);
   expect(player("party")?.playing).toBe(true);
   await back();
+  expect(heard()).toEqual(["party"]);
+});
+
+/** The player's own controls are the platform's: the press on them that starts the film. */
+const pressPlay = () =>
+  act(async () => {
+    for (const each of [...mockPlayers].filter((one) => filmOf(one) === "cut").slice(-1))
+      each.play();
+  });
+const EDITORS: Record<string, [link: string, start: () => Promise<void>]> = {
+  "a clip cut out of a video": [
+    "tokuly://live/clips/new?video=cut",
+    async () => void (await fireEvent.press(await screen.findByTestId("clip-play"))),
+  ],
+  "a clip cut out of a stream": [
+    "tokuly://live/clips/new?stream=stream",
+    async () => void (await screen.findByTestId("clip-editor")),
+  ],
+  "a video in the studio": [
+    "tokuly://studio/videos/cut",
+    async () => {
+      await screen.findByTestId("editor-tab-details");
+      await pressPlay();
+    },
+  ],
+  "a frame for a thumbnail": [
+    "tokuly://studio/videos/cut",
+    async () => {
+      await fireEvent.press(await screen.findByTestId("thumbnail-pick"));
+      await screen.findByTestId("thumbnail-frame-sheet");
+      await pressPlay();
+    },
+  ],
+};
+
+it.each(Object.keys(EDITORS))("is the person's own in an editor: %s", async (editor) => {
+  const [link, start] = EDITORS[editor] as (typeof EDITORS)[string];
+  await open("party");
+  await follow(link);
+  await start();
+  await act(async () => jest.advanceTimersByTimeAsync(1500));
+  expect(heard()).toEqual(["cut"]);
+  expect(player("party")?.playing).toBe(true);
+  // It waits in its turn.
+  await open("film");
+  expect(running().map(filmOf).sort()).toEqual(["film", "party"]);
+  expect(heard()).toEqual(["film"]);
+  await back();
+  expect(heard()).toEqual(["cut"]);
+  await back();
+  expect(heard()).toEqual(["party"]);
+});
+
+it("is the one being cut to length, until it is", async () => {
+  await open("film");
+  await follow("tokuly://notes/drafts");
+  expect(heard()).toEqual(["film"]);
+  await fireEvent.press(screen.getByText("trim"));
+  await screen.findByTestId("trim-screen");
+  expect(running().map(filmOf)).toEqual(["cut"]);
+  expect(heard()).toEqual(["cut"]);
+  await fireEvent.press(screen.getByText("やめる"));
+  expect(heard()).toEqual(["film"]);
+});
+
+it("is the one of a whole day's vlogs, until they are through", async () => {
+  await open("party");
+  await follow("tokuly://lookback/2027-01-02");
+  expect(heard()).toEqual(["party"]);
+  await fireEvent.press(screen.getByTestId("vlog-play-day"));
+  await act(async () => jest.advanceTimersByTimeAsync(1500));
+  expect(heard()).toEqual(["vlog"]);
+  await fireEvent.press(screen.getByTestId("vlog-day-player"));
   expect(heard()).toEqual(["party"]);
 });

@@ -19,7 +19,12 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
 }));
-const mockPlayer = { currentTime: 0, play: jest.fn(), pause: jest.fn() };
+const mockPlayer = {
+  currentTime: 0,
+  play: jest.fn(),
+  pause: jest.fn(),
+  addListener: () => ({ remove: () => {} }),
+};
 const mockSources: unknown[] = [];
 jest.mock("expo-video", () => ({
   VideoView: () => null,

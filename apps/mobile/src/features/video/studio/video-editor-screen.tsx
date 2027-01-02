@@ -39,6 +39,7 @@ import { PostsPill } from "#/features/media/posts-pill";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useOwnFilm } from "#/lib/film-heard";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -119,6 +120,7 @@ function Editor({
       created.bufferOptions = RECORDED_BUFFER;
     },
   );
+  useOwnFilm(player, Boolean(uri));
 
   const store = (updated: video.Video | undefined) => {
     if (!updated) return;

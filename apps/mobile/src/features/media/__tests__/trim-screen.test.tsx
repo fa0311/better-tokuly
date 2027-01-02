@@ -13,7 +13,12 @@ jest.mock("expo-video", () => {
   const { View } = require("react-native");
   return {
     VideoView: () => require("react").createElement(View),
-    useVideoPlayer: () => ({ play: jest.fn(), pause: jest.fn(), currentTime: 0 }),
+    useVideoPlayer: () => ({
+      play: jest.fn(),
+      pause: jest.fn(),
+      currentTime: 0,
+      addListener: () => ({ remove: () => {} }),
+    }),
   };
 });
 
