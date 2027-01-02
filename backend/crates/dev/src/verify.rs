@@ -8,7 +8,11 @@
 //! a ban, a changed password, a deleted application — has the answer forgotten, so it takes
 //! effect with the next request rather than when the entry expires, and a
 //! request that read the database a moment before cannot put its "valid"
-//! back. Without Valkey every token is judged against the database.
+//! back. What a mini app was allowed can end for everybody at once, a million
+//! tokens with it: those answers are not forgotten one by one. Each says since
+//! when its consent is given, and until when such consents have ended
+//! ([`Dev::ended_until`]) is one more kept value, per mini app, forgotten when
+//! it ends. Without Valkey every token is judged against the database.
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -26,7 +30,7 @@ use tokuly_core::{
 
 use crate::{
     Dev,
-    mini_app_consents::SIGN_IN_SCOPE,
+    mini_app_consents::{Ended, SIGN_IN_SCOPE},
     oauth_store::ConsentKind,
     secrets::{self, SecretKind},
 };
@@ -98,15 +102,34 @@ fn cache_key(token_hash: &str) -> String {
     format!("dev:tok:{token_hash}")
 }
 
-/// A verdict, and whether the token was found under the previous TOKULY_SECRET.
-struct Judged {
+fn ended_key(app_id: Uuid, kind: ConsentKind) -> String {
+    format!("dev:ended:{app_id}:{}", kind.as_str())
+}
+
+/// The consent inside a mini app that a token came from.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+struct Allowed {
+    app_id: Uuid,
+    kind: ConsentKind,
+    granted_at_ns: i64,
+}
+
+/// A verdict as it is kept, with what it stands on besides.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Answer {
     verdict: Verdict,
+    allowed: Option<Allowed>,
+}
+
+/// An answer, and whether the token was found under the previous TOKULY_SECRET.
+struct Judged {
+    answer: Answer,
     renewed: bool,
 }
 
 impl Judged {
     fn current(verdict: Verdict) -> Self {
-        Self { verdict, renewed: false }
+        Self { answer: Answer { verdict, allowed: None }, renewed: false }
     }
 }
 
@@ -163,6 +186,8 @@ macro_rules! select_tokens {
 #[derive(sqlx::FromRow)]
 struct AccessLookup {
     authorization_id: Option<Uuid>,
+    /// Since when it is given.
+    granted_at_ns: Option<i64>,
     app_active: bool,
     app_name: String,
     /// What it asks for on the consent screen.
@@ -224,7 +249,7 @@ impl Dev {
             self.forget_tokens(std::slice::from_ref(&row.token_hash)).await;
         }
         let verdict = self.token_verdict(row).await?;
-        Ok(Judged { verdict, renewed })
+        Ok(Judged { answer: Answer { verdict, allowed: None }, renewed })
     }
 
     async fn token_verdict(&self, row: TokenLookup) -> AppResult<Verdict> {
@@ -296,7 +321,8 @@ impl Dev {
         let (Ok(app_id), Some(Ok(user_id))) = ids else { return Ok(Judged::current(Verdict::Invalid)) };
         let mut db = self.core.db.acquire().await?;
         let expires_at = Some(record.expires_at.into());
-        Ok(Judged::current(self.consent_verdict(&mut db, app_id, user_id, kind, scopes, expires_at).await?))
+        let answer = self.consent_verdict(&mut db, app_id, user_id, kind, scopes, expires_at).await?;
+        Ok(Judged { answer, renewed: false })
     }
 
     /// Judges what `user_id` allowed the application in the consent of `kind`,
@@ -311,9 +337,10 @@ impl Dev {
         kind: ConsentKind,
         scopes: Scopes,
         expires_at: Option<Time>,
-    ) -> AppResult<Verdict> {
+    ) -> AppResult<Answer> {
+        let plain = |verdict| Ok(Answer { verdict, allowed: None });
         let row: Option<AccessLookup> = sqlx::query_as(
-            "SELECT a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.name AS app_name,
+            "SELECT a.listed_id AS authorization_id, a.granted_at_ns, p.status = 'active' AS app_active, p.name AS app_name,
                     p.scopes AS registered, p.rate_tier,
                     (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
                     u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
@@ -324,7 +351,7 @@ impl Dev {
              FROM dev_apps p
              JOIN users u ON u.id = $2
              JOIN users w ON w.id = p.owner_id
-             LEFT JOIN dev_oauth_consents a ON a.client_id = p.id::text AND a.subject = u.id::text AND a.kind = $3
+             LEFT JOIN dev_oauth_standing_consents a ON a.client_id = p.id::text AND a.subject = u.id::text AND a.kind = $3
              WHERE p.id = $1",
         )
         .bind(app_id)
@@ -332,13 +359,12 @@ impl Dev {
         .bind(kind.as_str())
         .fetch_optional(&mut *db)
         .await?;
-        let Some(row) = row else { return Ok(Verdict::Revoked) };
-        // No authorization: the person withdrew it.
-        let Some(authorization_id) = row.authorization_id.filter(|_| !row.account_gone) else {
-            return Ok(Verdict::Revoked);
-        };
+        let Some(row) = row else { return plain(Verdict::Revoked) };
+        // No authorization: the person withdrew it, or it ended.
+        let given = row.authorization_id.zip(row.granted_at_ns).filter(|_| !row.account_gone);
+        let Some((authorization_id, granted_at_ns)) = given else { return plain(Verdict::Revoked) };
         if expires_at.is_some_and(|at| at <= Utc::now()) {
-            return Ok(Verdict::Expired);
+            return plain(Verdict::Expired);
         }
         // The rule of `AppRow::is_usable`.
         if !row.app_active
@@ -346,17 +372,17 @@ impl Dev {
             || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
             || self.identity.held_for_email(row.owner_confirmed)
         {
-            return Ok(Verdict::AppSuspended);
+            return plain(Verdict::AppSuspended);
         }
         if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
-            return Ok(Verdict::TooYoung);
+            return plain(Verdict::TooYoung);
         }
         if self.identity.held_for_email(row.account_confirmed) {
-            return Ok(Verdict::Unverified);
+            return plain(Verdict::Unverified);
         }
         let asked = Scopes::new(self.asked_scopes(db, app_id, &row.registered, kind).await?);
         let scopes = within(&scopes, &asked);
-        Ok(Verdict::Valid(ApiToken {
+        let verdict = Verdict::Valid(ApiToken {
             kind: ApiTokenKind::OAuth,
             id: authorization_id,
             name: row.app_name,
@@ -365,7 +391,9 @@ impl Dev {
             scopes,
             expires_at,
             rate: self.cfg.rate_tier(&row.rate_tier),
-        }))
+        });
+        let allowed = (kind != ConsentKind::Screen).then_some(Allowed { app_id, kind, granted_at_ns });
+        Ok(Answer { verdict, allowed })
     }
 
     /// What a personal or bot token may do now, by its ID; `None` when nothing.
@@ -384,15 +412,15 @@ impl Dev {
     pub(crate) async fn scopes_of_consent(&self, db: &mut PgConnection, consent_id: Uuid) -> AppResult<Option<Scopes>> {
         let row: Option<(Uuid, Uuid, String, Vec<String>)> = sqlx::query_as(
             "SELECT client_id::uuid, subject::uuid, kind, string_to_array(record->>'scope', ' ')
-             FROM dev_oauth_consents WHERE listed_id = $1",
+             FROM dev_oauth_standing_consents WHERE listed_id = $1",
         )
         .bind(consent_id)
         .fetch_optional(&mut *db)
         .await?;
         let Some((app_id, user_id, kind, allowed)) = row else { return Ok(None) };
         let kind = ConsentKind::read(&kind).map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        let verdict = self.consent_verdict(db, app_id, user_id, kind, Scopes::new(allowed), None).await?;
-        Ok(verdict.into_result().ok().map(|token| token.scopes))
+        let answer = self.consent_verdict(db, app_id, user_id, kind, Scopes::new(allowed), None).await?;
+        Ok(answer.verdict.into_result().ok().map(|token| token.scopes))
     }
 
     /// What a consent of `kind` can be asked for: the scopes the application
@@ -443,7 +471,7 @@ impl Dev {
         .fetch_optional(&mut *tx)
         .await?;
         let consent: Option<Uuid> =
-            sqlx::query_scalar("SELECT listed_id FROM dev_oauth_consents WHERE listed_id = $1 FOR KEY SHARE")
+            sqlx::query_scalar("SELECT listed_id FROM dev_oauth_standing_consents WHERE listed_id = $1 FOR KEY SHARE")
                 .bind(consent_id)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -494,20 +522,40 @@ impl Dev {
             _ => token,
         };
         let hashes = self.core.keys.token_hashes(credential);
-        let Json(verdict) = self
+        let Json(answer) = self
             .verdicts()
             .get_or_load(&cache_key(&hashes[0]), || async {
-                let Judged { verdict, renewed } = match kind {
+                let Judged { answer, renewed } = match kind {
                     SecretKind::Access => self.judge_access_token(credential).await?,
                     _ => self.judge_token(&hashes).await?,
                 };
                 // Revoking forgets the answer by the stored hash: one found
                 // under another is not kept.
-                let keep = (!renewed).then(|| verdict.ttl());
-                AppResult::Ok(Loaded { value: Json(verdict), keep })
+                let keep = (!renewed).then(|| answer.verdict.ttl());
+                AppResult::Ok(Loaded { value: Json(answer), keep })
             })
             .await?;
-        Ok(verdict)
+        if let Some(allowed) = answer.allowed
+            && self.ended_until(allowed.app_id, allowed.kind).await? >= allowed.granted_at_ns
+        {
+            // As it is judged from now on: the store no longer finds it.
+            return Ok(Verdict::Invalid);
+        }
+        Ok(answer.verdict)
+    }
+
+    /// Until when every consent of `kind` given to the mini app of `app_id`
+    /// has ended ([`OAuthStore::ended_until`](crate::oauth_store::OAuthStore::ended_until)), from the cache.
+    async fn ended_until(&self, app_id: Uuid, kind: ConsentKind) -> AppResult<i64> {
+        let Json(until) = self
+            .verdicts()
+            .get_or_load(&ended_key(app_id, kind), || async {
+                let until = self.oauth_store().ended_until(&app_id.to_string(), kind).await;
+                let until = until.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+                AppResult::Ok(Loaded::keep_for(Json(until), VALID_TTL))
+            })
+            .await?;
+        Ok(until)
     }
 
     fn verdicts(&self) -> ReadThrough {
@@ -519,6 +567,13 @@ impl Dev {
     pub(crate) async fn forget_tokens(&self, token_hashes: &[String]) {
         let keys: Vec<String> = token_hashes.iter().map(|hash| cache_key(hash)).collect();
         self.verdicts().invalidate(&keys).await;
+    }
+
+    /// [`Self::forget_tokens`] for what [`Self::end_mini_app`] and the changes of a mini app ended.
+    pub(crate) async fn forget_ended(&self, ended: &Ended) {
+        let keys: Vec<String> = ended.for_everyone.iter().map(|(app_id, kind)| ended_key(*app_id, *kind)).collect();
+        self.verdicts().invalidate(&keys).await;
+        self.forget_tokens(&ended.tokens).await;
     }
 
     /// Drops the cached answers for every live access token of an application.

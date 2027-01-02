@@ -45,12 +45,6 @@ export const SLOW_CALLS: Readonly<Record<string, number>> = {
   "tokuly.emoji.v1.EmojiAdminService/RenameCategory": LONGEST_MS,
   // The same numbering, one event for each emoji: 29 s for 50,000 emoji.
   "tokuly.emoji.v1.EmojiAdminService/DeleteCategory": LONGEST_MS,
-  // The insert that ends each person's consent, at an address that changed: 43 s for 1,000,000 people.
-  "tokuly.dev.v1.MiniAppReviewService/ReviewMiniApp": LONGEST_MS,
-  // The insert that ends each person's consent: 65 s for 1,000,000 people.
-  "tokuly.dev.v1.MiniAppReviewService/TakeDownMiniApp": LONGEST_MS,
-  // The insert that ends each person's consent: 68 s for 1,000,000 people.
-  "tokuly.dev.v1.MiniAppService/DeleteMiniApp": LONGEST_MS,
 };
 
 /** How long a call of `method` waits for its answer. */

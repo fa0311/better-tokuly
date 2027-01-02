@@ -288,7 +288,7 @@ impl DataExporter for DevExporter {
             "authorized_applications": section(
                 "SELECT jsonb_build_object('app_id', p.id, 'app_name', p.name, 'scopes', string_to_array(a.record->>'scope', ' '),
                         'authorized_at', to_timestamp(a.granted_at_ns / 1e9), 'last_used_at', a.last_used_at)
-                 FROM dev_oauth_consents a JOIN dev_apps p ON p.id::text = a.client_id WHERE a.subject = $1::uuid::text AND a.kind = 'screen' ORDER BY a.listed_id"
+                 FROM dev_oauth_standing_consents a JOIN dev_apps p ON p.id::text = a.client_id WHERE a.subject = $1::uuid::text AND a.kind = 'screen' ORDER BY a.listed_id"
             ).await?,
             "mini_apps": section(
                 "SELECT jsonb_build_object('app_id', m.app_id, 'name', m.name, 'description', m.description, 'launch_url', m.launch_url, 'scopes', m.scopes, 'adults_only', m.adults_only OR m.marked_adults_only, 'review_state', m.review_state,
@@ -304,12 +304,12 @@ impl DataExporter for DevExporter {
                 "SELECT jsonb_build_object('app_id', m.app_id, 'name', CASE WHEN c.kind = 'mini_app' THEN COALESCE(m.live_name, m.name) ELSE m.name END,
                         'draft', c.kind = 'mini_app_draft', 'scopes', string_to_array(c.record->>'scope', ' '),
                         'granted_at', to_timestamp(c.granted_at_ns / 1e9), 'last_used_at', c.last_used_at)
-                 FROM dev_oauth_consents c JOIN dev_mini_apps m ON m.app_id::text = c.client_id
+                 FROM dev_oauth_standing_consents c JOIN dev_mini_apps m ON m.app_id::text = c.client_id
                  WHERE c.subject = $1::uuid::text AND c.kind <> 'screen' ORDER BY m.app_id, c.kind"
             ).await?,
             "mini_app_uses": section(
                 "SELECT jsonb_build_object('app_id', u.app_id, 'name', COALESCE(m.live_name, m.name), 'used_at', u.used_at)
-                 FROM dev_mini_app_uses u JOIN dev_mini_apps m ON m.app_id = u.app_id WHERE u.user_id = $1 ORDER BY u.used_at DESC, u.app_id"
+                 FROM dev_mini_app_current_uses u JOIN dev_mini_apps m ON m.app_id = u.app_id WHERE u.user_id = $1 ORDER BY u.used_at DESC, u.app_id"
             ).await?,
             "app_payments": section(
                 "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'amount', amount, 'state', state, 'trial', trial,
@@ -335,8 +335,9 @@ impl DataExporter for DevExporter {
                         'created_at', w.created_at, 'host_proved_at', d.proved_at)
                  FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id LEFT JOIN dev_webhook_destinations d ON d.id = w.destination_id
                  LEFT JOIN dev_tokens t ON t.id = h.token_id
-                 LEFT JOIN dev_oauth_consents c ON c.listed_id = h.consent_id LEFT JOIN dev_apps p ON p.id::text = c.client_id
-                 WHERE h.account_id = $1 OR h.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL) ORDER BY w.id"
+                 LEFT JOIN dev_oauth_standing_consents c ON c.listed_id = h.consent_id LEFT JOIN dev_apps p ON p.id::text = c.client_id
+                 WHERE (h.consent_id IS NULL OR c.listed_id IS NOT NULL)
+                   AND (h.account_id = $1 OR h.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL)) ORDER BY w.id"
             ).await?,
         }))
     }

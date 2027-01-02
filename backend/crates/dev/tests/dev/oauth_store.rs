@@ -10,7 +10,7 @@ use oauth_as::{
     token::{IssuedToken, RefreshTokenRecord},
 };
 use tokuly_core::keys::Keys;
-use tokuly_dev::oauth_store::{ConsentKind, MiniAppConsents, OAuthStore};
+use tokuly_dev::oauth_store::{ConsentKind, OAuthStore};
 
 use crate::common::*;
 
@@ -388,6 +388,67 @@ async fn allow(db: &sqlx::PgPool, store: &OAuthStore, client_id: &str, subject: 
     tx.commit().await.unwrap();
 }
 
+/// What the job does, a few at a time.
+async fn clear(db: &sqlx::PgPool, store: &OAuthStore, client_id: &str) -> Result<(), oauth_as::store::StorageError> {
+    loop {
+        let mut tx = db.begin().await.unwrap();
+        let found = store.clear_ended(&mut tx, client_id, 3, None).await?;
+        tx.commit().await.unwrap();
+        if found == 0 {
+            return Ok(());
+        }
+    }
+}
+
+/// The barrier is what ends the consents: swept while there are any, they would stand again.
+#[tokio::test]
+async fn a_barrier_for_everyone_is_kept_until_what_it_ended_is_taken_away() {
+    let Ctx { app, .. } = start().await;
+    let (db, client) = (&app.core.db, uuid::Uuid::now_v7().to_string());
+    let screen = OAuthStore::new(db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
+    let store = screen.of(ConsentKind::MiniApp);
+    let people: Vec<String> = (0..7).map(|_| uuid::Uuid::now_v7().to_string()).collect();
+    for person in &people {
+        allow(db, &store, &client, person, "chat:read").await;
+    }
+    // One of them by a clock that is ahead of the one that ends it.
+    sqlx::query("UPDATE dev_oauth_consents SET granted_at_ns = granted_at_ns + 5000000000 WHERE client_id = $1 AND subject = $2")
+        .bind(&client)
+        .bind(&people[0])
+        .execute(db)
+        .await
+        .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    let long_ago = RevocationWindow { until: SystemTime::now() - Duration::from_secs(1), ..window() };
+    assert!(store.end_for_everyone(&mut tx, &client, long_ago).await.unwrap());
+    assert!(!store.end_for_everyone(&mut tx, &client, long_ago).await.unwrap(), "once is enough");
+    tx.commit().await.unwrap();
+    let standing = async || {
+        let client = ClientId::new(client.as_str());
+        let mut standing = 0;
+        for person in &people {
+            standing += usize::from(store.find_consent(&client, person).await.unwrap().is_some());
+        }
+        standing
+    };
+    assert_eq!(standing().await, 0);
+    // Allowed anew before the row is gone: later than the end, whatever the clock says.
+    allow(db, &store, &client, &people[0], "chat:read").await;
+    assert_eq!(standing().await, 1);
+    store.sweep_expired(SystemTime::now()).await.unwrap();
+    assert_eq!(standing().await, 1, "its time is over, and it holds");
+    clear(db, &store, &client).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_oauth_consents WHERE client_id = $1")
+        .bind(&client)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!((rows, standing().await), (1, 1));
+    store.sweep_expired(SystemTime::now()).await.unwrap();
+    assert_eq!(store.ended_until(&client, ConsentKind::MiniApp).await.unwrap(), 0, "swept");
+    assert_eq!(standing().await, 1);
+}
+
 /// A redemption that was under way when a mini app's consent ended or lost a
 /// scope writes nothing, and one for the consent screen's consent of the same
 /// person is not in its way.
@@ -418,15 +479,11 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
     assert_eq!(mini_app.put_token(reads.clone()).await.unwrap(), WriteOutcome::Applied, "this one is not");
 
     let mut tx = app.core.db.begin().await.unwrap();
-    let which = MiniAppConsents {
-        client_ids: std::slice::from_ref(&client),
-        kinds: &ConsentKind::MINI_APP,
-        not_for_origin: None,
-        not_adults_but: None,
-        by: None,
-    };
-    screen.end_mini_app_consents(&mut tx, which, window()).await.unwrap();
+    assert!(mini_app.end_for_everyone(&mut tx, &client, window()).await.unwrap());
+    assert!(!screen.of(ConsentKind::MiniAppDraft).end_for_everyone(&mut tx, &client, window()).await.unwrap());
     tx.commit().await.unwrap();
+    let late = mini_app.put_token(reads.clone()).await.unwrap();
+    assert_eq!(late, WriteOutcome::RefusedRevoked, "the consent is still in the table and stands no more");
     // Allowed again since: what was made before that is still over.
     allow(&app.core.db, &mini_app, &client, &eve, "chat:read").await;
     assert_eq!(mini_app.put_token(reads).await.unwrap(), WriteOutcome::RefusedRevoked, "from before the end");
@@ -472,15 +529,15 @@ async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
                     return store.remove_client(&ending[0], window(), None).await.map(|_| ());
                 }
                 let mut tx = db.begin().await.unwrap();
-                let which = MiniAppConsents {
-                    client_ids: &ending,
-                    kinds: &ConsentKind::MINI_APP,
-                    not_for_origin: None,
-                    not_adults_but: None,
-                    by: None,
-                };
-                store.end_mini_app_consents(&mut tx, which, window()).await?;
+                for client in &ending {
+                    for kind in ConsentKind::MINI_APP {
+                        store.of(kind).end_for_everyone(&mut tx, client, window()).await?;
+                    }
+                }
                 tx.commit().await.unwrap();
+                for client in &ending {
+                    clear(&db, &store, client).await?;
+                }
                 Ok(())
             });
         }

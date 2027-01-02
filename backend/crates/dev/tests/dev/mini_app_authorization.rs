@@ -275,6 +275,130 @@ async fn a_mini_app_that_is_gone_has_no_tokens() {
     }
 }
 
+/// `people` more who allowed the mini app and opened it, each with a token.
+async fn crowd(w: &World, app: &OAuthApp, people: i32) {
+    for sql in [
+        "INSERT INTO dev_oauth_consents (consent_id, client_id, subject, granted_at_ns, record, kind, for_origin)
+         SELECT md5($1 || n), $1, md5($1 || n)::uuid::text, n, '{}', 'mini_app', 'https://warikan.example' FROM generate_series(1, $2) n",
+        "INSERT INTO dev_oauth_access_tokens (token_hash, client_id, subject, expires_at_ns, sealed, granted_at_ns, consent_kind, scopes)
+         SELECT md5($1 || n), $1, md5($1 || n)::uuid::text, 4000000000000000000, '', n, 'mini_app', '{identity:read}' FROM generate_series(1, $2) n",
+    ] {
+        sqlx::query(sql).bind(&app.id).bind(people).execute(&w.ctx.app.core.db).await.unwrap();
+    }
+}
+
+/// The consents and the tokens of a mini app that are in the tables, whether they stand or not.
+async fn rows(w: &World, app: &OAuthApp) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM dev_oauth_consents WHERE client_id = $1 AND kind = 'mini_app'),
+                (SELECT count(*) FROM dev_oauth_access_tokens WHERE client_id = $1 AND consent_kind = 'mini_app')",
+    )
+    .bind(&app.id)
+    .fetch_one(&w.ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+async fn list_mine(w: &World, person: &TestUser) -> Vec<String> {
+    let mine: ListMyMiniAppsResponse =
+        call(&w.ctx, "ListMyMiniApps", person, &ListMyMiniAppsRequest::default()).await.unwrap();
+    mine.mini_apps.into_iter().map(|app| app.app_id).collect()
+}
+
+/// However many people allowed it: from the moment of the answer nothing they allowed opens anything, and the job that
+/// takes it away has not begun.
+#[tokio::test]
+async fn nothing_of_a_mini_app_that_ended_works_before_the_job_has_run() {
+    let w = world().await;
+    let (scopes, people) = (["identity:read", "account"], 100_000);
+    for end in ["taken down", "deleted", "moved"] {
+        let app = w.mini_app(&scopes, CONFIDENTIAL).await;
+        let other = w.mini_app(&scopes, PUBLIC).await;
+        // What else the person allows: another mini app of the developer, and this application's website.
+        let others = w.token(&w.eve, &other, &scopes).await;
+        let (website, _) = obtain_tokens(&w.ctx, &w.eve, &app, "notes:read").await;
+        let _: OpenMiniAppResponse =
+            call(&w.ctx, "OpenMiniApp", &w.eve, &OpenMiniAppRequest { app_id: app.id.clone(), ..Default::default() })
+                .await
+                .unwrap();
+        grant(&w.ctx, &w.eve, &app.id, &scopes).await.unwrap();
+        let signed_in = async || {
+            let (verifier, challenge) = pkce();
+            let code = authorize_it(&w.ctx, &w.eve, &app.id, &scopes, &challenge).await.unwrap().code;
+            let tokens = redeem(&w.ctx, &app, &code, &verifier).await;
+            (access(&tokens), tokens.json()["refresh_token"].as_str().unwrap().to_owned())
+        };
+        let ((used, refresh), (unused, _)) = (signed_in().await, signed_in().await);
+        let (verifier, challenge) = pkce();
+        let code = authorize_it(&w.ctx, &w.eve, &app.id, &scopes, &challenge).await.unwrap().code;
+        // The answer about this one is kept; about the other nobody has asked yet.
+        w.me(&w.eve, &used).await.expect("it stands");
+        assert_eq!(introspect(&w.ctx, &app, &used).await.json()["active"], true);
+        let tokens = &w.ctx.app.core.api_tokens;
+        // What was handed out to a consent asks this when it is used: a stream key, an overlay, a webhook.
+        let consent = tokens.verify(&used).await.unwrap().id;
+        assert!(tokens.gives(consent, "identity:read").await.unwrap());
+        crowd(&w, &app, people).await;
+
+        let elsewhere = manifest(&app.id, "https://elsewhere.example/", &scopes);
+        match end {
+            "taken down" => drop(take_down(&w.ctx, &w.mod_, &app.id, "spam").await.unwrap()),
+            "deleted" => {
+                let request = DeleteMiniAppRequest { app_id: app.id.clone(), ..Default::default() };
+                let _: DeleteMiniAppResponse = call(&w.ctx, "DeleteMiniApp", &w.dana, &request).await.unwrap();
+            }
+            _ => w.approve(&elsewhere).await,
+        }
+        let left = (i64::from(people) + 1, i64::from(people) + 2);
+        assert_eq!(rows(&w, &app).await, left, "{end}: all of it is still there");
+        assert!(!tokens.gives(consent, "identity:read").await.unwrap(), "{end}");
+        let renew = async |token: &str| {
+            let form = [("grant_type", "refresh_token"), ("refresh_token", token)];
+            w.ctx.form("/oauth/token", app.basic(), &form).await
+        };
+        for token in [&used, &unused] {
+            w.is_over(&w.eve, token, end).await;
+            assert_eq!(introspect(&w.ctx, &app, token).await.json(), serde_json::json!({ "active": false }), "{end}");
+        }
+        assert_eq!(renew(&refresh).await.error(), "invalid_grant", "{end}");
+        assert_eq!(redeem(&w.ctx, &app, &code, &verifier).await.error(), "invalid_grant", "{end}");
+        let listed: ListAuthorizedAppsResponse = w
+            .ctx
+            .app
+            .call(
+                &format!("{AUTHORIZATION_SERVICE}/ListAuthorizedApps"),
+                Some(&w.eve),
+                &ListAuthorizedAppsRequest::default(),
+            )
+            .await
+            .unwrap();
+        let of_app = listed.apps.iter().find(|listed| listed.app.as_option().unwrap().id == app.id).unwrap();
+        let may: Vec<&str> = of_app.scopes.iter().map(|scope| &*scope.scope).collect();
+        assert_eq!(may, ["notes:read"], "{end}: only what the website may do");
+        assert_eq!(of_app.app.as_option().unwrap().user_count, 1, "{end}");
+        whoami(&w.ctx, &with_token(&w.eve, &website)).await.expect("the website stays signed in");
+        w.me(&w.eve, &others).await.expect("so does the developer's other mini app");
+
+        // Back, and allowed again while the old rows are there: what is new stands, what is old does not.
+        if end != "moved" {
+            w.approve(&elsewhere).await;
+        }
+        assert_eq!(list_mine(&w, &w.eve).await.contains(&app.id), end != "deleted", "{end}");
+        assert!(open(&w.ctx, &w.eve, &app.id).await.unwrap().granted_scopes.is_empty(), "{end}: asked again");
+        grant(&w.ctx, &w.eve, &app.id, &scopes).await.unwrap();
+        let (anew, refresh_anew) = signed_in().await;
+        w.me(&w.eve, &anew).await.expect("allowed since");
+        w.is_over(&w.eve, &used, end).await;
+        w.is_over(&w.eve, &unused, end).await;
+        assert_eq!(renew(&refresh).await.error(), "invalid_grant", "{end}");
+
+        clear(&w.ctx, &app.id).await;
+        assert_eq!(rows(&w, &app).await, (1, 1), "{end}: what was allowed since is left");
+        w.me(&w.eve, &anew).await.expect("still");
+        assert_eq!(renew(&refresh_anew).await.status, 200);
+    }
+}
+
 #[tokio::test]
 async fn an_adults_only_mini_app_authorises_nobody_under_18() {
     let w = world().await;
