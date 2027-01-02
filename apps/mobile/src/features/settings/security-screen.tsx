@@ -66,9 +66,8 @@ export function SecurityScreen() {
           data={rows}
           keyExtractor={(row) => row.id}
           getItemType={(row) => (row.session ? "device" : "others")}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 }}
           ListHeaderComponent={
-            <View className={`gap-4 ${notRead(read) ? "" : "pb-2"}`}>
+            <View className={`gap-4 px-4 pt-4 ${notRead(read) ? "" : "pb-2"}`}>
               <FillsDown>
                 <PasskeysSection />
                 <TotpSection />
@@ -77,7 +76,7 @@ export function SecurityScreen() {
             </View>
           }
           renderItem={({ item: { session }, index }) => (
-            <HeldBack>
+            <HeldBack className="px-4">
               <SectionSlice first={index === 0} last={index === rows.length - 1}>
                 {session ? (
                   <SessionRow
@@ -105,7 +104,7 @@ export function SecurityScreen() {
             </HeldBack>
           )}
           ListFooterComponent={
-            <HeldBack className="gap-4 pt-4">
+            <HeldBack className="gap-4 px-4 pt-4 pb-12">
               {/* What is read for down here holds back nothing over it. */}
               <HeldScope>
                 <Section>
