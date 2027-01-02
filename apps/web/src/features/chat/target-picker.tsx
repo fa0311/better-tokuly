@@ -96,7 +96,7 @@ export function TargetPicker({
           <span
             className={cn(
               "grid size-6 shrink-0 place-items-center rounded-full border-2",
-              chosen ? "border-ink bg-lime text-[#17122b]" : "border-line",
+              chosen ? "border-ink bg-lime text-[#17122b]" : "border-ink-faint",
             )}
           >
             {chosen && <Check className="size-4" strokeWidth={3} />}

@@ -12,6 +12,16 @@ import { testQueryClient } from "#/testing/query";
 import { SecurityScreen } from "../security-screen";
 import { TotpSetupScreen } from "../totp-screen";
 
+// As a phone would measure the list, its header and each of its rows.
+jest.mock("@shopify/flash-list/dist/recyclerview/utils/measureLayout", () => {
+  const box = (width: number, height: number) => () => ({ x: 0, y: 0, width, height });
+  return {
+    ...jest.requireActual("@shopify/flash-list/dist/recyclerview/utils/measureLayout"),
+    measureParentSize: box(320, 640),
+    measureFirstChildLayout: box(320, 300),
+    measureItemLayout: box(320, 70),
+  };
+});
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({
   currentAccount: jest.fn(),
@@ -158,6 +168,50 @@ describe("security settings", () => {
 
     await waitFor(() => expect(said).toHaveBeenCalledWith("2段階認証をオフにしたよ"));
     expect(main.updateMe).toHaveBeenCalledWith(expect.objectContaining({ totpEnabled: false }));
+  });
+
+  it("draw the devices near the screen of hundreds, and count every one in", async () => {
+    const revoked: string[] = [];
+    await open(<SecurityScreen />, {
+      answers: {
+        listSessions: async () => ({
+          sessions: [
+            ...Array.from({ length: 499 }, (_, n) => ({
+              id: `other${n}`,
+              current: false,
+              client: { deviceName: `MacBook ${n}` },
+            })),
+            { id: "here", current: true, client: { deviceName: "Pixel" } },
+          ],
+        }),
+        revokeSession: async ({ sessionId }: { sessionId: string }) => {
+          revoked.push(sessionId);
+          return {};
+        },
+        // What stands under the devices is still read: they are not held back by it.
+        listSecurityEvents: () => new Promise(() => {}),
+      },
+    });
+    const drawn = await screen.findAllByTestId("session-row");
+    expect(drawn.length).toBeLessThan(50);
+    expect(drawn[0]).toHaveTextContent(/Pixel/);
+    expect(drawn[0]).toBeVisible();
+    const list = screen.getByTestId("security-screen");
+    expect(screen.queryByText("MacBook 498")).toBeNull();
+
+    // Down to the end of it.
+    await fireEvent.scroll(list, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 34_960 },
+        contentSize: { width: 320, height: 35_600 },
+        layoutMeasurement: { width: 320, height: 640 },
+      },
+    });
+    expect(await screen.findByText("MacBook 498")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("session-revoke-others"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(revoked).toHaveLength(499));
+    expect(revoked).not.toContain("here");
   });
 
   it("devices that could not be read are not no devices", async () => {

@@ -97,6 +97,31 @@ export function Section({
   );
 }
 
+/**
+ * One row of a `Section` whose rows a list draws (`FlashList`), for one that can be long: its piece of the section's
+ * box, round at the ends. Over the first stands the section's `Heading`, of level 4.
+ */
+export function SectionSlice({
+  first,
+  last,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View
+      className={`overflow-hidden bg-surface ${first ? "rounded-t-card" : ""} ${last ? "rounded-b-card" : ""}`}
+    >
+      {/* As in `Section`: the last row's line lies outside the box. */}
+      <View className={last ? "-mb-px" : ""}>
+        <InSection.Provider value>{children}</InSection.Provider>
+      </View>
+    </View>
+  );
+}
+
 /** The ⋯ of a row, and what it opens: also by a long press on the row (`open`). */
 export function useRowMenu({
   menu,
