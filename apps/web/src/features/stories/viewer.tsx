@@ -1000,7 +1000,7 @@ function SegmentFilm({
         onCanPlay={() => setLoaded(film.tries)}
         className="size-full object-contain"
       />
-      {film.failed ? (
+      {waits ? null : film.failed ? (
         <ViewerFailed words={t("viewer.filmFailed")} read={film.read} />
       ) : (
         !ready && <OnItsWay />
