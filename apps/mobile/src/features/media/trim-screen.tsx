@@ -11,6 +11,7 @@ import { FullScreenModal } from "#/components/full-screen-modal";
 import { SafeAreaView } from "#/components/safe-area";
 import { DarkStage } from "#/components/stage";
 import { FormError } from "#/components/text-field";
+import { useOwnFilm } from "#/lib/film-heard";
 import i18n from "#/lib/i18n";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { trimFile } from "#/platform/trim";
@@ -46,9 +47,9 @@ export function TrimScreen({
   const [failed, setFailed] = useState(false);
   const player = useVideoPlayer({ uri: video.uri }, (created) => {
     created.bufferOptions = RECORDED_BUFFER;
-    created.muted = false;
     created.play();
   });
+  useOwnFilm(player, true);
 
   // The preview loops over the kept part.
   const range = useRef({ start, end: start + length });

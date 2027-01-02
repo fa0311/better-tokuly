@@ -31,6 +31,7 @@ import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { mediaUrl } from "#/lib/config";
+import { useOwnFilm } from "#/lib/film-heard";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -112,6 +113,7 @@ function VideoEditor({
       if (at > 0) created.currentTime = at;
     },
   );
+  useOwnFilm(player, Boolean(uri));
 
   // Playing the clip stops at its end.
   const [previewing, setPreviewing] = useState(false);
@@ -217,6 +219,7 @@ function StreamEditor({
       created.play();
     },
   );
+  useOwnFilm(player, true);
   return (
     <Page testID="clip-editor">
       <Picture>

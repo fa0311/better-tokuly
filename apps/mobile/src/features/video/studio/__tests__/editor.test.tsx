@@ -21,7 +21,11 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ setOptions: jest.fn() }),
 }));
-const mockPlayer = { currentTime: 42, generateThumbnailsAsync: jest.fn() };
+const mockPlayer = {
+  currentTime: 42,
+  generateThumbnailsAsync: jest.fn(),
+  addListener: () => ({ remove: () => {} }),
+};
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
   return {

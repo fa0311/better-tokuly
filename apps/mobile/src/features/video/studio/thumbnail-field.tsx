@@ -21,6 +21,7 @@ import { useUploadState } from "#/features/media/upload-stage";
 import { currentAccount, isActive } from "#/features/session/account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useOwnFilm } from "#/lib/film-heard";
 import { pictureUrl } from "#/lib/picture";
 import { RECORDED_BUFFER } from "#/lib/playback";
 import { say } from "#/lib/say";
@@ -171,6 +172,7 @@ function FramePicker({
   const player = useVideoPlayer(uri ? { uri } : null, (created) => {
     created.bufferOptions = RECORDED_BUFFER;
   });
+  useOwnFilm(player, Boolean(uri));
 
   const capture = async () => {
     setCapturing(true);
