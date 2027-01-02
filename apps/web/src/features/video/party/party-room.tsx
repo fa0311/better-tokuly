@@ -30,6 +30,7 @@ import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { TryAgain } from "#/components/ui/try-again";
 import { InviteSheet } from "#/features/invites";
+import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -206,6 +207,16 @@ export function PartyRoomView({
         count={t("party.watching", { count: party.memberCount })}
         actions={
           <div className="flex shrink-0 items-center gap-2">
+            {/* First, and in its room before it is offered: whoever becomes the host sees nothing move. */}
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className={cn(!canControl && "invisible")}
+              aria-label={t("party.change.title")}
+              onClick={() => setChanging(true)}
+            >
+              <ListVideo className="size-5" />
+            </Button>
             <Button
               size="sm"
               givesWords
@@ -214,16 +225,6 @@ export function PartyRoomView({
             >
               {t("party.invite.action")}
             </Button>
-            {canControl && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t("party.change.title")}
-                onClick={() => setChanging(true)}
-              >
-                <ListVideo className="size-5" />
-              </Button>
-            )}
             <Menu
               title={party.video?.title ?? t("party.title")}
               trigger={

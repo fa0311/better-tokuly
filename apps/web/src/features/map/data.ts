@@ -1,4 +1,5 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import type { common, geo, social } from "@tokuly/api";
 import {
   activeSosQuery,
@@ -23,6 +24,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
 import { nameAsGiven, useNameOf } from "#/components/identity";
+import { followLink } from "#/lib/followed-link";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
@@ -141,10 +143,11 @@ export function applyGeoEvent(
   queryClient: QueryClient,
   event: geo.GeoEvent,
   myId: string | undefined,
+  open: (path: string) => void,
 ): void {
   const news = geoEventTold(queryClient, event, myId, words);
   if (!news) return;
-  sayNews(news);
+  sayNews(news, open);
   if (news.effect) emitEffect(news.effect);
 }
 
@@ -163,13 +166,15 @@ export const useFriendPositions = (enabled: boolean) =>
  */
 export function useMapSync(): void {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const myId = useMe()?.user?.id;
   useEffect(() => saysItself(SAID_AS_NEWS), []);
   useEffect(() => {
     const client = realtime();
+    const open = (path: string) => followLink(router, path);
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames (a public share) belong to whoever subscribed.
-      if (frame.body.case === "geo") applyGeoEvent(queryClient, frame.body.value, myId);
+      if (frame.body.case === "geo") applyGeoEvent(queryClient, frame.body.value, myId, open);
       else if (frame.body.case === "social") {
         const effect = socialEffect(frame.body.value.event, myId);
         if (effect) emitEffect(effect);
@@ -187,7 +192,7 @@ export function useMapSync(): void {
       offFrame();
       offWelcome();
     };
-  }, [queryClient, myId]);
+  }, [queryClient, router, myId]);
 }
 
 /**

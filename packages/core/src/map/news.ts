@@ -2,6 +2,7 @@ import { type Timestamp, timestampMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
 import { type common, geo, type social } from "@tokuly/api";
 import type { Words } from "../answers";
+import { sosPath } from "./address";
 import { alertPlace, alertsChanged, PLACE_LABEL_KEYS } from "./alerts";
 import type { MapEffect } from "./effects";
 import { gatheringEnded, gatheringTold } from "./gatherings";
@@ -19,6 +20,8 @@ export interface MapWords {
 export interface MapNews extends Words {
   /** What the map shows of it. */
   effect?: MapEffect;
+  /** Where its `step` leads; on the map that says it, there is none to take. */
+  path?: string;
 }
 
 /** Where a trip is going, in words. */
@@ -131,7 +134,14 @@ export function geoEventTold(
       const name = nameOf(sos.user);
       return sos.resolvedAt
         ? { tone: "told", icon: "💚", text: t("sos.friendResolved", { name }) }
-        : { tone: "failed", staysMs: 15_000, text: t("sos.friendTriggered", { name }) };
+        : {
+            tone: "failed",
+            staysMs: 15_000,
+            text: t("sos.friendTriggered", { name }),
+            detail: sos.message || undefined,
+            step: t("actions.showOnMap"),
+            path: sosPath(sos.id),
+          };
     }
     case "visit": {
       const { userId, placeLabel, placeName, arrived, at } = event.value;

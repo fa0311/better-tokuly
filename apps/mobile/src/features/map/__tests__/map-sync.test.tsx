@@ -4,6 +4,8 @@ import { act, renderHook } from "@testing-library/react-native";
 import { create, geo, social } from "@tokuly/api";
 import { mapKeys } from "@tokuly/core/map";
 import type { ReactNode } from "react";
+import { toast } from "#/components/toast";
+import { openHref } from "#/features/navigation/tabs-under";
 import { testQueryClient } from "#/testing/query";
 import { useMapSync } from "../data";
 import { useLocations } from "../locations-store";
@@ -18,6 +20,7 @@ jest.mock("#/lib/api", () => ({
   }),
 }));
 const mockListeners = new Set<(frame: unknown) => void>();
+jest.mock("#/features/navigation/tabs-under", () => ({ openHref: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     connectionStatus: "connected",
@@ -86,5 +89,33 @@ it("an open map shows a friend who starts sharing, whenever its snapshot answers
   // Read before the removal, and overtaken by it.
   await pushed({ case: "location", value: pin("aoi") }, 0n, 1n);
   expect(there()).toEqual(["ren"]);
+  await unmount();
+});
+
+it("a friend's SOS is said with their message and the way to them", async () => {
+  const { unmount } = await renderHook(() => useMapSync(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+  const shown = jest.spyOn(toast, "error");
+  await pushed({
+    case: "sosUpdated",
+    value: create(geo.SosSchema, {
+      id: "s1",
+      user: { id: "aoi", displayName: "あおい" },
+      message: "道にまよった",
+    }),
+  });
+  expect(shown).toHaveBeenCalledWith(
+    "🆘 あおいさんからSOS！",
+    expect.objectContaining({
+      description: "道にまよった",
+      action: expect.objectContaining({ label: "マップで見る" }),
+    }),
+  );
+  const { action } = shown.mock.calls[0]![1] as { action: { onClick(): void } };
+  action.onClick();
+  expect(openHref).toHaveBeenCalledWith("/map?sos=s1");
   await unmount();
 });
