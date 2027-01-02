@@ -28,7 +28,7 @@ use chrono::{DateTime, Duration, Timelike as _, Utc};
 use common::*;
 use rand::{RngExt as _, SeedableRng as _, rngs::StdRng};
 use serde_json::{Value, json};
-use tokuly_core::outbound::ActivityAudience;
+use tokuly_core::{auth::SESSION_UNVERIFIABLE, outbound::ActivityAudience};
 use tokuly_proto::{
     common::SubjectType,
     feed::{FeedEvent, Happening},
@@ -104,11 +104,25 @@ struct Plan {
     trip_ends_at: i64,
 }
 
+/// What `user` is told. It asks again while the session cannot be checked: on a busy machine the database may take
+/// longer than the two seconds a request waits for it, and that refusal comes before the call and says nothing of
+/// anybody.
 async fn rpc(ctx: &Ctx, user: &TestUser, path: &str, request: Value) -> Value {
-    match ctx.app.call::<Value, Value>(&format!("tokuly.{path}"), Some(user), &request).await {
-        Ok(response) => response,
-        Err(error) => json!({ "error": error.reason }),
-    }
+    let procedure = format!("tokuly.{path}");
+    let answer = async {
+        loop {
+            match ctx.app.call::<Value, Value>(&procedure, Some(user), &request).await {
+                Ok(response) => return response,
+                Err(error) if error.reason == SESSION_UNVERIFIABLE => {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+                Err(error) => return json!({ "error": error.reason }),
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(60), answer)
+        .await
+        .expect("the session cannot be checked at all")
 }
 
 fn point_json(point: Point) -> Value {
