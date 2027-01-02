@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Request, Route } from "@playwright/test";
 import { likedNote } from "./notes";
-import { type Server, standIn, underWorker } from "./server";
+import { type Server, standIn, underWorker, withoutPongs } from "./server";
 import { expect, needs, test } from "./support";
 
 // The tabs of a browser and its service worker have one refresh token, and the server ends the session when a
@@ -93,6 +93,36 @@ test("tabs that come to the front together ask once for the next token", async (
   for (const tab of tabs) await expectSignedIn(tab);
 });
 
+for (const [clock, off] of [
+  ["ahead", 1],
+  ["behind", -1],
+] as const)
+  test(`a device whose clock is a day ${clock} goes on with its token from page to page`, async ({
+    page,
+    context,
+    me: _,
+  }) => {
+    await context.clock.setSystemTime(Date.now() + off * 86_400_000);
+    const asked = renewals(context);
+    const refused: string[] = [];
+    context.on("response", (response) => {
+      if (response.status() === 401) refused.push(response.url());
+    });
+    await openTab(page, "/settings");
+    for (const name of ["チャット", "じぶん"]) {
+      const signed = page.waitForRequest((request) => Boolean(request.headers().authorization));
+      await page
+        .getByRole("navigation", { name: "main" })
+        .getByRole("link", { name })
+        .filter({ visible: true })
+        .first()
+        .click();
+      expect((await (await signed).response())?.ok()).toBe(true);
+    }
+    expect(asked).toHaveLength(1);
+    expect(refused).toEqual([]);
+  });
+
 test("a tab that is closed in the middle of its renewal lets the next one ask", async ({
   page,
   context,
@@ -125,6 +155,7 @@ test("a write left to the worker goes with the token another tab was given", asy
 }) => {
   needs(page, "askedByWorker");
   const { path, liked } = await likedNote(request, me);
+  await withoutPongs(page);
   const leaving = await openTab(page, path);
   await leaving.waitForFunction(() => navigator.serviceWorker.controller);
   // Opened last: no other tab's answer is on its way to it.

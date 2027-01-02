@@ -154,8 +154,20 @@ export interface SessionAnswer {
   cameAtMs?: number;
 }
 
-/** Is told what time it is on the server, in milliseconds, and what this device's clock said then (now, unless given). */
-export type ServerTimeListener = (serverMs: number, deviceMs?: number) => void;
+/**
+ * The server's clock, as far as this device can tell: the one of the whole app (`@tokuly/core/server/clock`). Whatever
+ * ends at a time the server set ends by it, the access token too: a device whose own clock is ahead would take every
+ * token for one that ran out.
+ */
+export interface ServerClock {
+  /** Is told what time it is on the server, in milliseconds, and what this device's clock said then (now, unless given). */
+  note(serverMs: number, deviceMs?: number): void;
+  /** Now, in milliseconds. */
+  now(): number;
+}
+
+/** That of a session nobody tells the server's time. */
+const DEVICE_CLOCK: ServerClock = { note: () => {}, now: () => Date.now() };
 
 /**
  * How `restore()` waits on a rate limit: `unnamed` when the server names no
@@ -244,13 +256,8 @@ function isUnanswered(error: unknown): error is ConnectError {
  */
 export class Session {
   private accessTokenValue: string | null = null;
+  /** By the server's clock. */
   private expiresAtMs = 0;
-  /**
-   * From when on the token is to be replaced, for whoever does so before a call has to wait for it
-   * (`renewalInMs`). None for a token that was as good as over when it came: this device's clock is
-   * ahead of the server's, and the next one would be no better.
-   */
-  private renewAtMs: number | null = null;
   private refreshing: Promise<Refreshed> | null = null;
   private restoring: Promise<boolean> | null = null;
   private settlingOwed: Promise<void> | null = null;
@@ -288,14 +295,14 @@ export class Session {
    *   not recurse into itself).
    * @param owed For a client without a `store`.
    * @param browser For a client whose session others of the same browser refresh too.
-   * @param onServerTime Is told the time of an answer another of them was given; the client tells of its own.
+   * @param clock Is told the time of an answer another of them was given; the client tells of its own.
    */
   constructor(
     transport: Transport,
     private readonly store?: RefreshTokenStore,
     private readonly owed?: OwedSignOut,
     private readonly browser?: BrowserSession,
-    private readonly onServerTime?: ServerTimeListener,
+    private readonly clock: ServerClock = DEVICE_CLOCK,
   ) {
     this.auth = createClient(AuthService, transport);
     browser?.hear((answer) => this.adoptOfAnother(answer));
@@ -376,8 +383,6 @@ export class Session {
     }
     this.accessTokenValue = response.accessToken;
     this.expiresAtMs = toMillis(response.accessTokenExpiresAt);
-    const renewAtMs = this.expiresAtMs - REFRESH_MARGIN_MS;
-    this.renewAtMs = renewAtMs > Date.now() ? renewAtMs : null;
     this.adoptions++;
     // An older answer still to come would put its cookie over the one adopted now.
     this.abortRequests();
@@ -402,7 +407,7 @@ export class Session {
     });
     const serverMs = timeOfAnswer(response);
     if (serverMs !== undefined && answer.cameAtMs !== undefined)
-      this.onServerTime?.(serverMs, answer.cameAtMs);
+      this.clock.note(serverMs, answer.cameAtMs);
     await this.adoptUnlessOver(response, this.signOuts, this.signIns);
   }
 
@@ -707,7 +712,7 @@ export class Session {
    */
   async accessToken(): Promise<string | null> {
     this.throwIfStale();
-    if (this.accessTokenValue && Date.now() < this.expiresAtMs - REFRESH_MARGIN_MS) {
+    if (this.accessTokenValue && this.clock.now() < this.expiresAtMs - REFRESH_MARGIN_MS) {
       return this.accessTokenValue;
     }
     if (this.current.status === "signedOut") {
@@ -715,7 +720,7 @@ export class Session {
       if (this.owed?.read()) await this.settleOwed();
       return null;
     }
-    if (this.accessTokenValue && Date.now() < this.expiresAtMs) {
+    if (this.accessTokenValue && this.clock.now() < this.expiresAtMs) {
       // Still valid: refresh in the background, use the current one now.
       void this.refresh();
       return this.accessTokenValue;
@@ -732,8 +737,8 @@ export class Session {
    * is not sent any more once the page is gone.
    */
   renewalInMs(): number | undefined {
-    if (this.stale || !this.accessTokenValue || this.renewAtMs === null) return undefined;
-    return this.renewAtMs - Date.now();
+    if (this.stale || !this.accessTokenValue) return undefined;
+    return this.expiresAtMs - REFRESH_MARGIN_MS - this.clock.now();
   }
 
   /** `refresh()` for a request that cannot go without it: throws the network's error when it is not answered. */
@@ -751,7 +756,9 @@ export class Session {
   /** The access token if one is cached, without refreshing. */
   peekAccessToken(): string | null {
     if (this.stale) return null;
-    return this.accessTokenValue && Date.now() < this.expiresAtMs ? this.accessTokenValue : null;
+    return this.accessTokenValue && this.clock.now() < this.expiresAtMs
+      ? this.accessTokenValue
+      : null;
   }
 
   /**

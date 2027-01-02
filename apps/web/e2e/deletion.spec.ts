@@ -182,8 +182,7 @@ for (const [clock, off] of [
     letGo();
     for (const tab of [other, page])
       await expect(tab.getByTestId("deletion-scheduled")).toContainText("あと30日");
-    // By a clock that is ahead every token has run out, so there each tab asks for its own all the same.
-    if (off < 0) expect(asked).toEqual([page]);
+    expect(asked).toEqual([page]);
   });
 
 /** How many tabs wait for their turn to get a token. */

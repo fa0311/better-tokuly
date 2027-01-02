@@ -3,7 +3,7 @@ import type { Locator } from "@playwright/test";
 import { identity } from "@tokuly/api";
 import { createCommunity, createThread, firstChannelId } from "./communities";
 import { likedNote } from "./notes";
-import { type Server, underWorker } from "./server";
+import { type Server, underWorker, withoutPongs } from "./server";
 import { expect, rpc, test } from "./support";
 
 // What a person changed is shown at once, and the server has it also when they left the page before
@@ -66,17 +66,19 @@ test("a note that was liked stays liked", async ({ page, request, me }) => {
 
 /**
  * Lets time pass for the page. The server's stands still, so each token the page is given is said to
- * end as much later: `pass` has moved the page's clock by then.
+ * come and to end as much later: `pass` has moved the page's clock by then.
  */
 async function pageClock(server: Server) {
   const { page } = server;
   let passedMs = 0;
+  await withoutPongs(page);
   await page.clock.install();
   await server.route(/AuthService\/RefreshToken$/, async (route) => {
     const response = await route.fetch();
     const answer = fromBinary(identity.AuthResponseSchema, await response.body());
     if (!answer.accessTokenExpiresAt) return route.fulfill({ response });
-    answer.accessTokenExpiresAt.seconds += BigInt(passedMs / 1000);
+    for (const at of [answer.accessTokenExpiresAt, answer.me?.serverTime])
+      if (at) at.seconds += BigInt(passedMs / 1000);
     const body = Buffer.from(toBinary(identity.AuthResponseSchema, answer));
     await route.fulfill({ response, body });
   });

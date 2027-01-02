@@ -1,6 +1,7 @@
 import { toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, createApi, identity } from "@tokuly/api";
+import { serverClock } from "@tokuly/core/server/clock";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -51,7 +52,12 @@ describe("a tab whose browser switched to another account", () => {
   it("does not resend a call with the other account's token after a 401", async () => {
     let user = "alice";
     const server = fakeServer(() => user);
-    const api = createApi({ baseUrl: "http://api.test", client: "web", fetch: server.fetch });
+    const api = createApi({
+      baseUrl: "http://api.test",
+      client: "web",
+      clock: serverClock,
+      fetch: server.fetch,
+    });
     const changes: string[] = [];
     api.session.onAccountChange(({ userId }) => changes.push(userId));
     expect(await api.session.restore()).toBe(true);
@@ -74,7 +80,12 @@ describe("a tab whose browser switched to another account", () => {
   it("does not send the first call after expiry as the other account", async () => {
     let user = "alice";
     const server = fakeServer(() => user);
-    const api = createApi({ baseUrl: "http://api.test", client: "web", fetch: server.fetch });
+    const api = createApi({
+      baseUrl: "http://api.test",
+      client: "web",
+      clock: serverClock,
+      fetch: server.fetch,
+    });
     await api.session.restore();
     // The access token has run out: the next call refreshes first.
     (api.session as unknown as { expiresAtMs: number }).expiresAtMs = 0;
@@ -85,7 +96,12 @@ describe("a tab whose browser switched to another account", () => {
 
   it("keeps working while the account stays the same", async () => {
     const server = fakeServer(() => "alice");
-    const api = createApi({ baseUrl: "http://api.test", client: "web", fetch: server.fetch });
+    const api = createApi({
+      baseUrl: "http://api.test",
+      client: "web",
+      clock: serverClock,
+      fetch: server.fetch,
+    });
     await api.session.restore();
     await api.service(identity.AccountService).getMe({});
     expect(server.sent.map((s) => s.authorization)).toEqual([

@@ -76,13 +76,10 @@ function world(link: Link) {
       };
       const told: number[] = [];
       clocks[at] = told;
-      return new Session(
-        transport,
-        undefined,
-        undefined,
-        shared ? browser : undefined,
-        (serverMs, deviceMs = Date.now()) => told.push(serverMs - deviceMs),
-      );
+      return new Session(transport, undefined, undefined, shared ? browser : undefined, {
+        note: (serverMs, deviceMs = Date.now()) => told.push(serverMs - deviceMs),
+        now: Date.now,
+      });
     });
   };
   return { server, tabs, clocks, cookie: () => cookie };

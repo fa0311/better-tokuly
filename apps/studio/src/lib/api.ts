@@ -9,6 +9,7 @@ import {
   stamp,
   video,
 } from "@tokuly/api";
+import { serverClock } from "@tokuly/core/server/clock";
 import { API_URL } from "./config";
 import { refreshTokenStore } from "./desktop";
 import { asNobody } from "./end-session";
@@ -26,6 +27,7 @@ export const api: Api = createApi({
   refreshTokenStore,
   fetch: (input, init) => globalThis.fetch(input, { ...init, credentials: "omit" }),
   language: () => i18n.language,
+  clock: serverClock,
   versionGate: asNobody.versionGate,
 });
 
