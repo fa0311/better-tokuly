@@ -1148,7 +1148,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   it (`patches/sonner@*.patch`).
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
-  its own. On the web one that is leaving takes no press but its button's: it would be gone before the finger is up. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
+  its own. On the web one that is leaving takes no press but its button's: it would be gone before the finger is up. One that is pressed
+  already stays as it is, whoever sends it away, until the press is over (the patch of `sonner`). So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
   app: `useGivesTapsOn` of the web's `Toaster`, and the area the app's toasts are laid out in
   (`apps/mobile/modules/tokuly-toast-area`; Android).
   On a phone's web they stand at the bottom, away from what a page begins with; where they or a celebration's card hang
