@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiFields } from "../emoji-form";
@@ -123,7 +123,7 @@ export function EmojiEditDialog({
           code: shortcode(saved?.emoji?.name ?? value.name),
         }),
       );
-      onOpenChange(false);
+      if (!current || savedWhole(formApi, value)) onOpenChange(false);
       await refresh();
     },
   });

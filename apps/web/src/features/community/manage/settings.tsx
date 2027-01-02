@@ -3,14 +3,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import {
-  type CommunityDraft,
   can,
   communityKeys,
   draftChanges,
   draftOf,
   dropClosedCommunity,
   FIELD_OF_REASON,
-  keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
@@ -21,7 +19,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { goesOn, refuseFields, useAppForm } from "#/components/ui/form";
 import { Notice } from "#/components/ui/notice";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -52,11 +50,8 @@ export function SettingsSection({ community: c }: { community: community.Communi
         storeCommunity(queryClient, next);
         void queryClient.invalidateQueries({ queryKey: communityKeys.my });
         const saved = draftOf(next);
-        const typed = keepTyped(value, formApi.state.values, saved);
         setBefore(saved);
-        formApi.reset(saved);
-        for (const field of Object.keys(typed) as (keyof CommunityDraft)[])
-          if (typed[field] !== saved[field]) formApi.setFieldValue(field, typed[field]);
+        goesOn(formApi, value, saved);
         say(COMMUNITY_ANSWERS, "saved");
         // A new handle is a new address.
         if (next.handle !== c.handle)

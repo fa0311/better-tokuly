@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { common, live, type video } from "@tokuly/api";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { formatClock } from "@tokuly/core/format";
@@ -7,6 +8,7 @@ import {
   STREAM_CATEGORIES,
   type StageEdits,
   type StreamForm,
+  settledEdits,
 } from "@tokuly/core/live";
 import { combine, formatDay, timeOf, ymd } from "@tokuly/core/plans";
 import { type ReactNode, useState } from "react";
@@ -46,30 +48,29 @@ interface StageSheetProps {
 /** Changes made in a sheet count once its button is pressed; closed over them, it asks. */
 function useSheetEdits({ visible, onClose, form, onDone }: Omit<StageSheetProps, "stream">) {
   const [edits, setEdits] = useState<StageEdits>({});
-  const [busy, setBusy] = useState(false);
   const [was, setWas] = useState(visible);
   if (was !== visible) {
     setWas(visible);
     // Emptied as it opens, so that it does not change while it slides away.
     if (visible) setEdits({});
   }
+  const done = useMutation({
+    mutationFn: (sent: StageEdits) => onDone(sent),
+    // `edits` are those of now: what was changed while it was being saved stays, for another save.
+    onSuccess: (_, sent) => {
+      const left = settledEdits(edits, sent);
+      if (Object.keys(left).length === 0) onClose();
+      else setEdits(left);
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
+  });
   return {
     edits,
     changed: Object.keys(edits).length > 0,
     draft: editedForm(form, edits),
     set: (patch: StageEdits) => setEdits((current) => editStage(form, current, patch)),
-    busy,
-    done: async () => {
-      setBusy(true);
-      try {
-        await onDone(edits);
-        onClose();
-      } catch (error) {
-        toast.error(errorMessage(error, { namespace: "live" }));
-      } finally {
-        setBusy(false);
-      }
-    },
+    busy: done.isPending,
+    done: () => done.mutate(edits),
   };
 }
 

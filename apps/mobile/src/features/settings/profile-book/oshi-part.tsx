@@ -13,7 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { goesOn, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
@@ -76,7 +76,7 @@ export function OshiPart({ extras }: PartProps) {
           },
           { oshi: value.audience },
         );
-        if (stored) formApi.reset(valuesOf(stored));
+        if (stored) goesOn(formApi, value, valuesOf(stored));
       } catch (error) {
         showRefusal(formApi, error, {}, NS);
       }

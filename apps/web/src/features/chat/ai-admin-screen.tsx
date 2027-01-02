@@ -12,7 +12,7 @@ import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { goesOn, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -133,7 +133,12 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
           API_KEY_INVALID: "newKey",
         });
       }
-      formApi.reset({ ...value, newKey: "", clearKey: false }, { keepDefaultValues: true });
+      goesOn(
+        formApi,
+        value,
+        { ...value, newKey: "", clearKey: false },
+        { keepDefaultValues: true },
+      );
     },
   });
   const enabled = useStore(form.store, (state) => state.values.enabled);

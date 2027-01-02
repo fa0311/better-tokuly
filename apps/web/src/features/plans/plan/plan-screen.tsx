@@ -52,7 +52,13 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { oweFocus } from "#/components/ui/focus-place";
-import { refuseFields, showRefusal, useAppForm } from "#/components/ui/form";
+import {
+  changedFrom,
+  refuseFields,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+} from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { IconTile } from "#/components/ui/icon-tile";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -601,9 +607,11 @@ function PlanEditDialog({
         await answerPlan(
           queryClient,
           plan.id,
-          planClient().updatePlan(toUpdateRequest(plan.id, before, value, planTimeZone())),
+          planClient().updatePlan(
+            toUpdateRequest(plan.id, changedFrom(formApi, before), value, planTimeZone()),
+          ),
         );
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
         say(PLANS_ANSWERS, "plan.saved");
       } catch (error) {
         const text = refuseFields(formApi, error, PLAN_FIELD_OF_REASON, "plans");

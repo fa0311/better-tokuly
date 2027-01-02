@@ -5,7 +5,6 @@ import {
   AUTO_HIDE_REPORTS,
   channelChanges,
   draftChanges,
-  keepTyped,
   loggedContent,
   offeredWith,
 } from "./manage";
@@ -46,18 +45,6 @@ describe("a save of a community's settings", () => {
     expect(sent(draftChanges(before, asks))).toEqual({ joinQuestions: { values: questions } });
     const open = { ...asks, visibility: PUBLIC };
     expect(sent(draftChanges(before, open))).toEqual({ visibility: PUBLIC });
-  });
-});
-
-it("keeps what was typed after a save was sent, and takes the rest as stored", () => {
-  const was = draftOf(neko);
-  const asked = { ...was, name: "いぬ部", icon: { assetId: "a", preview: "" } };
-  const stored = { ...was, name: "いぬ部", tags: "#elsewhere" };
-  expect(keepTyped(asked, asked, stored)).toEqual(stored);
-  expect(keepTyped(asked, { ...asked, description: "わん", rules: [] }, stored)).toEqual({
-    ...stored,
-    description: "わん",
-    rules: [],
   });
 });
 

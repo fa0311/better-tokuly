@@ -56,22 +56,6 @@ export function draftChanges(before: CommunityDraft, after: CommunityDraft) {
   };
 }
 
-/**
- * The settings form after a save: the community as stored (`saved`), with whatever was changed
- * since the save was sent (`sent`) left as it is typed now.
- */
-export function keepTyped(
-  sent: CommunityDraft,
-  now: CommunityDraft,
-  saved: CommunityDraft,
-): CommunityDraft {
-  const typed = Object.entries(now).filter(
-    ([field, value]) =>
-      JSON.stringify(value) !== JSON.stringify(sent[field as keyof CommunityDraft]),
-  );
-  return { ...saved, ...Object.fromEntries(typed) };
-}
-
 type ChannelFields = Pick<
   community.Channel,
   "name" | "description" | "emoji" | "posting" | "anonymous"

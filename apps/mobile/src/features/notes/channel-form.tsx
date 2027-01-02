@@ -16,7 +16,14 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ColorSwatches } from "#/components/color-swatches";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  isUnsaved,
+  SentFields,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { useWrite } from "#/features/session/use-write";
@@ -57,7 +64,6 @@ export function ChannelForm({
       if (!saved) return;
       storeChannel(queryClient, saved);
       say(NOTES_ANSWERS, channel ? "channels:form.saved" : "channels:form.created");
-      guard.leave(() => onSaved(saved));
     },
   });
   const form = useAppForm({
@@ -68,20 +74,22 @@ export function ChannelForm({
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.send({
+        const answer = await save.send({
           name: value.name.trim(),
           description: value.description.trim(),
           color: value.color,
           // What is sent is the whole channel: a banner left alone is sent as it is.
           bannerAssetId: banner.assetId ?? channel?.banner?.assetId ?? "",
         });
+        const saved = answer?.channel;
+        if (saved && (!channel || savedWhole(formApi, value))) guard.leave(() => onSaved(saved));
       } catch (error) {
         showRefusal(formApi, error, NAMED_FIELD_OF_REASON, NS);
       }
     },
   });
   const { submitting } = useSubmitting(form);
-  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const changed = useStore(form.store, () => isUnsaved(form));
   const guard = useUnsavedGuard(changed || banner !== opened);
   return (
     <>

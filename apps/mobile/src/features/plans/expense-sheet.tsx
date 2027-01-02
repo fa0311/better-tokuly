@@ -28,7 +28,7 @@ import { Check } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
-import { reasonOf, showRefusal, useAppForm } from "#/components/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
 import { RemoveButton } from "#/components/remove-button";
@@ -122,14 +122,14 @@ function ExpenseForm({
       if (!response) return;
       refresh();
       say(PLANS_ANSWERS, expense ? "split.saved" : "split.added");
-      onDone();
     },
   });
   const form = useAppForm({
     defaultValues: expenseDraft(plan, expense, myId),
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (!expense || savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, EXPENSE_FIELD_OF_REASON, "plans");
       }

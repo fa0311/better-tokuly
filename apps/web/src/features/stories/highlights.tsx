@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held, usePlace } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -214,7 +214,7 @@ export function HighlightEditor({
         await rereadHighlights(queryClient);
         say(STORIES_ANSWERS, highlight ? "highlights.saved" : "highlights.created");
         await onSaved?.();
-        onClose();
+        if (!highlight || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, HIGHLIGHT_FIELD_OF_REASON, "stories");
       }

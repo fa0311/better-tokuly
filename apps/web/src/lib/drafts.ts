@@ -114,6 +114,15 @@ export function saveDraft(
   draftsChanged();
 }
 
+/** Takes the draft under `key` away if it still says `text`: words typed since stay. */
+export function dropDraft(userId: string | undefined, key: string, text: string): void {
+  if (!userId) return;
+  const kept = staysInMemory(key)
+    ? inMemory.get(memoryKey(userId, key))
+    : readAll(userId)[key]?.text;
+  if (kept?.trim() === text.trim()) saveDraft(userId, key, "");
+}
+
 function keep(userId: string, key: string, text: string, set?: unknown): void {
   if (staysInMemory(key)) {
     if (text.trim()) inMemory.set(memoryKey(userId, key), text);

@@ -8,6 +8,7 @@ import {
   asPressed,
   FORM_OPTIONS,
   isBroken,
+  isUnsaved,
   refusals,
   shownProblem,
   submitOnce,
@@ -69,12 +70,22 @@ import { NeedsScript } from "./needs-script";
  * first field that is wrong, and one press is one submit.
  *
  * A form in a dialog is a `FormDialog` (`./form-dialog`). `onSubmit` catches what the server says
- * and gives it to `showRefusal`, which puts it under its field or says it in a toast.
+ * and gives it to `showRefusal`, which puts it under its field or says it in a toast. A form that changes
+ * something closes only if `savedWhole` says so, and one that stays goes on with `goesOn`: what was typed
+ * while it was being saved is never thrown away.
  */
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
-export { reasonOf, refuseField } from "@tokuly/core/form";
+export {
+  changedFrom,
+  goesOn,
+  isUnsaved,
+  opensAgain,
+  reasonOf,
+  refuseField,
+  savedWhole,
+} from "@tokuly/core/form";
 
 /** The i18n namespace a form's reasons are looked up in first (`errors.<REASON>` there). */
 type Namespaced = { namespace?: string };
@@ -460,11 +471,11 @@ function FormError({ error, "data-testid": testId }: { error: ReactNode; "data-t
 
 /**
  * In a form whose dialog or sheet would lose what is chosen in it: it asks before it closes over any field that
- * differs from what the form was opened with, a choice as well as words.
+ * differs from what the form was opened or last saved with, a choice as well as words.
  */
 function UnsentFields() {
   const form = useFormContext();
-  return <UnsentChoices changed={useStore(form.store, (state) => !state.isDefaultValue)} />;
+  return <UnsentChoices changed={useStore(form.store, () => isUnsaved(form))} />;
 }
 
 const hook = createFormHook({

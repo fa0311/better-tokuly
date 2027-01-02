@@ -5,7 +5,7 @@ import type { notes } from "@tokuly/api";
 import { charCount, listKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { listDescriptionRule, listNameRule, NAMED_FIELD_OF_REASON } from "@tokuly/core/notes/rules";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { say } from "#/lib/say";
@@ -49,7 +49,7 @@ export function ListEditor({
         // Going public can drop members; the timeline follows.
         if (list && list.public !== saved?.public) await resetListTimeline(queryClient, list.id);
         say(NOTES_ANSWERS, list ? "notelists:toast.listSaved" : "notelists:toast.listCreated");
-        onOpenChange(false);
+        if (!list || savedWhole(formApi, value)) onOpenChange(false);
         if (list || !saved) return;
         if (onMade) onMade(saved);
         else void navigate({ to: "/notes/lists/$listId", params: { listId: saved.id } });

@@ -22,7 +22,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
-import { showRefusal, useAppForm } from "#/components/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
@@ -141,7 +141,10 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
       asAccount(async ({ api }) => {
         const service = api.service(video.ChannelService);
         if (summary)
-          return service.updateChannel({ channelId: summary.id, ...changesOf(before, draft) });
+          return service.updateChannel({
+            channelId: summary.id,
+            ...changesOf(changedFrom(form, before), draft),
+          });
         return service.createChannel({
           name: draft.name.trim(),
           handle: draft.handle,
@@ -166,21 +169,21 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
       }
       say(VIDEO_ANSWERS, summary ? "studio.channel.saved" : "studio.channel.created");
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-      setDone(true);
     },
   });
   const form = useAppForm({
     defaultValues: before,
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (!summary || savedWhole(formApi, value)) setDone(true);
       } catch (error) {
         showRefusal(formApi, error, CHANNEL_FIELD_OF_REASON, "video");
       }
     },
   });
   const [dirty, uploading] = useStore(form.store, ({ values }) => [
-    Object.keys(changesOf(before, values)).length > 0,
+    Object.keys(changesOf(changedFrom(form, before), values)).length > 0,
     Boolean(values.icon.uploading || values.banner.uploading),
   ]);
   const art = (slot: "icon" | "banner") => ({

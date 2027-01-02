@@ -110,12 +110,15 @@ export function Composer({
   // Nothing of a secret talk goes to the AI, and its files are encrypted here first.
   const secret = isSecret(conversation);
   const takesMiniApps = !limited && !secret;
+  /** What the message that is edited says since its change was saved, where more was typed meanwhile. */
+  const [changedTo, setChangedTo] = useState<{ message: chat.Message; text: string }>();
+  const before = changedTo && changedTo.message === editing ? changedTo.text : editing?.text;
   // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
   const field = useComposerField({
     draft: editing
       ? draftKey.message(editing, isSecret(conversation))
       : draftKey.talk(conversation.id, isSecret(conversation)),
-    initial: editing?.text,
+    initial: before,
     completes: {
       mentions: group ? (anonymous ? "names" : "handles") : undefined,
       commands: takesMiniApps && !editing,
@@ -302,7 +305,7 @@ export function Composer({
     onSent();
   };
 
-  const edited = editing !== undefined && trimmed !== editing.text.trim();
+  const edited = editing !== undefined && trimmed !== before?.trim();
   /** The message has its new words, or keeps its old ones: nothing is left of the change. */
   const endEdit = () => {
     field.put("");
@@ -319,7 +322,9 @@ export function Composer({
       setSaving(true);
       try {
         await actions.edit(editing, trimmed);
-        endEdit();
+        setChangedTo({ message: editing, text: trimmed });
+        // What was typed meanwhile stays, for another change of it.
+        if (field.saved()) endEdit();
       } catch (error) {
         toast.error(errorMessage(error));
       } finally {

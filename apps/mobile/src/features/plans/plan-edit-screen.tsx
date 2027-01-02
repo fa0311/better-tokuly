@@ -7,7 +7,7 @@ import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { showRefusal, useAppForm } from "#/components/form";
+import { changedFrom, isUnsaved, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { say } from "#/lib/say";
@@ -40,26 +40,26 @@ function EditForm({ plan }: { plan: plans.Plan }) {
         answerPlan(
           queryClient,
           plan.id,
-          service.updatePlan(toUpdateRequest(plan.id, before, value, zone)),
+          service.updatePlan(toUpdateRequest(plan.id, changedFrom(form, before), value, zone)),
         ),
       ),
     onSuccess: (response) => {
       if (!response) return;
       say(PLANS_ANSWERS, "plan.saved");
-      guard.leave(() => router.back());
     },
   });
   const form = useAppForm({
     defaultValues: before,
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (savedWhole(formApi, value)) guard.leave(() => router.back());
       } catch (error) {
         showRefusal(formApi, error, PLAN_FIELD_OF_REASON, "plans");
       }
     },
   });
-  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(form.store, () => isUnsaved(form)));
 
   return (
     <Page testID="plan-edit">

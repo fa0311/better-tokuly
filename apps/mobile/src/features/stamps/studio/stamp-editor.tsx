@@ -10,7 +10,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -65,9 +65,9 @@ export function StampEditor({
         const saved = await write((account) =>
           account.api
             .service(stamp.StampStudioService)
-            .updateStamp({ stampId, ...stampTextChanges(opened, value) }),
+            .updateStamp({ stampId, ...stampTextChanges(changedFrom(formApi, opened), value) }),
         );
-        onClose();
+        if (!saved || savedWhole(formApi, value)) onClose();
         if (!saved) return;
         // The answer carries only the stamp: its pack is read again.
         void packChanged(queryClient, undefined);
@@ -80,7 +80,7 @@ export function StampEditor({
   const { submitting } = useSubmitting(form);
   const typed = useStore(
     form.store,
-    (state) => Object.keys(stampTextChanges(opened, state.values)).length > 0,
+    (state) => Object.keys(stampTextChanges(changedFrom(form, opened), state.values)).length > 0,
   );
   const changed =
     (said: "toast.coverSet" | "toast.stampRemoved", close: boolean) =>

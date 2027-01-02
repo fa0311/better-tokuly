@@ -85,6 +85,11 @@ export function saveDraft(key: string, text: string, noteChoices?: NoteChoices):
   timer ??= setTimeout(write, WRITE_AFTER_MS);
 }
 
+/** Takes the draft under `key` away if it still says `text`, whoever shows it by now: words typed since stay. */
+export function dropDraft(key: string, text: string): void {
+  if (useDrafts.getState().texts[key]?.trim() === text.trim()) saveDraft(key, "");
+}
+
 /**
  * Called where the app learns that something is gone for good, not only out of public view: takes away
  * what was being written to it, as nobody could open it to find the words.
@@ -123,6 +128,7 @@ export function useDraft(key: string | undefined, restore?: (text: string) => vo
     kept: key !== undefined,
     /** The words kept as they are now, empty when there are none; a field starts from them. */
     text: useDrafts(({ texts }) => (key === undefined ? "" : (texts[key] ?? ""))),
+    drop: (text: string) => key !== undefined && dropDraft(key, text),
     save: (text: string) => key !== undefined && saveDraft(key, text),
   };
 }

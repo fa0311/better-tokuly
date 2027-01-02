@@ -18,7 +18,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog, StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -85,7 +85,7 @@ export function SubjectsDialog({
           ? void (await timetableClient().updateSubject({ subjectId: value.id, ...value }))
           : (await timetableClient().createSubject(value)).subject;
         changed();
-        setDraft(undefined);
+        if (!value.id || savedWhole(formApi, value)) setDraft(undefined);
         if (created) onCreated?.(created);
         if (created && startNew) onOpenChange(false);
       } catch (error) {

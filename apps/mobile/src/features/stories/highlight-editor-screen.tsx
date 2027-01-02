@@ -15,7 +15,15 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  isUnsaved,
+  reasonOf,
+  SentFields,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { FlashList, type FlashListRef } from "#/components/list";
@@ -86,14 +94,14 @@ export function HighlightEditorScreen({
         if (!done) return;
         await rereadHighlights(queryClient);
         say(STORIES_ANSWERS, highlightId ? "highlights.saved" : "highlights.created");
-        guard.leave(() => router.back());
+        if (!highlightId || savedWhole(formApi, value)) guard.leave(() => router.back());
       } catch (error) {
         showRefusal(formApi, error, HIGHLIGHT_FIELD_OF_REASON, "stories");
       }
     },
   });
   const { submitting } = useSubmitting(form);
-  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const changed = useStore(form.store, () => isUnsaved(form));
   const guard = useUnsavedGuard(changed || selected.join() !== (opened ?? []).join());
 
   const toggle = (id: string) => {

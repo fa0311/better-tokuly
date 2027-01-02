@@ -11,7 +11,7 @@ import { Check, ImagePlus, X } from "lucide-react";
 import { OwnPicture } from "#/components/being-checked";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
@@ -67,7 +67,7 @@ export function ChannelForm({
         const saved = response.channel!;
         storeChannel(queryClient, saved);
         say(NOTES_ANSWERS, channel ? "channels:form.saved" : "channels:form.created");
-        onSaved(saved);
+        if (!channel || savedWhole(formApi, value)) onSaved(saved);
       } catch (error) {
         showRefusal(formApi, error, NAMED_FIELD_OF_REASON, "channels");
       }

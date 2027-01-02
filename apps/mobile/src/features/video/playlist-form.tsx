@@ -11,7 +11,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
@@ -68,7 +68,6 @@ export function PlaylistForm({
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
       if (saving) say(VIDEO_ANSWERS, "save.added", { name: saved?.title ?? "" });
       else say(VIDEO_ANSWERS, playlist ? "playlist.toast.saved" : "playlist.toast.created");
-      onClose();
       if (saved) onSaved?.(saved);
     },
   });
@@ -81,12 +80,13 @@ export function PlaylistForm({
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.send({
+        const sent = await save.send({
           title: value.title.trim(),
           description: value.description.trim(),
           visibility: value.visibility,
           channelId: value.channelId === PERSONAL ? "" : value.channelId,
         });
+        if (sent && (!playlist || savedWhole(formApi, value))) onClose();
       } catch (error) {
         showRefusal(
           formApi,

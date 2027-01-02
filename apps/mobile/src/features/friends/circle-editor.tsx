@@ -13,7 +13,7 @@ import { Check, SmilePlus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
@@ -66,8 +66,9 @@ function EditorForm({
       emoji: circle?.emoji ?? "",
       color: (circle?.color || social.CircleColor.BRAND) as social.CircleColor,
     },
-    onSubmit: async ({ value: { name: typed, emoji, color }, formApi }) => {
-      const name = typed.trim();
+    onSubmit: async ({ value, formApi }) => {
+      const { emoji, color } = value;
+      const name = value.name.trim();
       try {
         const answer = await asAccount(async (account) => {
           const client = account.api.service(social.CircleService);
@@ -78,7 +79,7 @@ function EditorForm({
         });
         if (!answer) return;
         say(FRIENDS_ANSWERS, circle ? "circles:toast.saved" : "circles:toast.created");
-        onDone();
+        if (!circle || savedWhole(formApi, value)) onDone();
         if (answer.circle) onSaved?.(answer.circle);
         void queryClient.invalidateQueries({ queryKey: circleKeys.all });
       } catch (error) {

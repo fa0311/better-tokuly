@@ -14,13 +14,13 @@ import { Sticker } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { OwnPicture } from "#/components/being-checked";
+import { useComposerField } from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
-import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
 import {
@@ -44,8 +44,11 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const queryClient = useQueryClient();
   const existing = question.answer;
   // An answer not sent yet is kept; one that is there already is only changed.
-  const draft = useDraft(existing ? undefined : draftKey.answer(question.id));
-  const [text, setText] = useState(existing?.text ?? draft.text);
+  const field = useComposerField({
+    draft: existing ? undefined : draftKey.answer(question.id),
+    initial: existing?.text,
+  });
+  const { text } = field;
   const [audience, setAudience] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
   const [stamp, setStamp] = useState<common.StampRef | undefined>(existing?.stamp);
   // The picture already on the answer stays until it is taken out or replaced.
@@ -56,38 +59,44 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const length = charCount(text.trim());
   const hasContent = length > 0 || Boolean(stamp) || keepImage || Boolean(image.assetId);
 
-  const submit = useMutation({
-    mutationFn: async () => {
-      const body = {
-        questionId: question.id,
-        text: text.trim(),
-        stampId: stamp?.id ?? "",
-        audience,
-      };
-      if (!existing)
-        return (
-          await boxClient().answerQuestion({
-            ...body,
-            imageAssetId: image.assetId ?? "",
-            onMap: map.onMap,
-          })
-        ).question!;
+  const send = async () => {
+    const body = {
+      questionId: question.id,
+      text: text.trim(),
+      stampId: stamp?.id ?? "",
+      audience,
+    };
+    if (!existing)
       return (
-        await boxClient().updateAnswer({
+        await boxClient().answerQuestion({
           ...body,
-          imageAssetId: editedPicture(
-            existing.image?.assetId,
-            image.assetId ?? (keepImage ? existing.image?.assetId : undefined),
-          ),
+          imageAssetId: image.assetId ?? "",
+          onMap: map.onMap,
         })
       ).question!;
+    return (
+      await boxClient().updateAnswer({
+        ...body,
+        imageAssetId: editedPicture(
+          existing.image?.assetId,
+          image.assetId ?? (keepImage ? existing.image?.assetId : undefined),
+        ),
+      })
+    ).question!;
+  };
+  const submit = useMutation({
+    mutationFn: async () => {
+      const answered = await send();
+      if (!existing) field.put("");
+      // Here, where the words are still those that were sent.
+      return { answered, closes: !existing || field.saved() };
     },
-    onSuccess: (answered) => {
-      draft.save("");
+    onSuccess: ({ answered, closes }) => {
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
       say(ASK_ANSWERS, existing ? "answer.saved" : "answer.done");
-      onClose();
+      // What is changed while it is being saved stays, for another save.
+      if (closes) onClose();
     },
     onError: toastError,
   });
@@ -121,12 +130,10 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
 
         <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
           <textarea
+            ref={field.input}
             value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              draft.save(event.target.value);
-            }}
-            data-kept={draft.kept ? "" : undefined}
+            onChange={(event) => field.typed(event.target.value, event.target.selectionStart)}
+            data-kept={field.kept ? "" : undefined}
             placeholder={t("answer.placeholder")}
             aria-label={t("answer.placeholder")}
             rows={4}

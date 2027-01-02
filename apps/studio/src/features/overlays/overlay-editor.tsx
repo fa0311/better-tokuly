@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { liveKeys, overlayKindKey, overlaySettings } from "@tokuly/core/live";
 import { RefreshCw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
@@ -39,12 +39,15 @@ export function OverlayEditor({
   const [customCss, setCustomCss] = useState(overlay.customCss);
   const [settings, setSettings] = useState(() => overlaySettings(overlay));
   const [dirty, setDirty] = useState(false);
+  /** How often it was changed: an answer to a save is about what was there when it was sent. */
+  const changes = useRef(0);
   const [deleting, setDeleting] = useState(false);
   const [rotating, setRotating] = useState(false);
   const edit =
     <T,>(setter: (value: T) => void) =>
     (value: T) => {
       setter(value);
+      changes.current += 1;
       setDirty(true);
     };
   const kindKey = overlayKindKey(overlay.kind);
@@ -66,9 +69,10 @@ export function OverlayEditor({
         settings,
         resetGoal,
       }),
-    onSuccess: (response, resetGoal) => {
+    onMutate: () => changes.current,
+    onSuccess: (response, resetGoal, sentAt) => {
       store(response.overlay);
-      setDirty(false);
+      if (changes.current === sentAt) setDirty(false);
       toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
     },
     onError: fail,

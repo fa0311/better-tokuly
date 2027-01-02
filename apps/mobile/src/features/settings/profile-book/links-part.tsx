@@ -9,7 +9,14 @@ import { BadgeCheck, Plus, RefreshCw, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  goesOn,
+  reasonOf,
+  SentFields,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
@@ -50,7 +57,7 @@ export function LinksPart({ extras }: PartProps) {
           },
           { links: value.audience },
         );
-        if (stored) formApi.reset(valuesOf(stored));
+        if (stored) goesOn(formApi, value, valuesOf(stored));
       } catch (error) {
         showRefusal(formApi, error, {}, NS);
       }

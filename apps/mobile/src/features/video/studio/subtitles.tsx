@@ -24,7 +24,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { showRefusal, useAppForm } from "#/components/form";
+import { changedFrom, isUnsaved, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal, ModalClose, useScreenInsets } from "#/components/full-screen-modal";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
@@ -211,14 +211,14 @@ function SubtitleForm({
     enabled: Boolean(track),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const saved = stored.data ?? "";
+  const opened = {
+    language: track?.language ?? firstFree,
+    label: track?.label ?? "",
+    isDefault: track?.isDefault ?? usedLanguages.size === 0,
+    content: stored.data ?? "",
+  };
   const form = useAppForm({
-    defaultValues: {
-      language: track?.language ?? firstFree,
-      label: track?.label ?? "",
-      isDefault: track?.isDefault ?? usedLanguages.size === 0,
-      content: saved,
-    },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       const { language, isDefault, content } = value;
       const fields = {
@@ -233,20 +233,21 @@ function SubtitleForm({
             ? videoClient().updateSubtitle({
                 subtitleId: track.id,
                 ...fields,
-                source: content === saved ? { case: undefined } : source,
+                source:
+                  content === changedFrom(formApi, opened).content ? { case: undefined } : source,
               })
             : videoClient().addSubtitle({ videoId, ...fields, source }),
         );
         if (!done) return;
         say(VIDEO_ANSWERS, track ? "studio.subtitles.saved" : "studio.subtitles.added");
-        onDone();
+        if (!track || savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, SUBTITLE_FIELD_OF_REASON, "video");
       }
     },
   });
   const { language, content } = useStore(form.store, (state) => state.values);
-  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const changed = useStore(form.store, () => isUnsaved(form));
   const sending = useStore(form.store, (state) => state.isSubmitting);
 
   const choose = async () => {

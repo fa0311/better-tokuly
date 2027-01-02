@@ -56,7 +56,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
 import { oweFocus } from "#/components/ui/focus-place";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { IconTile } from "#/components/ui/icon-tile";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -944,8 +944,12 @@ function EditPollDialog({
             removeSlotIds: value.removeIds,
           }),
         );
-        onOpenChange(false);
         say(PLANS_ANSWERS, "poll.saved");
+        if (savedWhole(formApi, value)) return onOpenChange(false);
+        // The candidates that were added and taken out are the poll's own by now.
+        const since = (now: string[], sent: string[]) => now.filter((each) => !sent.includes(each));
+        formApi.setFieldValue("addDays", (now) => since(now, value.addDays));
+        formApi.setFieldValue("removeIds", (now) => since(now, value.removeIds));
       } catch (error) {
         showRefusal(formApi, error, POLL_EDIT_FIELD_OF_REASON, "plans");
       }

@@ -22,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { goesOn, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useUnsavedForm } from "#/components/leave-guard";
@@ -57,7 +57,7 @@ export function CardsPart({ extras }: PartProps) {
     onSubmit: async ({ value, formApi }) => {
       try {
         const stored = await save({ qaCards: cardList(value.cards) });
-        if (stored) formApi.reset(valuesOf(stored));
+        if (stored) goesOn(formApi, value, valuesOf(stored));
       } catch (error) {
         showRefusal(formApi, error, {}, NS);
       }

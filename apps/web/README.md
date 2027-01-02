@@ -328,6 +328,8 @@ shows one whole.
 - **A refusal of the server goes under its field**: `showRefusal(formApi, error, { NAME_TOO_LONG: "name" }, namespace)`
   in `onSubmit`'s `catch`; what belongs to no field is a `FormError` over the button, rendered from the
   start and never by a condition, or a toast where the form closes at once. The form stays open with what was typed.
+- **A form that changes something closes with `if (savedWhole(formApi, value))`**, and one that stays goes on with
+  `goesOn`: what was typed while it was being saved stays (`isUnsaved` is what a question before leaving asks).
 - **In a dialog it is a `FormDialog`** (`components/ui/form-dialog.tsx`), inside `<form.AppForm>`.
 - The layer does the rest: when an error shows, Enter, one submit per press, the focus on the first wrong field.
 - The submit button stays on and says what is missing. It is off only where that is plain to see: a field that adds to

@@ -33,7 +33,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { notRead, Page, Section } from "#/components/page";
@@ -344,14 +344,13 @@ function EditForm({
     onSuccess: (response) => {
       if (!response) return;
       onSaved(response.item);
-      onDone();
     },
   });
   const form = useAppForm({
     defaultValues: { text: item.text },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value.text);
+        if ((await save.mutateAsync(value.text)) && savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
       }

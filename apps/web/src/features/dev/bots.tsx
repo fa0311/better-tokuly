@@ -14,7 +14,7 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
+import { goesOn, refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -256,7 +256,8 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
         store(response.bot);
         setAvatar(undefined);
         // As it was stored (it trims).
-        if (response.bot) formApi.reset(valuesOf(response.bot), { keepDefaultValues: true });
+        if (response.bot)
+          goesOn(formApi, value, valuesOf(response.bot), { keepDefaultValues: true });
         toast.success(t("bots.saved"));
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, "dev");

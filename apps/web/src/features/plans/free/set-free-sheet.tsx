@@ -20,7 +20,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage, FieldRow } from "#/components/ui/field";
 import { FitText } from "#/components/ui/fit-text";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { opensAgain, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { PlainButton } from "#/components/ui/plain-button";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -116,7 +116,7 @@ export function SetFreeSheet({
           {},
           { detail: end ? { time: freeClock(i18n, end, planTimeZone(), Date.now()) } : false },
         );
-        onOpenChange(false);
+        if (savedWhole(formApi, value)) onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, FREE_FIELD_OF_REASON, "plans");
       }
@@ -133,6 +133,7 @@ export function SetFreeSheet({
     setRememberedIds(remembered.chosenIds);
     setMore(Boolean(current?.areaName || current?.area));
     setCustom(false);
+    opensAgain(form);
     form.reset(
       {
         ...EMPTY,

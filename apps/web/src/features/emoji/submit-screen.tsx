@@ -8,7 +8,7 @@ import { draftOf, EMOJI_FIELD_OF_REASON, EMPTY_DRAFT } from "@tokuly/core/emoji/
 import { BadgeCheck, Send } from "lucide-react";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { buttonLook } from "#/components/ui/button";
-import { showRefusal, useAppForm, useHeld } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm, useHeld } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -165,7 +165,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
       }
       say(EMOJI_ANSWERS, rejected ? "submissions.resubmitted" : "submissions.saved");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.all });
-      await navigate({ to: "/emoji/submissions" });
+      if (savedWhole(formApi, value)) await navigate({ to: "/emoji/submissions" });
     },
   });
 

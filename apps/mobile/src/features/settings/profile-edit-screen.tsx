@@ -20,7 +20,7 @@ import { Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnFace, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { showRefusal, useAppForm } from "#/components/form";
+import { goesOn, showRefusal, useAppForm } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, Page, Row, Section } from "#/components/page";
 import { Field } from "#/components/text-field";
@@ -259,15 +259,8 @@ function ProfileForm({ me }: { me: identity.Me }) {
       const response = await account.api.service(identity.AccountService).updateProfile(changes);
       return adopt(account, response.me) ? response.me : undefined;
     },
-    onSuccess: (saved, changes) => {
+    onSuccess: (saved) => {
       if (!saved) return;
-      // Show what the server stored (it trims); the form starts clean from there.
-      form.reset({
-        displayName: saved.user?.displayName ?? "",
-        handle: saved.user?.handle ?? "",
-        bio: saved.bio,
-        schoolName: changes.schoolName ?? savedSchool,
-      });
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
       say(SETTINGS_ANSWERS, "profile.saved");
     },
@@ -284,7 +277,16 @@ function ProfileForm({ me }: { me: identity.Me }) {
       // The school counts as changed only once edited: it may have arrived after the form was touched.
       const schoolEdited = formApi.getFieldMeta("schoolName")?.isDirty === true;
       try {
-        await save.mutateAsync(profileChanges(value, me, savedSchool, schoolEdited));
+        const changes = profileChanges(value, me, savedSchool, schoolEdited);
+        const saved = await save.mutateAsync(changes);
+        // Show what the server stored (it trims); the form goes on from there.
+        if (saved)
+          goesOn(formApi, value, {
+            displayName: saved.user?.displayName ?? "",
+            handle: saved.user?.handle ?? "",
+            bio: saved.bio,
+            schoolName: changes.schoolName ?? savedSchool,
+          });
       } catch (error) {
         showRefusal(formApi, error, PROFILE_FIELD_OF_REASON, "settings");
       }

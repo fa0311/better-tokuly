@@ -16,7 +16,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { FieldRow, TextField } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -89,10 +89,10 @@ function StatusDialog({
     adoptMe({ ...me, status: response.status });
     void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
     say(SETTINGS_ANSWERS, emoji || text ? "profile.status.saved" : "profile.status.cleared");
-    onClose();
   };
   const clear = useMutation({
     mutationFn: () => send("", "", 0),
+    onSuccess: onClose,
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
   const form = useAppForm({
@@ -104,6 +104,7 @@ function StatusDialog({
     onSubmit: async ({ value, formApi }) => {
       try {
         await send(lastTwoEmoji(value.emoji), value.text.trim(), statusSeconds(value.duration));
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, { STATUS_INVALID: "text" }, "settings");
       }

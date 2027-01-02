@@ -11,7 +11,7 @@ import {
 } from "@tokuly/core/friends/rules";
 import { Check, SmilePlus, X } from "lucide-react";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { EmojiPicker } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -44,8 +44,9 @@ export function CircleEditor({
       emoji: circle?.emoji ?? "",
       color: (circle?.color || social.CircleColor.BRAND) as social.CircleColor,
     },
-    onSubmit: async ({ value: { name: typed, emoji, color }, formApi }) => {
-      const name = typed.trim();
+    onSubmit: async ({ value, formApi }) => {
+      const { emoji, color } = value;
+      const name = value.name.trim();
       try {
         const { circle: saved } = circle
           ? await circleClient().updateCircle(
@@ -53,7 +54,7 @@ export function CircleEditor({
             )
           : await circleClient().createCircle({ name, emoji, color });
         say(FRIENDS_ANSWERS, circle ? "circles:toast.saved" : "circles:toast.created");
-        onOpenChange(false);
+        if (!circle || savedWhole(formApi, value)) onOpenChange(false);
         if (saved) onSaved?.(saved);
         void queryClient.invalidateQueries({ queryKey: circleKeys.all });
       } catch (error) {

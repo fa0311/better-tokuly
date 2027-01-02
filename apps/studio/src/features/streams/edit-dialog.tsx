@@ -6,6 +6,7 @@ import {
   editStage,
   type StageEdits,
   saveStage,
+  settledEdits,
   storeStream,
   streamForm,
   TITLE_LENGTH,
@@ -60,18 +61,23 @@ function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
   const zone = useAccountTimeZone();
   const upcoming = stream.summary?.status === StreamStatus.UPCOMING;
   const ended = stream.summary?.status === StreamStatus.ENDED;
-  const [before] = useState(() => streamForm(stream, zone));
+  const [before, setBefore] = useState(() => streamForm(stream, zone));
   const [edits, setEdits] = useState<StageEdits>({});
   const [uploading, setUploading] = useState(false);
   const form = editedForm(before, edits);
   const change = (patch: StageEdits) => setEdits((now) => editStage(before, now, patch));
   const ready = formReady(form) && !uploading;
   const save = useMutation({
-    mutationFn: () => saveStage(streamClient, chatClient, stream, before, edits, zone),
-    onSuccess: (saved) => {
+    mutationFn: (sent: StageEdits) =>
+      saveStage(streamClient, chatClient, stream, before, sent, zone),
+    onSuccess: (saved, sent) => {
       storeStream(queryClient, saved);
       toast.success(t("live:form.saved"));
-      onDone();
+      // `edits` are those of now: what was changed while it was being saved stays, for another save.
+      const left = settledEdits(edits, sent);
+      if (Object.keys(left).length === 0) return onDone();
+      setBefore(streamForm(saved, zone));
+      setEdits(left);
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -81,7 +87,7 @@ function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !save.isPending) save.mutate();
+        if (ready && !save.isPending) save.mutate(edits);
       }}
       data-testid="edit-stream"
     >

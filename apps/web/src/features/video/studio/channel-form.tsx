@@ -26,7 +26,7 @@ import { Block, Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow, TextField } from "#/components/ui/field";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -179,7 +179,8 @@ function ChannelForm({
           }
         }
         void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-        void guard.leave(() => navigate(afterChannelCreation(continuation ?? {})));
+        if (!channel || savedWhole(formApi, value))
+          void guard.leave(() => navigate(afterChannelCreation(continuation ?? {})));
       } catch (error) {
         const text = refuseFields(formApi, error, CHANNEL_FIELD_OF_REASON, "video");
         if (text) toast.error(text);

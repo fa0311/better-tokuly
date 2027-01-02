@@ -1,6 +1,6 @@
 import { create, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { editChanges, editRequest } from "./edit";
+import { editChanges, editOf, editRequest } from "./edit";
 
 const note = create(notes.NoteSchema, {
   id: "n1",
@@ -24,15 +24,17 @@ describe("editing a note", () => {
   });
 
   it("changes something only when the words or the warning do", () => {
-    expect(editChanges(note, { text: "おはよう", warning: "ネタバレ", adultsOnly: false })).toBe(
-      false,
-    );
-    expect(editChanges(note, { text: "おはよう！", warning: "ネタバレ", adultsOnly: false })).toBe(
+    expect(
+      editChanges(editOf(note), { text: "おはよう", warning: "ネタバレ", adultsOnly: false }),
+    ).toBe(false);
+    expect(
+      editChanges(editOf(note), { text: "おはよう！", warning: "ネタバレ", adultsOnly: false }),
+    ).toBe(true);
+    expect(
+      editChanges(editOf(note), { text: "おはよう", warning: "ネタバレ", adultsOnly: true }),
+    ).toBe(true);
+    expect(editChanges(editOf(note), { text: "おはよう", warning: "", adultsOnly: false })).toBe(
       true,
     );
-    expect(editChanges(note, { text: "おはよう", warning: "ネタバレ", adultsOnly: true })).toBe(
-      true,
-    );
-    expect(editChanges(note, { text: "おはよう", warning: "", adultsOnly: false })).toBe(true);
   });
 });

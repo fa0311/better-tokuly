@@ -23,7 +23,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { refuseFields, savedWhole, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
@@ -179,7 +179,7 @@ function PersonaDialog({
           }),
         );
         say(CHAT_ANSWERS, "anonymous.personaSaved");
-        onOpenChange(false);
+        if (savedWhole(formApi, value)) onOpenChange(false);
       } catch (refusal) {
         const error = refuseFields(formApi, refusal, PERSONA_FIELD_OF_REASON, "chat");
         if (error) toast.error(error);

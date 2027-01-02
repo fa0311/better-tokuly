@@ -39,7 +39,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
-import { showRefusal, useAppForm } from "#/components/form";
+import { isUnsaved, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useUnsavedGuard } from "#/components/leave-guard";
@@ -138,7 +138,6 @@ function PlaceEditor({
       if (!place) return;
       await queryClient.invalidateQueries({ queryKey: placeKeys.all });
       say(PLACES_ANSWERS, placeId ? "editor.updated" : "editor.created");
-      guard.leave(() => router.replace(`/places/${place.id}`));
     },
   });
 
@@ -146,13 +145,15 @@ function PlaceEditor({
     defaultValues: initial,
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        const place = await save.mutateAsync(value);
+        if (place && (!placeId || savedWhole(formApi, value)))
+          guard.leave(() => router.replace(`/places/${place.id}`));
       } catch (error) {
         showRefusal(formApi, error, PLACE_FIELD_OF_REASON, NS);
       }
     },
   });
-  const guard = useUnsavedGuard(useStore(editor.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(editor.store, () => isUnsaved(editor)));
   const form = useStore(editor.store, (state) => state.values);
   const set = (change: Partial<PlaceForm>) => {
     for (const [name, value] of Object.entries(change))

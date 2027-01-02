@@ -8,7 +8,7 @@ import { useLeaveGuard } from "#/components/leave-guard";
 import { PictureVeil, usePictureUploads } from "#/components/picture-upload";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { goesOn, showRefusal, useAppForm } from "#/components/ui/form";
 import { useAddMedia } from "#/features/media";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
@@ -51,7 +51,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
           text: value.text.trim(),
           photoAssetIds: assetIds,
         });
-        formApi.reset({ text: saved?.text ?? "" }, { keepDefaultValues: true });
+        goesOn(formApi, value, { text: saved?.text ?? "" }, { keepDefaultValues: true });
         await queryClient.invalidateQueries({ queryKey: historyKeys.all });
         say(HISTORY_ANSWERS, saved?.text || saved?.photos.length ? "memo.saved" : "memo.removed");
       } catch (error) {

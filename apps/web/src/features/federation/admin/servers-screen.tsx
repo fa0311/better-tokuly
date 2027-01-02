@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -283,7 +283,7 @@ function DecideDialog({
       toast.success(
         t("staff.saved", { host, policy: t(`staff.policies.${policyKey(value.policy)}`) }),
       );
-      onClose();
+      if (savedWhole(formApi, value)) onClose();
       await queryClient.invalidateQueries({ queryKey: KEY });
     },
   });

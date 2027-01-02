@@ -29,7 +29,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { reasonOf, showRefusal, useAppForm } from "#/components/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -210,14 +210,18 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
     onSuccess: (response) => {
       if (!response) return;
       say(PLANS_ANSWERS, "poll.saved");
-      onClose();
     },
   });
   const form = useAppForm({
     defaultValues: startsWith,
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (savedWhole(formApi, value)) return onClose();
+        // The candidates that were added and taken out are the poll's own by now.
+        const since = (now: string[], sent: string[]) => now.filter((each) => !sent.includes(each));
+        formApi.setFieldValue("added", (now) => since(now, value.added));
+        formApi.setFieldValue("removed", (now) => since(now, value.removed));
       } catch (error) {
         showRefusal(formApi, error, POLL_EDIT_FIELD_OF_REASON, "plans");
       }

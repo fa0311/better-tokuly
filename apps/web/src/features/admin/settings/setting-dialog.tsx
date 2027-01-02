@@ -5,7 +5,7 @@ import * as v from "valibot";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
-import { refuseField, useAppForm } from "#/components/ui/form";
+import { refuseField, savedWhole, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { SelectField } from "#/components/ui/select";
@@ -54,7 +54,6 @@ export function SettingDialog({
           ? t("settings.savedRestart")
           : t("settings.saved"),
     );
-    onOpenChange(false);
     void queryClient.invalidateQueries({ queryKey: settingsKey });
   };
   const refused = (error: unknown) => refuseField(form, "value", errorText(error));
@@ -64,10 +63,18 @@ export function SettingDialog({
         ? ""
         : (setting.consoleValue ?? setting.value ?? setting.defaultValue ?? ""),
     },
-    onSubmit: ({ value }) => send(value.value, false).catch(refused),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await send(value.value, false);
+        if (savedWhole(formApi, value)) onOpenChange(false);
+      } catch (error) {
+        refused(error);
+      }
+    },
   });
   const reset = useMutation({
     mutationFn: () => send(form.state.values.value, true),
+    onSuccess: () => onOpenChange(false),
     onError: refused,
   });
 

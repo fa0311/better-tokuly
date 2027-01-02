@@ -33,12 +33,16 @@ const ME = create(identity.MeSchema, {
   bio: "",
 });
 
+/** Holds the answers of `updateProfile` until it is settled. */
+let answered = Promise.resolve();
+
 function account() {
   const updates: unknown[] = [];
   const updateMe = jest.fn();
   const service = {
     updateProfile: async (request: Record<string, unknown>) => {
       updates.push(request);
+      await answered;
       return { me: { ...ME, user: { ...ME.user, ...request } } };
     },
   };
@@ -99,6 +103,25 @@ describe("profile settings", () => {
     expect(holds()).toBe(true);
     await fireEvent.press(screen.getByTestId("profile-save"));
     await waitFor(() => expect(holds()).toBe(false));
+  });
+
+  it("keep what is typed while they are being saved, for another save", async () => {
+    const main = await open();
+    const name = () => screen.getByTestId("profile-display-name");
+    await fireEvent.changeText(name(), "あおい🌸 ");
+    let answer = () => {};
+    answered = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await fireEvent.press(screen.getByTestId("profile-save"));
+    await waitFor(() => expect(main.updates).toHaveLength(1));
+    await fireEvent.changeText(screen.getByTestId("profile-bio"), "ねこ");
+    await act(async () => answer());
+    await waitFor(() => expect(main.updateMe).toHaveBeenCalled());
+    expect(screen.getByTestId("profile-bio")).toHaveDisplayValue("ねこ");
+    // What was not touched since is what the server stored.
+    expect(name()).toHaveDisplayValue("あおい🌸");
+    expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(true);
   });
 
   it("say a handle is taken, and keep it from being saved", async () => {

@@ -13,7 +13,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
@@ -84,7 +84,7 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
           title: value.title.trim(),
         });
         if (response.clip) storeClip(queryClient, response.clip);
-        setRenaming(false);
+        if (savedWhole(formApi, value)) setRenaming(false);
         say(LIVE_ANSWERS, "clip.renamed");
       } catch (error) {
         showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");

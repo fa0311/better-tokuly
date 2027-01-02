@@ -24,7 +24,7 @@ import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { changedFrom, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -220,26 +220,29 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
     start: toLocalInput(toDate(session.startedAt) ?? new Date(), zone),
     end: toLocalInput(toDate(session.endedAt) ?? new Date(), zone),
   };
+  const opened = { ...original, subjectId: session.subject?.id ?? "", memo: session.memo };
   const [deleting, setDeleting] = useState(false);
   const [cheersOpen, setCheersOpen] = useState(false);
   const timed = session.source !== school.SessionSource.MANUAL;
-  const done = () => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const done = (whole = true) => {
     refreshSchool(queryClient, "study");
-    onClose();
+    if (whole) onClose();
   };
   const form = useAppForm({
-    defaultValues: { ...original, subjectId: session.subject?.id ?? "", memo: session.memo },
+    defaultValues: opened,
     onSubmit: async ({ value, formApi }) => {
       try {
         const { start, end, subjectId, memo } = value;
         const startedAt = fromLocalInput(start, zone);
         const endedAt = fromLocalInput(end, zone);
+        const before = changedFrom(formApi, opened);
         await studyClient().updateStudySession({
           sessionId: session.id,
-          ...(subjectId !== (session.subject?.id ?? "") ? { subjectId } : {}),
-          ...(memo !== session.memo ? { memo } : {}),
+          ...(subjectId !== before.subjectId ? { subjectId } : {}),
+          ...(memo !== before.memo ? { memo } : {}),
           // An untouched end keeps its seconds: only what was changed is sent as typed.
-          ...(start !== original.start || end !== original.end
+          ...(start !== before.start || end !== before.end
             ? {
                 startedAt:
                   start === original.start ? session.startedAt : startedAt && fromDate(startedAt),
@@ -247,7 +250,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
               }
             : {}),
         });
-        done();
+        done(savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, SESSION_FIELD_OF_REASON, "school");
       }

@@ -34,7 +34,14 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import {
+  isUnsaved,
+  reasonOf,
+  savedWhole,
+  showRefusal,
+  useAppForm,
+  useSubmitting,
+} from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useUnsavedGuard } from "#/components/leave-guard";
@@ -99,6 +106,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         if (answer.removedEntryCount > 0)
           say(SCHOOL_ANSWERS, "terms.removedEntries", { count: answer.removedEntryCount });
         refreshSchool(queryClient, "timetable");
+        if (term && !savedWhole(formApi, value)) return;
         // A new term is the one on the screen it was made from.
         guard.leave(() => {
           if (term) router.back();
@@ -114,7 +122,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
     },
   });
   const { submitting } = useSubmitting(form);
-  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
+  const guard = useUnsavedGuard(useStore(form.store, () => isUnsaved(form)));
   const draft = useStore(form.store, (state) => state.values);
   const periods = draftPeriods(draft, presets.data);
   const setPeriods = (next: PeriodDraft[]) => {

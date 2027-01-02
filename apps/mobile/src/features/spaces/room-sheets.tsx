@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
@@ -56,7 +56,6 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
     mutationFn: (pin: { text: string; url: string }) =>
       answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...pin })),
     onSuccess: (_response, pin) => {
-      onDone();
       say(SPACES_ANSWERS, pin.text || pin.url ? "toast.pinned" : "toast.unpinned");
     },
   });
@@ -65,6 +64,7 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
     onSubmit: async ({ value, formApi }) => {
       try {
         await save.mutateAsync({ text: value.text.trim(), url: value.url.trim() });
+        if (savedWhole(formApi, value)) onDone();
       } catch (error) {
         showRefusal(formApi, error, PIN_FIELD_OF_REASON, "spaces");
       }

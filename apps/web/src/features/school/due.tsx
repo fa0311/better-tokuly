@@ -23,7 +23,7 @@ import {
 import { BellOff, Check } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -232,9 +232,10 @@ export function AssignmentDialog({
   const zone = useAccountTimeZone();
   const today = useAccountToday();
   const [deleting, setDeleting] = useState(false);
-  const done = () => {
+  /** `whole`: nothing more was typed meanwhile. */
+  const done = (whole = true) => {
     refreshSchool(queryClient, "assignments");
-    onClose();
+    if (whole) onClose();
   };
   const form = useAppForm({
     defaultValues: {
@@ -258,7 +259,7 @@ export function AssignmentDialog({
           await assignmentClient().createAssignment(input);
           say(SCHOOL_ANSWERS, remind ? "assignments.addedWithReminder" : "assignments.added");
         }
-        done();
+        done(!assignment || savedWhole(formApi, value));
       } catch (error) {
         showRefusal(formApi, error, ASSIGNMENT_FIELD_OF_REASON, "school");
       }
@@ -266,7 +267,7 @@ export function AssignmentDialog({
   });
   const remove = useMutation({
     mutationFn: () => assignmentClient().deleteAssignment({ assignmentId: assignment?.id ?? "" }),
-    onSuccess: done,
+    onSuccess: () => done(),
     onError: toastError,
   });
 

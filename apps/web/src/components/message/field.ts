@@ -31,7 +31,8 @@ export interface ComposerField {
   sent(): void;
   /**
    * The words as this was drawn with are what the thing that is changed says now. True when nothing was typed
-   * since: its form closes. Otherwise all of them stay, those typed since too, as a further change of it.
+   * since: its form closes. Otherwise all of them stay, those typed since too, as a further change of it. False too
+   * when the field is about something else by now: nothing of that closes.
    */
   saved(): boolean;
   /** Replaces the text while it is being written: the caret goes on where it is told. */
@@ -149,6 +150,10 @@ export function useComposerField({
       stand(rest, at);
     },
     saved: () => {
+      if (shown.current !== key) {
+        draft.drop(text);
+        return false;
+      }
       const by = textOf(now.current);
       const all = by.trim() === text.trim();
       draft.save(all ? "" : by);

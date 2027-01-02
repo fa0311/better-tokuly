@@ -156,6 +156,8 @@ function account(
   const created: live.CreateStreamRequest[] = [];
   const updated: live.UpdateStreamRequest[] = [];
   const chats: live.UpdateChatSettingsRequest[] = [];
+  /** What the answer to an update waits for. */
+  const held = { until: Promise.resolve() };
   const object = {
     service: () => ({
       getStream: async ({ streamId }: { streamId: string }) => ({
@@ -181,6 +183,7 @@ function account(
       },
       updateStream: async (request: live.UpdateStreamRequest) => {
         updated.push(request);
+        await held.until;
         return { stream };
       },
       getFollowSettings: async () => ({ settings: { locked: false } }),
@@ -204,7 +207,7 @@ function account(
       },
     }),
   };
-  return { object, calls, created, updated, chats };
+  return { object, calls, created, updated, chats, held };
 }
 
 function signIn(who: ReturnType<typeof account>, sessionId: string) {
@@ -686,6 +689,28 @@ describe("changing a stream that exists", () => {
     expect(a.updated).toEqual([{ streamId: "s1", description: "リクエスト募集" }]);
     expect(a.chats).toHaveLength(1);
     expect(a.chats[0]).toMatchObject({ streamId: "s1", chat: { slowModeSeconds: 30 } });
+  });
+
+  it("keeps the settings open with what was typed while they were being saved", async () => {
+    const a = account("a", planned);
+    signIn(a, "session-a");
+    await show(<ControlRoomScreen streamId="abc" />);
+    await screen.findByTestId("stage");
+    await open("stage-settings-open");
+    const words = await screen.findByTestId("form-description");
+    await fireEvent.changeText(words, "リクエスト募集");
+    let answer = () => {};
+    a.held.until = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await open("settings-done");
+    expect(a.updated).toEqual([{ streamId: "s1", description: "リクエスト募集" }]);
+    await fireEvent.changeText(words, "リクエスト募集、歌も");
+    await act(async () => answer());
+    expect(screen.getByTestId("form-description")).toHaveDisplayValue("リクエスト募集、歌も");
+    await open("settings-done");
+    await waitFor(() => expect(screen.queryByTestId("form-description")).toBeNull());
+    expect(a.updated.at(-1)).toEqual({ streamId: "s1", description: "リクエスト募集、歌も" });
   });
 
   it("follows the stream while the title is written: narrowed elsewhere meanwhile", async () => {

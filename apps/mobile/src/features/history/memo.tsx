@@ -9,7 +9,7 @@ import { ImagePlus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { goesOn, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
@@ -49,7 +49,7 @@ export function DayMemo({ date, memo }: { date: string; memo: geo.DayMemo | unde
           }),
         );
         if (!answer) return;
-        formApi.reset({ text: answer.memo?.text ?? "" }, { keepDefaultValues: true });
+        goesOn(formApi, value, { text: answer.memo?.text ?? "" }, { keepDefaultValues: true });
         say(
           HISTORY_ANSWERS,
           answer.memo?.text || answer.memo?.photos.length ? "memo.saved" : "memo.removed",

@@ -153,11 +153,12 @@ function Rename({ clip, onDone }: { clip: live.Clip; onDone(): void }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(clip.title);
   const rename = useMutation({
-    mutationFn: () => clipClient().updateClip({ clipId: clip.id, title: title.trim() }),
-    onSuccess: (answer) => {
+    mutationFn: (sent: string) => clipClient().updateClip({ clipId: clip.id, title: sent }),
+    onSuccess: (answer, sent) => {
       if (answer.clip) storeClip(queryClient, answer.clip);
       toast.success(t("clip.renamed"));
-      onDone();
+      // `title` is that of now: what was typed while it was being saved stays, for another save.
+      if (title.trim() === sent) onDone();
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -166,7 +167,7 @@ function Rename({ clip, onDone }: { clip: live.Clip; onDone(): void }) {
       className="flex h-12 items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (title.trim() && !rename.isPending) rename.mutate();
+        if (title.trim() && !rename.isPending) rename.mutate(title.trim());
       }}
     >
       <input

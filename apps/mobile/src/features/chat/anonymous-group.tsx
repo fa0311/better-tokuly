@@ -24,7 +24,7 @@ import * as v from "valibot";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { ColorSwatches } from "#/components/color-swatches";
-import { showRefusal, useAppForm } from "#/components/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
@@ -177,7 +177,7 @@ function PersonaSheet({
         });
         if (!saved) return;
         say(CHAT_ANSWERS, "anonymous.personaSaved");
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
       } catch (refusal) {
         showRefusal(formApi, refusal, PERSONA_FIELD_OF_REASON, "chat");
       }

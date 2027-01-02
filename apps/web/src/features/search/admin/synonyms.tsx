@@ -8,7 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -149,7 +149,7 @@ function GroupDialog({ group, onClose }: { group?: search.SynonymGroup; onClose(
         return showRefusal(formApi, error, { SYNONYMS_INVALID: "words" }, "search");
       }
       toast.success(t("search:staff.synonyms.saved"));
-      onClose();
+      if (!group || savedWhole(formApi, value)) onClose();
       await queryClient.invalidateQueries({ queryKey: searchKeys.admin.synonyms });
     },
   });

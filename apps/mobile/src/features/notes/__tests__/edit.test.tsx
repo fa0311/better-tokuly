@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, fromDate, notes } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -75,6 +75,45 @@ describe("editing a note", () => {
       attachmentDetails: [{ assetId: "a1", altText: "ねこ", sensitive: false }],
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("stays open with what was typed while it was being saved, and sends only that the next time", async () => {
+    const sent: Record<string, unknown>[] = [];
+    let answer = () => {};
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        editNote: (request: Record<string, unknown>) => {
+          sent.push(request);
+          return new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                note: create(notes.NoteSchema, { id: "n1", text: request.text as string }),
+              });
+          });
+        },
+      }),
+    } as never);
+    const onClose = jest.fn();
+    await show(<EditNoteSheet note={note} onClose={onClose} />);
+    const text = () => screen.getByTestId("note-edit-text");
+    const save = () => screen.getByTestId("note-edit-save");
+    await fireEvent.changeText(text(), "おはよう！");
+    await fireEvent.press(save());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await fireEvent.changeText(text(), "おはよう！ねむい");
+    await act(async () => answer());
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(text()).toHaveDisplayValue("おはよう！ねむい");
+    expect(onClose).not.toHaveBeenCalled();
+    // Back at what was saved: nothing is left to send.
+    await fireEvent.changeText(text(), "おはよう！");
+    expect(save()).toBeDisabled();
+    await fireEvent.changeText(text(), "おはよう！ねむい");
+    await fireEvent.press(save());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await act(async () => answer());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(sent[1]).toMatchObject({ text: "おはよう！ねむい" });
   });
 
   it("shows nothing of a save under an account that took over meanwhile", async () => {

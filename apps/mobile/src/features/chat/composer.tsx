@@ -169,10 +169,13 @@ export function Composer({
   const [signal] = useState(
     () => new TypingSignal((typing) => realtime().sendTyping(conversationId, typing)),
   );
+  /** What the message that is edited says since its change was saved, where more was typed meanwhile. */
+  const [changedTo, setChangedTo] = useState<{ message: chat.Message; text: string }>();
+  const before = changedTo && changedTo.message === editing ? changedTo.text : editing?.text;
   const field = useComposerField({
     // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
     draft: editing ? draftKey.message(editing, secret) : draftKey.talk(conversationId, secret),
-    initial: editing?.text,
+    initial: before,
     completes: {
       mentions: group ? (anonymous ? "names" : "handles") : undefined,
       commands: takesMiniApps && !editing,
@@ -311,7 +314,7 @@ export function Composer({
   const canSend = hasContent && !tooLong && !saving && !reading && !waiting;
   const mayOnce = !editing && Boolean(mayShowOnce?.(files));
   const once = mayOnce && onceChosen;
-  const edited = editing !== null && trimmed !== editing.text.trim();
+  const edited = editing !== null && trimmed !== before?.trim();
   /** The message has its new words, or keeps its old ones: nothing is left of the change. */
   const endEdit = () => {
     field.put("");
@@ -335,6 +338,9 @@ export function Composer({
         } finally {
           setSaving(false);
         }
+        setChangedTo({ message: editing, text: trimmed });
+        // What was typed meanwhile stays, for another change of it.
+        if (!field.saved()) return;
       }
       endEdit();
       return;

@@ -14,7 +14,7 @@ import { SmilePlus } from "lucide-react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
@@ -71,7 +71,7 @@ export function CountdownDialog({
         void queryClient.invalidateQueries({ queryKey: keys.calendars });
         // Pinned countdowns are drawn on the profile.
         void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
-        onOpenChange(false);
+        if (!countdown || savedWhole(formApi, value)) onOpenChange(false);
         say(PLANS_ANSWERS, countdown ? "countdown.saved" : "countdown.created");
         if (saved) onSaved?.(saved);
       } catch (error) {

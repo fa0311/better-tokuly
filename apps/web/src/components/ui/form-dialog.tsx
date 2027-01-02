@@ -5,7 +5,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
 import { StackedAnswers } from "./confirm";
 import { Dialog, type DialogProps } from "./dialog";
-import { Form, SubmitButton, useFormContext } from "./form";
+import { Form, opensAgain, SubmitButton, useFormContext } from "./form";
 
 /** What ends a form besides sending it. */
 interface AnotherEnd {
@@ -20,7 +20,7 @@ interface AnotherEnd {
  * A form in a dialog: its fields (`children`), and under them, always in view, the way out and the
  * submit button. It goes inside `form.AppForm`. Every opening starts from the form's
  * `defaultValues`, or from what is kept of its drafts (`startsFrom`); while it is being sent nothing closes it, and the
- * caller closes it when the server has taken it.
+ * caller closes it when the server has taken it (a change: all of it, `savedWhole`).
  *
  *   <form.AppForm>
  *     <FormDialog open={open} onOpenChange={setOpen} title={…} submitLabel={…}>
@@ -59,9 +59,10 @@ export function FormDialog({
   const form = useFormContext();
   const sending = useStore(form.store, (state) => state.isSubmitting);
   const { open, onOpenChange } = dialog;
-  const begin = useEffectEvent(() =>
-    form.reset(startsFrom?.() as never, { keepDefaultValues: true }),
-  );
+  const begin = useEffectEvent(() => {
+    opensAgain(form);
+    form.reset(startsFrom?.() as never, { keepDefaultValues: true });
+  });
   useEffect(() => {
     if (open) begin();
   }, [open, form]);

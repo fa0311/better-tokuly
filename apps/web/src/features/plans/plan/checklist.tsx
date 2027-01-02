@@ -25,7 +25,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import type { MenuAction } from "#/components/ui/menu";
 import { RowMore } from "#/components/ui/row-more";
@@ -298,7 +298,7 @@ function EditItemDialog({
           text: value.text.trim(),
         });
         onSaved(response.item);
-        onClose();
+        if (savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
       }

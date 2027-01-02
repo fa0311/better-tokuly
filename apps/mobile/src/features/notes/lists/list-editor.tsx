@@ -4,7 +4,7 @@ import { charCount, LIST_LIMITS } from "@tokuly/core/notes";
 import { listDescriptionRule, listNameRule, NAMED_FIELD_OF_REASON } from "@tokuly/core/notes/rules";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
-import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { SentFields, savedWhole, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -27,10 +27,7 @@ export function ListEditor({
   onClose(): void;
 }) {
   const { t } = useTranslation(NS);
-  const save = useSaveList(list, (saved) => {
-    onSaved(saved);
-    onClose();
-  });
+  const save = useSaveList(list, onSaved);
   const form = useAppForm({
     defaultValues: {
       name: list?.name ?? "",
@@ -39,7 +36,8 @@ export function ListEditor({
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await save.mutateAsync(value);
+        if (!(await save.mutateAsync(value))) return;
+        if (!list || savedWhole(formApi, value)) onClose();
       } catch (error) {
         showRefusal(formApi, error, NAMED_FIELD_OF_REASON, NS);
       }

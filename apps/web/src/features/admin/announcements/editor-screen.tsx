@@ -18,7 +18,7 @@ import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { goesOn, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -172,7 +172,7 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
         await stored(next);
         if (!next) return;
         // The server trims texts: carry on from exactly what it stored.
-        formApi.reset(draftOf(next), { keepDefaultValues: true });
+        goesOn(formApi, value, draftOf(next), { keepDefaultValues: true });
         if (!announcement)
           await guard.leave(() =>
             navigate({

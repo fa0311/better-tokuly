@@ -41,7 +41,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { reasonOf, savedWhole, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -100,7 +100,7 @@ export function TermDialog({
           say(SCHOOL_ANSWERS, "terms.removedEntries", { count: response.removedEntryCount });
         refreshSchool(queryClient, "timetable");
         if (response.term) onSaved?.(response.term);
-        onOpenChange(false);
+        if (!term || savedWhole(formApi, value)) onOpenChange(false);
       } catch (error) {
         showRefusal(formApi, error, TERM_FIELD_OF_REASON, "school");
       }
