@@ -557,7 +557,11 @@ async fn servers_let_back_before_and_what_the_switch_cancelled_before_are_carrie
         .await
         .unwrap();
     }
-    let mut tx = alone_with(&ctx.app.core.db, "federation_known_to, federation_instances").await;
+    let mut tx = alone_with(
+        &ctx.app.core.db,
+        "federation_known_to, federation_instances, federation_instance_actions, federation_deliveries",
+    )
+    .await;
     sqlx::raw_sql(concat!(
         "ALTER TABLE federation_known_to DROP COLUMN missed_since; ALTER TABLE federation_instances DROP COLUMN let_back_at;",
         include_str!("../../../../migrations/2640_federation_missed.sql")
@@ -856,7 +860,11 @@ async fn what_a_suspended_server_was_not_told_before_is_carried_over() {
     .execute(&ctx.app.core.db)
     .await
     .unwrap();
-    let mut tx = alone_with(&ctx.app.core.db, "federation_deliveries").await;
+    let mut tx = alone_with(
+        &ctx.app.core.db,
+        "federation_deliveries, federation_known_to, federation_key_handovers, federation_notes, federation_note_inboxes",
+    )
+    .await;
     sqlx::raw_sql(include_str!("../../../../migrations/2646_federation_withdrawals_owed.sql"))
         .execute(&mut *tx)
         .await

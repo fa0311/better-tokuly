@@ -543,7 +543,12 @@ async fn what_waits_is_carried_over() {
     assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &like)).await.status, 202);
     // Sent a third time under its one address; the second `Delete` was still to be given up.
     let (back, _) = published(&ctx, &yui).await;
-    let mut tx = alone_with(db, "federation_notes, federation_note_inboxes, federation_interactions").await;
+    let mut tx = alone_with(
+        db,
+        "federation_notes, federation_note_inboxes, federation_interactions, federation_accounts, \
+         federation_held_notes, federation_deliveries, federation_remote_actors, graphile_worker._private_jobs",
+    )
+    .await;
     sqlx::raw_sql(
         "ALTER TABLE federation_note_inboxes DROP COLUMN generation;
          ALTER TABLE federation_interactions DROP COLUMN generation",
