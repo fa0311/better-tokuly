@@ -615,8 +615,14 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
   // The person just chose "edit".
   useEffect(() => focusOnOpen(input.current), [input]);
   const save = useMutation({
-    mutationFn: () => commentClient().updateComment({ commentId: comment.id, text: text.trim() }),
-    onSuccess: ({ comment: updated }) => {
+    mutationFn: async () => {
+      const { comment: updated } = await commentClient().updateComment({
+        commentId: comment.id,
+        text: text.trim(),
+      });
+      return { updated, whole: field.saved() };
+    },
+    onSuccess: ({ updated, whole }) => {
       if (updated) {
         putComment(queryClient, thread.subject, updated);
         // The new words may have tripped the owner's filters.
@@ -624,7 +630,7 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
           say(COMMENTS_ANSWERS, "composer.held");
       }
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
-      close();
+      if (whole) onDone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
   });

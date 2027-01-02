@@ -313,6 +313,63 @@ describe("the menu of a thread and its replies", () => {
     expect(useDrafts.getState().texts).toEqual({});
   });
 
+  it("keeps a reply's change open with all its words when more was typed while it was being saved", async () => {
+    const mine = { ...reply, viewer: { mine: true, canEdit: true, canDelete: true } };
+    const answer = Promise.withResolvers<void>();
+    const updateReply = jest.fn(async ({ body }: { body: string }) => {
+      await answer.promise;
+      return { reply: { ...mine, body } };
+    });
+    server({ listReplies: async () => ({ replies: [mine] }), updateReply });
+    await show("thread");
+    await choose("reply-more-1", "edit");
+    const edit = within(screen.getByTestId("reply-edit"));
+    await fireEvent.changeText(edit.getByTestId("composer-input"), "またね");
+    await fireEvent.press(edit.getByTestId("composer-send"));
+    await waitFor(() => expect(updateReply).toHaveBeenCalledTimes(1));
+    await fireEvent.changeText(edit.getByTestId("composer-input"), "またね、みんな");
+    await act(async () => answer.resolve());
+    expect(edit.getByTestId("composer-input")).toHaveDisplayValue("またね、みんな");
+    expect(useDrafts.getState().texts).toEqual({ "change:reply:r1": "またね、みんな" });
+    await fireEvent.press(edit.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.queryByTestId("reply-edit")).toBeNull());
+    expect(updateReply).toHaveBeenLastCalledWith({ replyId: "r1", body: "またね、みんな" });
+    expect(useDrafts.getState().texts).toEqual({});
+  });
+
+  it("keeps a thread's change open when more of it was changed while it was being saved", async () => {
+    const mine = { ...thread, viewer: { mine: true, canEdit: true, canDelete: true } };
+    const answer = Promise.withResolvers<void>();
+    const updateThread = jest.fn(async ({ title = mine.title, body = mine.body }) => {
+      await answer.promise;
+      return { thread: { ...mine, title, body } };
+    });
+    server(
+      { getThread: async () => ({ thread: mine }), updateThread },
+      { role: R.MEMBER, permissions: [P.POST] },
+    );
+    await show("thread");
+    await choose("thread-more", "edit");
+    const edit = within(screen.getByTestId("thread-edit"));
+    await fireEvent.changeText(edit.getByTestId("composer-input"), "また明日");
+    await fireEvent.press(edit.getByTestId("thread-edit-save"));
+    await waitFor(() => expect(updateThread).toHaveBeenCalledTimes(1));
+    await fireEvent.changeText(edit.getByTestId("composer-input"), "また明日ね");
+    await fireEvent.changeText(edit.getByTestId("thread-edit-title"), "ねこの夜");
+    await act(async () => answer.resolve());
+    expect(edit.getByTestId("composer-input")).toHaveDisplayValue("また明日ね");
+    expect(edit.getByTestId("thread-edit-title")).toHaveDisplayValue("ねこの夜");
+    // The words that were there first are a change too, of what was saved meanwhile.
+    await fireEvent.changeText(edit.getByTestId("composer-input"), "あつまれ");
+    await fireEvent.press(edit.getByTestId("thread-edit-save"));
+    await waitFor(() => expect(screen.queryByTestId("thread-edit")).toBeNull());
+    expect(updateThread).toHaveBeenLastCalledWith({
+      threadId: "t1",
+      title: "ねこの夜",
+      body: "あつまれ",
+    });
+  });
+
   it("does not leave a thread standing that was taken down while it was open", async () => {
     server({
       getThread: async () => {

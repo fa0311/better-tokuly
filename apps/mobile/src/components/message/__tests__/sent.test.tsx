@@ -157,3 +157,32 @@ it("takes the field at its word on iOS, which does not say when it is empty", as
   await key("Yes ");
   expect(field().text).toBe("Yes ");
 });
+
+it("keeps all the words of a change that was typed on while it was being saved", async () => {
+  const { field, key } = await typing();
+  await key("なおした");
+  const { saved } = field();
+  await key("なおした、もっと");
+  let whole: boolean | undefined;
+  await act(() => {
+    whole = saved();
+  });
+  expect(whole).toBe(false);
+  expect(field()).toMatchObject({ text: "なおした、もっと", cuts: 0 });
+  expect(loadDraft(draft)).toBe("なおした、もっと");
+  await act(() => {
+    whole = field().saved();
+  });
+  expect(whole).toBe(true);
+  expect(loadDraft(draft)).toBe("");
+});
+
+it("keeps the words that were there before when they are typed back while others are being saved", async () => {
+  const { result } = await renderHook(() => useComposerField({ draft, initial: "まえ" }));
+  await act(() => result.current.typed("あと"));
+  const { saved } = result.current;
+  await act(() => result.current.typed("まえ"));
+  expect(loadDraft(draft)).toBe("");
+  await act(() => void saved());
+  expect(loadDraft(draft)).toBe("まえ");
+});

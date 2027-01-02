@@ -18,7 +18,7 @@ import type { useCommentActions } from "./data";
 
 /** New words for one's own comment; its stamp and its picture stay. */
 export function EditCommentSheet({
-  comment,
+  comment: opened,
   save,
   onClose,
 }: {
@@ -27,6 +27,8 @@ export function EditCommentSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation(["comments", "message"]);
+  // As it is by now: what is typed while it is being saved is a further change of that.
+  const [comment, setComment] = useState(opened);
   const field = useComposerField({
     draft: draftKey.change("comment", comment.id),
     initial: comment.text,
@@ -46,8 +48,8 @@ export function EditCommentSheet({
       saved.comment?.status === engagement.CommentStatus.HELD
     )
       say(COMMENTS_ANSWERS, "composer.held");
-    field.put("");
-    onClose();
+    if (saved.comment) setComment(saved.comment);
+    if (field.saved()) onClose();
   };
   return (
     <Sheet visible onClose={onClose} dismissible={!saving} testID="comment-edit">

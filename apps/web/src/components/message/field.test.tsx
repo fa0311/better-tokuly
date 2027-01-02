@@ -77,3 +77,28 @@ it("leaves another talk alone that is written to by the time of the answer", () 
   expect(saved.get("a")).toBe("");
   expect(saved.get("b")).toBe("べつの話");
 });
+
+it("says that a change is saved whole, and keeps no draft of it", () => {
+  type("なおした");
+  const { saved: answered } = field;
+  type("なおした ");
+  let whole: boolean | undefined;
+  act(() => {
+    whole = answered();
+  });
+  expect(whole).toBe(true);
+  expect(saved.get("a")).toBe("");
+});
+
+it("keeps all the words of a change that was typed on while it was being saved", () => {
+  type("なおした");
+  const { saved: answered } = field;
+  type("なおした、もっと");
+  let whole: boolean | undefined;
+  act(() => {
+    whole = answered();
+  });
+  expect(whole).toBe(false);
+  expect(field.text).toBe("なおした、もっと");
+  expect(saved.get("a")).toBe("なおした、もっと");
+});

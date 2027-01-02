@@ -461,6 +461,38 @@ describe("CommentThread", () => {
     expect(screen.queryByTestId("comment-edit")).toBeNull();
   });
 
+  it("keeps a comment's change open with all its words when more was typed while it was being saved", async () => {
+    const mine = comment("c1", ME, "まちがい", { viewer: { isAuthor: true, canEdit: true } });
+    const { sent } = server({ listed: [mine] });
+    const service = api().service({} as never) as unknown as {
+      updateComment(request: { commentId: string; text: string }): Promise<unknown>;
+    };
+    const save = service.updateComment;
+    const answer = Promise.withResolvers<void>();
+    service.updateComment = async (request) => {
+      const saved = await save(request);
+      await answer.promise;
+      return saved;
+    };
+    await show(<CommentThread subject={SUBJECT} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c1")));
+    await act(() => fireEvent.press(screen.getByTestId("sheet-edit")));
+    const sheet = within(screen.getByTestId("comment-edit"));
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "ただしい"));
+    await act(() => fireEvent.press(sheet.getByTestId("composer-send")));
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "ただしい、うん"));
+    await act(async () => answer.resolve());
+    expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("ただしい、うん");
+    expect(Object.values(useDrafts.getState().texts)).toEqual(["ただしい、うん"]);
+    await act(() => fireEvent.press(sheet.getByTestId("composer-send")));
+    expect(sent.map(({ request }) => request)).toEqual([
+      { commentId: "c1", text: "ただしい" },
+      { commentId: "c1", text: "ただしい、うん" },
+    ]);
+    expect(screen.queryByTestId("comment-edit")).toBeNull();
+    expect(useDrafts.getState().texts).toEqual({});
+  });
+
   it("keeps new words for a comment until they are saved, and shows the comment's own without any", async () => {
     const mine = comment("c1", ME, "まちがい", { viewer: { isAuthor: true, canEdit: true } });
     const { sent } = server({ listed: [mine] });

@@ -29,6 +29,11 @@ export interface ComposerField {
   put(text: string): void;
   /** The words as this was drawn with are sent: they leave the field, and what was typed since stays. */
   sent(): void;
+  /**
+   * The words as this was drawn with are what the thing that is changed says now. True when nothing was typed
+   * since: its form closes. Otherwise all of them stay, those typed since too, as a further change of it.
+   */
+  saved(): boolean;
   /** Replaces the text while it is being written: the caret goes on where it is told. */
   replace(next: { text: string; caret: number }): void;
   /** Puts an emoji where the caret is. */
@@ -202,6 +207,12 @@ export function useComposerField({
         shown.current === key ? now.current.words.filter((letter) => !went.has(letter)) : [];
       if (rest.length > 0) cut(rest);
       stand(rest);
+    },
+    saved: () => {
+      const by = textOf(now.current.words);
+      const all = by.trim() === text.trim();
+      draft.save(all ? "" : by);
+      return all;
     },
     replace,
     insert: (added) => replace(inserted(text, at, at, added)),
