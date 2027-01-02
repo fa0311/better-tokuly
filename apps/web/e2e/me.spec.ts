@@ -2,7 +2,6 @@ import { test as base } from "@playwright/test";
 import { underWorker } from "./server";
 import {
   adminAccount,
-  answerSignOut,
   asReturningVisitor,
   backOnline,
   createAccount,
@@ -13,6 +12,7 @@ import {
   onlyTriedByHand,
   rpc,
   signInAs,
+  signOut,
   test,
 } from "./support";
 
@@ -162,8 +162,7 @@ test("signing out returns to the landing page and locks the app again", async ({
   me: _me,
 }) => {
   await page.goto("/settings");
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
 
   await page.goto("/me");

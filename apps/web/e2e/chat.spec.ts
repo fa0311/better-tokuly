@@ -10,7 +10,6 @@ import { expectViewerReadOverWhite } from "./readable";
 import { type Server, standIn } from "./server";
 import {
   type Account,
-  answerSignOut,
   backOnline,
   expect as baseExpect,
   befriend,
@@ -24,6 +23,7 @@ import {
   pressInToast,
   rpc,
   signInAs,
+  signOut,
   tabKey,
   test,
   withDevices,
@@ -2878,8 +2878,7 @@ for (const blocked of [false, true])
             response.url().endsWith(".AuthService/RefreshToken") && response.status() === 401,
         )
       : undefined;
-    await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-    await answerSignOut(page);
+    await signOut(page);
     await expect(page).toHaveURL(/\/$/);
     expect(
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("draft"))),

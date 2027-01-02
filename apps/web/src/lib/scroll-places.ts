@@ -18,7 +18,8 @@ export const placesKey = (location: ParsedLocation) =>
  * Whether the router puts a page it has drawn in its place (`scrollRestoration` of the router). One the server drew is
  * in its place before its code runs (the router's script in the document), and the person may have scrolled it since:
  * until they go to another page, it stays where they have it. A page the code draws (`ssr` of its route) is put in its place
- * as it appears.
+ * as it appears. TanStack Router has this rule itself from the release after 1.172.1 (TanStack/router#9416): with it,
+ * this goes, and `scrollRestoration` is `true` again.
  */
 export function pagePlacing() {
   let router: AnyRouter | undefined;

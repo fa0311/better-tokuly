@@ -11,7 +11,6 @@ import { standIn } from "./server";
 import {
   type Account,
   adminAccount,
-  answerSignOut,
   atRest,
   expect as baseExpect,
   befriend,
@@ -21,6 +20,7 @@ import {
   PASSWORD,
   rpc,
   signInAs,
+  signOut,
   test,
   withDevices,
 } from "./support";
@@ -397,8 +397,7 @@ test("signing out leaves nothing of a talk here, and the next sign-in is a new d
   expect(await keptBy(page)).toContain("ここだけの話");
 
   await page.goto("/settings");
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
   // Read by the page that is there next, however soon it is opened.
   await page.goto("/login");
@@ -453,8 +452,7 @@ test("a deletion that a sign-out did not finish is finished by the next page, an
   await page.evaluate(() => {
     IDBFactory.prototype.deleteDatabase = () => ({}) as IDBOpenDBRequest;
   });
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
   expect(await keptBy(page)).toContain("ふたりめの話");
 
