@@ -34,7 +34,8 @@ export const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
  * check-in) never hides the button of the one before it; above a tall sheet, where room is short, they
  * stay stacked. Spread or opened, each keeps its place while others come and go, and the one under the
  * finger or the mouse is there until that leaves it, also as one too many. Stacked, a new one goes
- * behind the one under the finger until that is up (the patch of `sonner`).
+ * behind the one under the finger until that is up. One that is pressed stays as it is until the press is over,
+ * whoever sends it away (the patch of `sonner`).
  */
 export function Toaster() {
   const phone = useIsPhone();

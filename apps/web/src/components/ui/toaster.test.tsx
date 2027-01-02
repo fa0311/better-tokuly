@@ -130,6 +130,62 @@ it("toasts run out again once the one under a resting pointer is gone, which nev
   expect(shown()).toEqual([]);
 });
 
+// The patch of `sonner`: whoever sends a pressed toast away, it goes once the press is over.
+describe("a toast that is pressed as it is sent away", () => {
+  const send = (at: EventTarget, type: string, init?: PointerEventInit) =>
+    act(async () => void at.dispatchEvent(new PointerEvent(type, { bubbles: true, ...init })));
+  const pressed = async () => {
+    toast.loading("まってね", { id: "one" });
+    await wait(500);
+    await send(container.querySelector("[data-sonner-toast]")!, "pointerdown", { pointerId: 2 });
+  };
+  const stays = [["まってね", undefined]];
+
+  it.each([
+    ["alone", () => toast.dismiss("one")],
+    ["with every other", () => toast.dismiss()],
+  ])("stays as it is until the click: sent %s", async (_how, sendAway) => {
+    await pressed();
+    await act(async () => void sendAway());
+    await wait(3000);
+    expect(shown()).toEqual(stays);
+    expect(toast.getToasts()).toHaveLength(1);
+    // Another finger's is not the end of this press.
+    await send(window, "pointerup", { pointerId: 3 });
+    await wait(500);
+    expect(shown()).toEqual(stays);
+    await send(window, "pointerup", { pointerId: 2 });
+    expect(shown()).toEqual(stays);
+    await send(window, "click");
+    await wait(50);
+    expect(shown()).toEqual([]);
+  });
+
+  it.each<[string, () => EventTarget, string]>([
+    ["the finger is up and no click comes", () => window, "pointerup"],
+    ["the browser takes the press over", () => window, "pointercancel"],
+    ["the page is hidden", () => document, "visibilitychange"],
+    ["the window is left", () => window, "blur"],
+  ])("goes when %s", async (_when, at, type) => {
+    await pressed();
+    await act(async () => void toast.dismiss("one"));
+    await wait(3000);
+    expect(shown()).toEqual(stays);
+    await send(at(), type, { pointerId: 2 });
+    await wait(200);
+    expect(shown()).toEqual([]);
+  });
+
+  it("stays for good when it is said again meanwhile", async () => {
+    await pressed();
+    await act(async () => void toast.dismiss("one"));
+    await act(async () => void toast.loading("まだだよ", { id: "one" }));
+    await send(window, "click");
+    await wait(1000);
+    expect(shown()).toEqual([["まだだよ", undefined]]);
+  });
+});
+
 // The patch of `sonner`: one place for the list, and in it a stack for each `startOfNext`.
 it("a toast that hangs further down is a stack of its own, and moves none that shows", async () => {
   let start = 0;

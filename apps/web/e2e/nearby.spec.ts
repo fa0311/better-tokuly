@@ -1,10 +1,12 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import { standIn } from "./server";
 import {
   type Account,
   befriend,
   createAccount,
   createSharingAccount,
   expect,
+  keepTheMouse,
   OF_THE_WEB,
   PASSWORD,
   pressInToast,
@@ -369,6 +371,77 @@ test("a bump from a friend's profile is answered on that page", async ({
   await expect(page).toHaveURL(new RegExp(`/u/${aoi.handle}`));
   await page.context().close();
 });
+
+for (const [length, more] of [
+  ["a short", 0],
+  ["a long", 300],
+] as const)
+  test(`${length} press through a toast that the app takes away meanwhile is the page's under it`, async ({
+    browser,
+    baseURL,
+    request,
+  }, { project }) => {
+    test.skip((project.use.viewport?.width ?? 0) >= 768, "on wide screens toasts are at the top");
+    const spot = somewhere();
+    const [me, aoi] = [
+      await createSharingAccount(request, "Me"),
+      await createSharingAccount(request, "Aoi"),
+    ];
+    await befriend(request, me, aoi);
+    await report(request, aoi, {
+      position: spot,
+      accuracyMeters: 10,
+      recordedAt: new Date().toISOString(),
+    });
+    const page = await pageAt(browser, baseURL, me, spot);
+    const server = await standIn(page);
+    // Nobody answers the bump, as soon as the test says so.
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await server.route("**/tokuly.social.v1.InteractionService/Bump", async (route) => {
+      await answered;
+      await route.fulfill({ contentType: "application/proto", body: "" });
+    });
+    await openMap(page);
+    await page.goto(`/u/${aoi.handle}`);
+    const tab = page.getByRole("tab", { name: "返信" });
+    const at = await tab.boundingBox();
+    if (!at) throw new Error("no tab");
+    // As high as it takes for the tab to stand just above the tab bar, where toasts do.
+    await page.setViewportSize({ width: 390, height: Math.round(at.y + at.height / 2) + 84 + 28 });
+    const toasts = page.locator("[data-sonner-toast]");
+    await expect(toasts).toHaveCount(0);
+    await page.getByTestId("profile-more").click();
+    await page.getByRole("menuitem", { name: "バンプ" }).click();
+    const waiting = toasts.and(page.locator('[data-type="loading"]'));
+    await expect(waiting).toHaveAttribute("data-mounted", "true");
+    await expect.poll(() => waiting.evaluate((toast) => toast.getAnimations().length)).toBe(0);
+
+    const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+    await keepTheMouse(page);
+    const places = () =>
+      waiting.evaluateAll((list) => list.map((toast) => toast.getBoundingClientRect().toJSON()));
+    const before = await places();
+    expect(
+      await waiting.evaluate(
+        (toast, { x, y }) => toast.contains(document.elementFromPoint(x, y)),
+        middle,
+      ),
+      "the toast lies on the tab",
+    ).toBe(true);
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    answer();
+    await expect(toasts.filter({ hasText: "🤷" })).toBeVisible();
+    await page.waitForTimeout(more);
+    expect(await places(), "it stays where it is").toEqual(before);
+    await page.mouse.up();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(waiting).toHaveCount(0);
+    await page.context().close();
+  });
 
 test("approximate location is called out before asking the server", async ({
   browser,
