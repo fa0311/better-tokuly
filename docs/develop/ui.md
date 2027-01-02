@@ -1098,7 +1098,8 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   `@tokuly/core/toast`, for both). An offer that would come while a card is up waits until that has gone (`useComesToFoot` of
   `#/lib/toast-room`).
 - **A toast leaves by its time and lies on no button**, not while it comes or goes either: it fades in and out where it
-  stands, in both apps, and crosses nothing on the way. On a phone it stands above what is on the bottom:
+  stands, in both apps, and crosses nothing on the way. On the web it keeps its place and its shape until it is gone,
+  behind another too, whatever goes or opens around it (the patch of `sonner`). On a phone it stands above what is on the bottom:
   such a card, sheet or composer of the web says so with `useStandsOnBottom`. On a wide screen it hangs at the top, under what
   stays there as the page scrolls: the page's bar, whether it sticks or holds its place (`PageHeader` says so itself), the
   word for what arrived (`useSticksToTop` of `#/lib/toast-room`), stuck by then or not, and the bar of what fills the

@@ -809,6 +809,62 @@ export async function restOnToast(toast: Locator): Promise<void> {
   }).toPass({ timeout: 5_000, intervals: [100] });
 }
 
+/**
+ * How far toasts move or fold on their way out from now on, each from where it stands: as far as an edge of any did
+ * in any frame. One that was stepping forward in its stack as its time was over stands where that step ends, and is
+ * measured from there.
+ */
+export async function movesOnTheWayOut(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const out = { furthest: 0, followed: 0 };
+    Object.assign(window, { out });
+    const follow = (toast: HTMLElement) => {
+      if (!toast.isConnected) return;
+      out.followed += 1;
+      const from = toast.getBoundingClientRect();
+      const look = () => {
+        if (!toast.isConnected) return;
+        const now = toast.getBoundingClientRect();
+        out.furthest = Math.max(
+          out.furthest,
+          Math.abs(now.top - from.top),
+          Math.abs(now.bottom - from.bottom),
+        );
+        requestAnimationFrame(look);
+      };
+      look();
+    };
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const toast = target as HTMLElement;
+        if (toast.dataset.removed !== "true") continue;
+        // A move that its leaving begins has not started yet.
+        const step = toast
+          .getAnimations()
+          .find(
+            (move) =>
+              move instanceof CSSTransition &&
+              move.transitionProperty === "transform" &&
+              move.startTime !== null,
+          );
+        if (step)
+          void step.finished.then(
+            () => follow(toast),
+            () => follow(toast),
+          );
+        else follow(toast);
+      }
+    }).observe(document, { subtree: true, attributeFilter: ["data-removed"] });
+  });
+  return async () => {
+    const { furthest, followed } = await page.evaluate(
+      () => (window as unknown as { out: { furthest: number; followed: number } }).out,
+    );
+    expect(followed, "toasts seen on their way out").toBeGreaterThan(0);
+    return furthest;
+  };
+}
+
 /** A browser that cannot draw a map: it has no WebGL to give, until the returned function is called. */
 export async function withoutWebGl(page: Page): Promise<() => Promise<unknown>> {
   await page.addInitScript(() => {

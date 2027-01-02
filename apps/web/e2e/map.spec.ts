@@ -20,6 +20,7 @@ import {
   keepTheMouse,
   make,
   mapAtRest,
+  movesOnTheWayOut,
   OF_THE_WEB,
   PASSWORD,
   permissionSays,
@@ -1740,30 +1741,6 @@ test("no toast lies on the banner that ends an SOS, not even when a mouse opens 
   await end.click({ timeout: 2_000 });
   await expect(banner).toHaveCount(0);
 });
-
-/** How far toasts move on their way out from now on, each from where it stood: as far as the furthest did in any frame. */
-async function movesOnTheWayOut(page: Page): Promise<() => Promise<number>> {
-  await page.evaluate(() => {
-    const out = { furthest: 0 };
-    Object.assign(window, { out });
-    new MutationObserver((changes) => {
-      for (const { target } of changes) {
-        const toast = target as HTMLElement;
-        if (toast.dataset.removed !== "true") continue;
-        const from = toast.getBoundingClientRect().top;
-        const look = () => {
-          if (!toast.isConnected) return;
-          const now = Math.abs(toast.getBoundingClientRect().top - from);
-          out.furthest = Math.max(out.furthest, now);
-          requestAnimationFrame(look);
-        };
-        look();
-      }
-    }).observe(document, { subtree: true, attributeFilter: ["data-removed"] });
-  });
-  return () =>
-    page.evaluate(() => (window as unknown as { out: { furthest: number } }).out.furthest);
-}
 
 for (const [name, lose] of [
   [

@@ -232,6 +232,12 @@
   )[data-front="true"][data-expanded="false"] {
   --y: translateY(0);
 }
+/* Behind another in such a stack: the place `sonner` gives it there while it shows. */
+:root
+  [data-sonner-toaster]
+  [data-sonner-toast][data-removed="true"][data-swipe-out="false"][data-front="false"][data-expanded="false"] {
+  --y: translateY(calc(var(--lift-amount) * var(--toasts-before))) scale(calc(-1 * var(--scale)));
+}
 /* Not seen yet: it takes its place at once. */
 :root [data-sonner-toaster] [data-sonner-toast][data-mounted="false"] {
   transition: none;
