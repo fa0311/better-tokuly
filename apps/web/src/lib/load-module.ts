@@ -39,6 +39,23 @@ export function loadModule<T>(load: () => Promise<T>, loaded: (module: T) => voi
   };
 }
 
+/** What is seen of a person who is on the page still, or came back to it. */
+const STAYS = ["pointerdown", "keydown", "focus", "pageshow"] as const;
+
+/** Resolves once the person is seen to be on the page after all. */
+function stays(): Promise<void> {
+  return new Promise((resolve) => {
+    const seen = new AbortController();
+    const here = (event: Event) => {
+      // A page whose loads are ended as it is left may still be told that it is loaded; only one brought back is `persisted`.
+      if (event.type === "pageshow" && !(event as PageTransitionEvent).persisted) return;
+      seen.abort();
+      resolve();
+    };
+    for (const sign of STAYS) window.addEventListener(sign, here, { signal: seen.signal });
+  });
+}
+
 /**
  * Loads code something waits on right now: a player about to play, what a tap
  * opens. A load that fails, after the check for a gone build
@@ -46,10 +63,40 @@ export function loadModule<T>(load: () => Promise<T>, loaded: (module: T) => voi
  * asks to check the connection; nothing keeps the failure, and the next call
  * loads again. Code nobody waits on loads with `loadModule`, which tries
  * again by itself.
+ *
+ * A page that is left has its loads ended by the browser. That is no failure, and what stands in for the code (a film's
+ * plain file) would be loaded for nobody: the load says nothing, unless the person is seen to have stayed. Where they
+ * were asked whether to leave, they may have said no, and it fails as any other.
+ *
+ * Firefox alone ends the loads before it knows whether another page comes. Where none does (the address is a file to
+ * save, or its answer is empty) it tells the page nothing, so what waits for the code goes on waiting until the person's
+ * next press, key or return to the window.
  */
 export function loadNow<T>(load: () => Promise<T>): Promise<T> {
-  return load().catch((error: unknown) => {
-    void reloadIfRedeployed();
-    throw new NetworkError("code failed to load", { cause: error });
-  });
+  const loading = load();
+  const ended = new AbortController();
+  let leave: BeforeUnloadEvent | undefined;
+  // Code is also loaded where there is no page to leave.
+  if (typeof window !== "undefined")
+    window.addEventListener(
+      "beforeunload",
+      (event) => {
+        leave = event;
+      },
+      { signal: ended.signal },
+    );
+  return loading.then(
+    (module) => {
+      ended.abort();
+      return module;
+    },
+    (error: unknown) => {
+      ended.abort();
+      const fail = (): never => {
+        void reloadIfRedeployed();
+        throw new NetworkError("code failed to load", { cause: error });
+      };
+      return leave && !leave.defaultPrevented ? stays().then(fail) : fail();
+    },
+  );
 }
