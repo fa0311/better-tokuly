@@ -1,7 +1,8 @@
 import { Stack } from "expo-router";
 import { RefreshCw } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { useTheme } from "#/lib/theme";
 
@@ -27,7 +28,31 @@ export function RefreshButton({ refresh }: { refresh: Refresh }) {
   );
 }
 
-/** {@link RefreshButton} in the page's header. */
-export function RefreshInHeader({ refresh }: { refresh: Refresh }) {
-  return <Stack.Screen options={{ headerRight: () => <RefreshButton refresh={refresh} /> }} />;
+/**
+ * {@link RefreshButton} at the end of the page's header, with what else the page says there, as
+ * `NotesPage` does on the web: the name of the page's thing for its title (the route's own until it
+ * is read) and, before the button, its controls.
+ */
+export function RefreshInHeader({
+  refresh,
+  title,
+  actions,
+}: {
+  refresh: Refresh;
+  title?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <Stack.Screen
+      options={{
+        ...(title ? { title } : {}),
+        headerRight: () => (
+          <View className="flex-row items-center">
+            {actions}
+            <RefreshButton refresh={refresh} />
+          </View>
+        ),
+      }}
+    />
+  );
 }

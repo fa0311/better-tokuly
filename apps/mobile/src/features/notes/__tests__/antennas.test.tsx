@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import "#/lib/i18n";
+import { titleOfHeader } from "#/testing/header";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AntennaScreen } from "../antenna-screen";
@@ -101,6 +102,13 @@ const live = () =>
     keywords: [{ words: ["ライブ"] }],
   });
 
+test("an antenna's page has its name for a title, and its card says what it listens for", async () => {
+  await show([live()], <AntennaScreen antennaId="a1" />);
+  expect(await screen.findByText("ライブ")).toBeOnTheScreen();
+  expect(titleOfHeader()).toBe("ライブの話");
+  expect(screen.queryByText("ライブの話")).toBeNull();
+});
+
 test("changing an antenna starts from what it is, and its page shows what was saved", async () => {
   await show([live()], <AntennaScreen antennaId="a1" />);
   await fireEvent.press(await screen.findByTestId("antenna-menu"));
@@ -113,7 +121,7 @@ test("changing an antenna starts from what it is, and its page shows what was sa
     antenna: create(notes.AntennaSchema, { ...live(), name: "バンドの話" }),
   });
   await fireEvent.press(screen.getByTestId("antenna-save"));
-  expect(await screen.findByText("バンドの話")).toBeOnTheScreen();
+  await waitFor(() => expect(titleOfHeader()).toBe("バンドの話"));
   expect(updateAntenna).toHaveBeenCalledWith({
     antennaId: "a1",
     antenna: expect.objectContaining({

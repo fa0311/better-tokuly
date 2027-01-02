@@ -10,6 +10,7 @@ import { firstChange } from "#/testing/leaving";
 // The app sets its strings up at start; these screens alone load nothing that does.
 import "#/lib/i18n";
 
+import { titleOfHeader } from "#/testing/header";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
@@ -98,6 +99,14 @@ describe("note channels", () => {
     await fireEvent.press(await screen.findByTestId("channel-ch1"));
     expect(router.push).toHaveBeenCalledWith("/notes/channels/ch1");
     expect(screen.getByText("12人がフォロー")).toBeTruthy();
+  });
+
+  it("has the channel's name for the page's title, whoever looks", async () => {
+    channelsOf();
+    await show(<ChannelScreen channelId="ch1" />);
+    await screen.findByTestId("channel-screen");
+    expect(titleOfHeader()).toBe("放課後ゲーム部");
+    expect(screen.queryByTestId("channel-settings-open")).toBeNull();
   });
 
   it("follows a channel and posts into it", async () => {

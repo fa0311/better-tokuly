@@ -9,6 +9,7 @@ import { api, profileClient } from "#/lib/api";
 import "#/lib/i18n";
 
 import { GroupsScreen } from "#/features/groups/groups-screen";
+import { titleOfHeader } from "#/testing/header";
 import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
@@ -197,6 +198,71 @@ describe("note lists", () => {
       expect(written).toEqual([{ name: "add", request: { listId: "l1", userIds: ["u4"] } }]),
     );
     await waitFor(() => expect(said).toHaveBeenCalledWith("1人を追加したよ！"));
+  });
+
+  it("has the list's name for a title, and the ⋯ of the header in its place from the start", async () => {
+    listsOf();
+    const service = api().service as unknown as () => Record<string, unknown>;
+    let arrive: (answer: unknown) => void = () => {};
+    const getList = () => new Promise((resolve) => (arrive = resolve));
+    jest.mocked(api).mockReturnValue({ service: () => ({ ...service(), getList }) } as never);
+    await show(<ListScreen listId="l1" />);
+    const inHeader = () =>
+      screen
+        .getAllByRole("button", { includeHiddenElements: true })
+        .map(({ props }) => props.testID)
+        .slice(0, 2);
+    // The list is not read yet: the room of the ⋯ is kept, and the title is the route's own.
+    expect(inHeader()).toEqual(["list-menu", "notes-refresh"]);
+    expect(screen.queryByRole("button", { name: "その他" })).toBeNull();
+    expect(titleOfHeader()).toBeUndefined();
+    await act(async () => arrive({ list: friends }));
+    await screen.findByTestId("list-screen");
+    expect(titleOfHeader()).toBe("推したち");
+    expect(inHeader()).toEqual(["list-menu", "notes-refresh"]);
+    await openMembers();
+    expect(inHeader()).toEqual(["list-menu", "notes-refresh"]);
+    await fireEvent.press(screen.getByTestId("list-menu"));
+    expect(screen.getAllByTestId(/^sheet-(edit|delete|leave)$/).map((e) => e.props.testID)).toEqual(
+      ["sheet-edit", "sheet-delete"],
+    );
+  });
+
+  it("renames a list from the header's ⋯", async () => {
+    listsOf();
+    const service = api().service as unknown as () => Record<string, unknown>;
+    let kept = friends;
+    const getList = async () => ({ list: kept });
+    const updateList = async () => {
+      kept = create(notes.NoteListSchema, { ...friends, name: "推し全員" });
+      return { list: kept };
+    };
+    jest
+      .mocked(api)
+      .mockReturnValue({ service: () => ({ ...service(), getList, updateList }) } as never);
+    await show(<ListScreen listId="l1" />);
+    await screen.findByTestId("list-screen");
+    await fireEvent.press(screen.getByTestId("list-menu"));
+    await fireEvent.press(screen.getByTestId("sheet-edit"));
+    await fireEvent.changeText(await screen.findByTestId("list-name"), "推し全員");
+    await fireEvent.press(screen.getByTestId("list-save"));
+    await waitFor(() => expect(titleOfHeader()).toBe("推し全員"));
+  });
+
+  it("offers a member to leave, and nothing to who only looks", async () => {
+    const written = listsOf({ list: create(notes.NoteListSchema, { ...theirs, isMember: true }) });
+    const first = await show(<ListScreen listId="l2" />);
+    await screen.findByTestId("list-screen");
+    await fireEvent.press(screen.getByTestId("list-menu"));
+    await fireEvent.press(screen.getByTestId("sheet-leave"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(written).toEqual([{ name: "leave", request: { listId: "l2" } }]));
+    await first.unmount();
+
+    listsOf({ list: theirs });
+    await show(<ListScreen listId="l2" />);
+    await screen.findByTestId("list-screen");
+    expect(screen.queryByTestId("list-menu", { includeHiddenElements: true })).toBeNull();
   });
 
   it("follows someone else's public list", async () => {
