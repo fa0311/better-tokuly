@@ -5,7 +5,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, identity, notes, social } from "@tokuly/api";
-import { isCloseFriends } from "@tokuly/core/friends";
 import {
   antennaQueries,
   freshTimelinePage,
@@ -186,19 +185,6 @@ export function useDefaultAudience() {
         visibility: settings?.privacy?.defaultNoteVisibility || common.Visibility.FOLLOWERS,
       };
     },
-    staleTime: 60_000,
-  });
-}
-
-/** The viewer's custom circles (close friends has its own choice): audiences of a note. */
-export function useCustomCircles(enabled: boolean) {
-  return useQuery({
-    queryKey: notesKeys.circles,
-    queryFn: async () =>
-      (await api().service(social.CircleService).listCircles({})).circles.filter(
-        (circle) => !isCloseFriends(circle),
-      ),
-    enabled,
     staleTime: 60_000,
   });
 }

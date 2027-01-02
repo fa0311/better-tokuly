@@ -124,14 +124,11 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
   const key = ["admin", "case", caseId];
   const detail = useQuery({ queryKey: key, queryFn: () => moderationClient().getCase({ caseId }) });
 
-  /** Shows the server's new version of the case at once, then re-reads everything that lists it. */
-  const applied = (moderationCase: admin.ModerationCase | undefined) => {
-    if (moderationCase)
-      queryClient.setQueryData<admin.GetCaseResponse>(key, (previous) =>
-        previous ? { ...previous, moderationCase } : previous,
-      );
-    return queryClient.invalidateQueries({ queryKey: ["admin"] });
-  };
+  /**
+   * Reads the case and everything that lists it again. The answer to a change has the case as the lists do, without
+   * what only its own page is told (the reported words): drawn here, it would take them away until then.
+   */
+  const applied = () => queryClient.invalidateQueries({ queryKey: ["admin"] });
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "admin" }));
 
   /** Whose addresses to offer to block: the owner just suspended here, unless the case hides them. */
@@ -147,7 +144,7 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
     onSuccess: async (response, resolution) => {
       toast.success(t("moderation.toast.resolved"));
       // The question goes with the panel it was asked from; what is asked next comes after it.
-      await applied(response.moderationCase);
+      await applied();
       const owner = response.moderationCase?.subjectOwner;
       const lockedOut =
         resolution.action === admin.ModerationActionKind.SUSPEND ||
@@ -431,7 +428,7 @@ function Assignment({
   onChanged,
 }: {
   moderationCase: admin.ModerationCase;
-  onChanged(moderationCase: admin.ModerationCase | undefined): unknown;
+  onChanged(): unknown;
 }) {
   const { t, i18n } = useTranslation("admin");
   const me = useMe();
@@ -439,12 +436,12 @@ function Assignment({
   const assign = useMutation({
     mutationFn: (input: { assigneeId?: string; unassign?: boolean }) =>
       moderationClient().assignCase({ caseId: moderationCase.id, ...input }),
-    onSuccess: (response, input) => {
+    onSuccess: (_answer, input) => {
       setPicking(false);
       toast.success(
         t(input.unassign ? "moderation.toast.unassigned" : "moderation.toast.assigned"),
       );
-      return onChanged(response.moderationCase);
+      return onChanged();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
@@ -515,7 +512,7 @@ function ResolutionCard({
   onChanged,
 }: {
   moderationCase: admin.ModerationCase;
-  onChanged(moderationCase: admin.ModerationCase | undefined): unknown;
+  onChanged(): unknown;
 }) {
   const { t, i18n } = useTranslation("admin");
   const [reopening, setReopening] = useState(false);
@@ -526,10 +523,10 @@ function ResolutionCard({
   const reopen = useMutation({
     mutationFn: (note: string) =>
       moderationClient().reopenCase({ caseId: moderationCase.id, note }),
-    onSuccess: (response) => {
+    onSuccess: () => {
       setReopening(false);
       toast.success(t("moderation.toast.reopened"));
-      return onChanged(response.moderationCase);
+      return onChanged();
     },
   });
   return (

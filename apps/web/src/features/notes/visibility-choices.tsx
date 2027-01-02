@@ -1,30 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { common, social } from "@tokuly/api";
 import { type AudienceOffer, NOTE_FOR } from "@tokuly/core/audience";
+import { customCirclesQuery } from "@tokuly/core/friends";
 import {
   AUDIENCE_OPTIONS,
   type Audience,
   type AudienceKey,
   audienceOption,
   chosenAudience,
-  notesKeys,
 } from "@tokuly/core/notes";
 import { AudienceField } from "#/components/audience-field";
 import { api } from "#/lib/api";
 import { NamedPeople } from "./named-people";
-
-/** The custom circles of the viewer (close friends has its own choice). */
-function useCustomCircles(enabled = true) {
-  return useQuery({
-    queryKey: notesKeys.circles,
-    enabled,
-    staleTime: 60_000,
-    queryFn: async () =>
-      (await api().service(social.CircleService).listCircles({})).circles.filter(
-        (circle) => circle.kind === social.CircleKind.CUSTOM,
-      ),
-  });
-}
 
 /** Who sees a note, every choice in view: in the composer's dialog, and where a posted note's is changed. */
 export function VisibilityChoices({
@@ -39,7 +26,8 @@ export function VisibilityChoices({
   /** A reply cannot be shown more widely than the note it answers. */
   minRank?: number;
 }) {
-  const lists = useCustomCircles();
+  // The one the field picks from: once a list is offered, which one it is stands with it.
+  const lists = useQuery(customCirclesQuery(() => api().service(social.CircleService)));
   const current = audienceOption(value).key;
   // A list is offered to who has one.
   const { circle, ...others } = NOTE_FOR;
