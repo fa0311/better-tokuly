@@ -2320,6 +2320,7 @@ test("a friend's reel that is never answered plays what was kept once the call's
   page,
   me,
   request,
+  server,
 }) => {
   test.setTimeout(90_000);
   const aoi = await friendAt(request, me, "Aoi", 0.003, 0.003);
@@ -2351,7 +2352,7 @@ test("a friend's reel that is never answered plays what was kept once the call's
 
   // From now on the connection is dead: neither answered nor refused.
   let asked = 0;
-  await page.route(`**/${reel}`, () => {
+  await server.route(`**/${reel}`, () => {
     asked += 1;
   });
   await play.click();
