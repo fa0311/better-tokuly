@@ -23,7 +23,8 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { NotRead, notRead, Section } from "#/components/page";
+import { FillsDown, Held } from "#/components/held";
+import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FieldRow } from "#/components/text-field";
@@ -126,50 +127,64 @@ export function CollectionChooser({
       >
         <Heading>{t("bookmarks.chooserTitle")}</Heading>
         <Text className="text-sm text-ink-soft">{t("bookmarks.chooserLead")}</Text>
-        {notRead(collections) ? (
-          <NotRead query={collections} compact />
-        ) : named.length === 0 ? (
-          <Text className="py-2 text-sm text-ink-soft">{t("bookmarks.noCollections")}</Text>
-        ) : (
-          <Section onSheet>
-            {named.map((collection) => (
-              <SwitchRow
-                key={collection.id}
-                testID={`collection-${collection.id}`}
-                label={collectionName(collection)}
-                hint={
-                  putsOnMap(collection, subject)
-                    ? `${collection.itemCount} · ${t("bookmarks.favoritesHint")}`
-                    : String(collection.itemCount)
-                }
-                value={collection.containsSubject}
-                disabled={busy || creating}
-                onChange={() => void toggle(collection)}
-              />
-            ))}
-          </Section>
-        )}
-        <FieldRow>
-          <View className="min-w-0 flex-1">
-            <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
-              {(field) => (
-                <field.TextField
-                  namespace="engagement"
-                  testID="collection-new"
-                  label={t("bookmarks.newCollection")}
-                  maxLength={COLLECTION_NAME_MAX}
+        <FillsDown>
+          {notRead(collections) ? (
+            <NotRead
+              query={collections}
+              compact
+              // How many there are is not known, and a new one is written right under them.
+              loading={
+                <Held>
+                  <View className="gap-2">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                  </View>
+                </Held>
+              }
+            />
+          ) : named.length === 0 ? (
+            <Text className="py-2 text-sm text-ink-soft">{t("bookmarks.noCollections")}</Text>
+          ) : (
+            <Section onSheet>
+              {named.map((collection) => (
+                <SwitchRow
+                  key={collection.id}
+                  testID={`collection-${collection.id}`}
+                  label={collectionName(collection)}
+                  hint={
+                    putsOnMap(collection, subject)
+                      ? `${collection.itemCount} · ${t("bookmarks.favoritesHint")}`
+                      : String(collection.itemCount)
+                  }
+                  value={collection.containsSubject}
+                  disabled={busy || creating}
+                  onChange={() => void toggle(collection)}
                 />
-              )}
-            </form.AppField>
-          </View>
-          <View>
-            <form.AppForm>
-              <form.SubmitButton testID="collection-create" size="sm" disabled={!typed || busy}>
-                {t("bookmarks.create")}
-              </form.SubmitButton>
-            </form.AppForm>
-          </View>
-        </FieldRow>
+              ))}
+            </Section>
+          )}
+          <FieldRow>
+            <View className="min-w-0 flex-1">
+              <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="engagement"
+                    testID="collection-new"
+                    label={t("bookmarks.newCollection")}
+                    maxLength={COLLECTION_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
+            </View>
+            <View>
+              <form.AppForm>
+                <form.SubmitButton testID="collection-create" size="sm" disabled={!typed || busy}>
+                  {t("bookmarks.create")}
+                </form.SubmitButton>
+              </form.AppForm>
+            </View>
+          </FieldRow>
+        </FillsDown>
       </FormScrollView>
     </Sheet>
   );
