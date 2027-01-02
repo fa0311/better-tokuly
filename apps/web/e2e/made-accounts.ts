@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { BinaryReader } from "@bufbuild/protobuf/wire";
 
 /**
  * The accounts a run of tests makes on the shared development server, deleted when the run ends: the browser tests'
@@ -173,10 +174,26 @@ async function call(made: Made, procedure: string, body: object, token?: string)
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   });
-  return { ok: answer.ok, body: (await answer.json()) as { accessToken?: string } };
+  return { ok: answer.ok, body: (await answer.json()) as Answer };
 }
 
-/** Asks for the deletion as its owner would: signed in anew where the first session or password is over. */
+interface Answer {
+  accessToken?: string;
+  details?: { type: string; value: string }[];
+}
+
+/** What a suspended account has in place of a session (`AccountSuspended.appeal_token`, its first field). */
+function appealTokenIn({ details }: Answer): string | undefined {
+  const detail = details?.find(({ type }) => type === "tokuly.identity.v1.AccountSuspended");
+  if (!detail) return;
+  const reader = new BinaryReader(Buffer.from(detail.value, "base64"));
+  return reader.tag()[0] === 1 ? reader.string() : undefined;
+}
+
+/**
+ * Asks for the deletion as its owner would: signed in anew where the first session or password is over, and from the
+ * page of a suspended account where a test left it so.
+ */
 async function deleteOne(made: Made, passwords: string[]): Promise<boolean> {
   const ask = async (currentPassword: string, token?: string) =>
     Boolean(token) &&
@@ -186,6 +203,11 @@ async function deleteOne(made: Made, passwords: string[]): Promise<boolean> {
     for (const password of [made.password, ...passwords.filter((one) => one !== made.password)]) {
       const signedIn = await call(made, `${AUTH}/SignIn`, { identifier: made.email, password });
       if (signedIn.ok) return await ask(password, signedIn.body.accessToken);
+      const appealToken = appealTokenIn(signedIn.body);
+      if (appealToken) {
+        const asked = { currentPassword: password, appealToken };
+        return (await call(made, `${ACCOUNT}/RequestAccountDeletion`, asked)).ok;
+      }
     }
   } catch {
     // It stopped answering, or answered with something else: said as not deleted.

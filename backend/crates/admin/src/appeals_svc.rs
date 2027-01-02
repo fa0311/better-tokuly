@@ -21,10 +21,6 @@ use crate::{
     staff::Staff,
 };
 
-/// Calls with an appeal token one address makes in [`TOKEN_WINDOW`].
-const TOKEN_CALLS: u32 = 120;
-const TOKEN_WINDOW: Duration = Duration::from_secs(300);
-
 /// What a view of an appeal may say.
 struct AppealView {
     shown: Shown,
@@ -78,17 +74,6 @@ fn decision_to_proto(row: &ActionRow, appeal: Option<&AppealRow>, replacement: O
 }
 
 impl Admin {
-    /// Who asks: the session's account, or the suspended one an appeal token
-    /// stands for.
-    async fn decided_about(&self, ctx: &RequestContext, appeal_token: &str) -> AppResult<Uuid> {
-        if appeal_token.is_empty() {
-            return ctx.user_id();
-        }
-        let ip = ctx.client().ip;
-        self.core.cache.rate_limit(limits::APPEAL_TOKEN_IP, ip, TOKEN_CALLS, TOKEN_WINDOW).await?;
-        self.identity.suspended_account(appeal_token).await
-    }
-
     async fn decisions_to_proto(&self, rows: &[ActionRow]) -> AppResult<Vec<Decision>> {
         let ids: Vec<Uuid> = rows.iter().filter(|row| row.appeal_id.is_some()).map(|row| row.id).collect();
         let appeals: HashMap<Uuid, AppealRow> =
@@ -211,7 +196,7 @@ impl DecisionService for Admin {
         request: ServiceRequest<'_, ListMyDecisionsRequest>,
     ) -> ServiceResult<ListMyDecisionsResponse> {
         handle(async {
-            let user_id = self.decided_about(&ctx, request.appeal_token).await?;
+            let user_id = self.identity.caller_or_suspended(&ctx, request.appeal_token).await?;
             let page = Page::from_view(request.page.as_option(), 50);
             let (rows, info) = self.decisions_about(user_id, &page).await?;
             ok(ListMyDecisionsResponse {
@@ -229,7 +214,7 @@ impl DecisionService for Admin {
         request: ServiceRequest<'_, GetMyDecisionRequest>,
     ) -> ServiceResult<GetMyDecisionResponse> {
         handle(async {
-            let user_id = self.decided_about(&ctx, request.appeal_token).await?;
+            let user_id = self.identity.caller_or_suspended(&ctx, request.appeal_token).await?;
             let decision = self.decision_for(user_id, parse_id(request.decision_id)?).await?;
             ok(GetMyDecisionResponse { decision: decision.into(), ..Default::default() })
         })
@@ -242,7 +227,7 @@ impl DecisionService for Admin {
         request: ServiceRequest<'_, AppealDecisionRequest>,
     ) -> ServiceResult<AppealDecisionResponse> {
         handle(async {
-            let user_id = self.decided_about(&ctx, request.appeal_token).await?;
+            let user_id = self.identity.caller_or_suspended(&ctx, request.appeal_token).await?;
             let decision_id = parse_id(request.decision_id)?;
             self.appeal(user_id, decision_id, request.text).await?;
             let decision = self.decision_for(user_id, decision_id).await?;

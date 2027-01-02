@@ -14,7 +14,7 @@ import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { BirthdateChange } from "./birthdate-screen";
-import { DeletionScheduled } from "./deletion";
+import { DeletionScheduled, useDeletion } from "./deletion";
 
 /**
  * An account under the minimum age by the birthdate it gave sees only why it cannot use
@@ -46,6 +46,7 @@ export function TooYoungGate({ children }: { children: ReactNode }) {
 
 function TooYoung({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
+  const deletion = useDeletion(me);
   const [leaving, setLeaving] = useState(false);
   const [correcting, setCorrecting] = useState(false);
 
@@ -88,7 +89,7 @@ function TooYoung({ me }: { me: identity.Me }) {
         >
           {t("tooYoung.correct")}
         </Button>
-        {me.deletionScheduledAt ? <DeletionScheduled me={me} /> : <Deletion me={me} />}
+        {me.deletionScheduledAt ? <DeletionScheduled deletion={deletion} /> : <Deletion me={me} />}
         <Button
           testID="too-young-sign-out"
           variant="ghost"

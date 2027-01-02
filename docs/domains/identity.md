@@ -409,11 +409,16 @@ Emitted:
 - `identity.user.recovery_codes_revoked` — the two-step recovery codes stopped
   working (`tokuly rekey --forget-recovery-codes`, a leaked secret).
 
-**A suspended account's way to appeal** (`appeals.rs`). `SignIn` (password or passkey) refuses a suspended account with
+**A suspended account's way to appeal, and to be deleted** (`appeals.rs`). `SignIn` (password or passkey) refuses a suspended account with
 `ACCOUNT_BANNED` only once it has shown that it is theirs, second factor included, and then carries the detail
-`AccountSuspended.appeal_token`: sealed, valid for an hour, bound to this suspension. It is no session and no other
-service takes it; admin asks `Identity::suspended_account` whose it is ([admin](admin.md#behaviour)). Clients keep it in
-memory only.
+`AccountSuspended.appeal_token`: sealed, valid for an hour, bound to this suspension. It is no session. It opens admin's
+`DecisionService` ([admin](admin.md#behaviour)), `RequestAccountDeletion` and `CancelAccountDeletion`, and nothing else;
+each of them asks `Identity::caller_or_suspended` whom the call is about. Clients keep it in memory only.
+
+The deletion goes by everybody's rules: the password where the account has one, the same grace period, and the erasure on
+its date, suspended or not. A suspension that is lifted meanwhile leaves the date as it is. The refused sign-in
+(`AccountSuspended`) carries what the page needs for it: the handle, whether there is a password, and the date where the
+deletion was asked for.
 
 Consumed:
 

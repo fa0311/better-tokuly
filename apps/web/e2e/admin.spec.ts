@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { holdAnswers } from "./answers";
+import { atRest, holdAnswers } from "./answers";
 import { createCommunity } from "./communities";
 import { keepAsIs } from "./media";
 import {
@@ -9,6 +9,7 @@ import {
   befriend,
   createAccount,
   expect,
+  expectSamePlaces,
   PASSWORD,
   pressFocused,
   RpcError,
@@ -533,6 +534,71 @@ test.describe("appeals", () => {
     await expect(visitor.getByTestId("decision-state")).toHaveText("判断を取り消しました");
     await expect(visitor.getByText("e2e: 確認の結果、取り消します。")).toBeVisible();
     await visitorContext.close();
+  });
+
+  test("a suspended account asks for its deletion at the login form, and takes it back", async ({
+    page,
+    request,
+  }) => {
+    const target = await createAccount(request, "leaving");
+    await rpc(
+      request,
+      `${USERS}/SuspendUser`,
+      { userId: target.userId, reason: "e2e", permanent: true },
+      await adminAccount(request),
+    );
+    const signIn = async () => {
+      await page.goto("/login", { waitUntil: "networkidle" });
+      await page.locator('input[autocomplete~="username"]').fill(target.handle);
+      await page.locator('input[type="password"]').fill(PASSWORD);
+      await page.locator('form button[type="submit"]').click();
+      await expect(page.getByTestId("decision")).toBeVisible();
+    };
+    await signIn();
+    const back = page.getByRole("button", { name: "ログインにもどる" });
+    const start = page.getByRole("button", { name: "アカウントを削除する" });
+    await expect(start).toBeVisible();
+    // On the page, wherever it is scrolled to.
+    const places = () =>
+      Promise.all(
+        [
+          page.getByTestId("decision"),
+          back,
+          page.getByRole("heading", { name: "アカウントの削除" }),
+        ].map((each) =>
+          each.evaluate((element) => element.getBoundingClientRect().y + window.scrollY),
+        ),
+      );
+    // The page comes up into its place as it opens.
+    await atRest(page);
+    const before = await places();
+
+    await start.click();
+    const dialog = page.getByRole("dialog", { name: "アカウントを削除しますか？" });
+    const confirm = dialog.getByRole("button", { name: "削除を予約する" });
+    await dialog.getByLabel(/確認のため/).fill(target.handle);
+    await dialog.getByLabel("いまのパスワード").fill("not my password");
+    await confirm.click();
+    await expect(dialog.getByText("パスワードが違います")).toBeVisible();
+    await dialog.getByLabel("いまのパスワード").fill(PASSWORD);
+    await confirm.click();
+    await expect(dialog).toHaveCount(0);
+    const scheduled = page.getByTestId("deletion-scheduled");
+    await expect(scheduled).toContainText("に削除されます");
+    await expect(scheduled).toContainText(/あと(29|30)日/);
+    expectSamePlaces(await places(), before);
+
+    // It is kept on the server: whoever comes back finds the date, and the way to keep the account.
+    await signIn();
+    await expect(scheduled).toContainText("に削除されます");
+    await page.getByRole("button", { name: "削除を取り消す" }).click();
+    await expect(start).toBeVisible();
+    await expect(scheduled).toHaveCount(0);
+    await signIn();
+    await expect(start).toBeVisible();
+    // There is still no session.
+    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test("a warned member appeals from the notice, once", async ({ page, request, me }) => {
