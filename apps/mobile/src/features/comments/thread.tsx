@@ -300,7 +300,7 @@ export function Thread({
     <View className="flex-row items-center gap-3">
       <Heading oneLine inLine="fills">
         {t("title")}
-        {total > 0 && (
+        {first && (
           <Text className="text-base font-bold text-ink-soft">
             {"  "}
             {t("count", { formatted: formatNumber(i18n.language, total) })}

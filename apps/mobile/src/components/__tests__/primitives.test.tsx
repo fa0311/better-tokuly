@@ -8,6 +8,7 @@ import { testQueryClient } from "#/testing/query";
 import { Button } from "../button";
 import { Card } from "../card";
 import { ChoiceChips, FilterChip } from "../choice-chips";
+import { SwitchRow } from "../form-rows";
 import { FullScreenModal } from "../full-screen-modal";
 import { LoadMore, loadMore, type PagedQuery } from "../load-more";
 import { Page } from "../page";
@@ -351,6 +352,32 @@ describe("LoadMore", () => {
     expect(screen.queryByText("ここまでで全部だよ！")).toBeNull();
     await render(<LoadMore showEnd query={query({ hasNextPage: false })} />);
     expect(screen.getByText("ここまでで全部だよ！")).toBeTruthy();
+  });
+});
+
+describe("SwitchRow", () => {
+  it("fades its switch, and not the words that say why it cannot be turned", async () => {
+    const row = (disabled: boolean) => (
+      <SwitchRow
+        testID="toggle"
+        label="ほかのサーバー"
+        hint="いまは使えないよ"
+        value={false}
+        disabled={disabled}
+        onChange={() => {}}
+      />
+    );
+    const faded = (element: ReturnType<typeof screen.getByTestId> | null) => {
+      for (let at = element; at; at = at.parent)
+        if (String(at.props.className).includes("opacity-50")) return true;
+      return false;
+    };
+    const { rerender } = await render(row(true));
+    expect(faded(screen.getByTestId("toggle"))).toBe(true);
+    expect(faded(screen.getByText("いまは使えないよ"))).toBe(false);
+    expect(faded(screen.getByText("ほかのサーバー"))).toBe(false);
+    await rerender(row(false));
+    expect(faded(screen.getByTestId("toggle"))).toBe(false);
   });
 });
 

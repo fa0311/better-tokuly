@@ -118,7 +118,7 @@ export function SavedList({
             <Nothing of="bookmarks" />
           ))
         }
-        ListFooterComponent={<LoadMore query={query} />}
+        ListFooterComponent={<LoadMore query={query} showEnd={first < 0 && saved.length > 0} />}
         renderItem={({ item }) => (
           <Row
             bookmark={item}

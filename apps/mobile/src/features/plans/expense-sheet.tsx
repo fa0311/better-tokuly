@@ -269,7 +269,7 @@ function ExpenseForm({
                 >
                   <View
                     className={`size-7 items-center justify-center rounded-lg border-2 ${
-                      on ? "border-ink bg-lime" : "border-line"
+                      on ? "border-ink bg-lime" : "border-ink-faint"
                     }`}
                   >
                     {on && <Check size={16} strokeWidth={3} color={INK_ON_BRIGHT} />}

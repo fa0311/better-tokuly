@@ -10,24 +10,26 @@ import {
   withReactions,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { Settings, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { OwnPicture } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, Gone, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { SafeAreaView } from "#/components/safe-area";
 import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
+import { ShortText } from "#/components/short-text";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -56,7 +58,6 @@ const NS = "channels";
 
 export function ChannelsScreen() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const me = useMe();
   const signedIn = Boolean(me?.user);
   const [tab, setTab] = useState<ChannelTab>("featured");
@@ -106,39 +107,93 @@ export function ChannelsScreen() {
         ) : (
           <>
             {rows.map((channel) => (
-              <Row
-                key={channel.id}
-                card
-                testID={`channel-${channel.id}`}
-                onPress={() => router.push(`/notes/channels/${channel.id}`)}
-                leading={
-                  <View
-                    className="size-12 items-center justify-center rounded-2xl border-2 border-ink"
-                    style={{ backgroundColor: channel.color || colors.brand }}
-                  >
-                    <Text className="text-xl">📺</Text>
-                  </View>
-                }
-                title={channel.name}
-                note={channel.description}
-                below={
-                  <Text className="text-xs font-bold text-ink-faint">
-                    {[
-                      t("followers", { count: Number(channel.followerCount) }),
-                      channel.following ? t("following") : "",
-                      channel.archived ? t("archived") : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                }
-              />
+              <ChannelRow key={channel.id} channel={channel} />
             ))}
             <LoadMore button query={list} />
           </>
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** The dot of a channel's colour (the brand's when it has none), as the web's. */
+function ChannelDot({ color, className }: { color: string; className: string }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      className={`rounded-full border border-ink ${className}`}
+      style={{ backgroundColor: color || colors.brand }}
+    />
+  );
+}
+
+/** A channel's picture, or its colour, across the top of its card. */
+function ChannelStrip({
+  channel,
+  width,
+  className,
+  testID,
+}: {
+  channel: notes.NoteChannel;
+  /** Of the picture that is fetched. */
+  width: number;
+  className: string;
+  testID?: string;
+}) {
+  return (
+    <View
+      className={`bg-surface-2 ${className}`}
+      style={channel.color ? { backgroundColor: channel.color } : undefined}
+    >
+      {channel.banner && (
+        <OwnPicture
+          testID={testID}
+          image={channel.banner}
+          mine={channel.isOwner || channel.isModerator}
+          source={pictureUrl(channel.banner, width)}
+          contentFit="cover"
+          style={{ width: "100%", height: "100%" }}
+        />
+      )}
+    </View>
+  );
+}
+
+/** A channel in the directory, as the web's: its picture or colour, its name, what it is about and its numbers. */
+function ChannelRow({ channel }: { channel: notes.NoteChannel }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={`channel-${channel.id}`}
+      accessibilityRole="link"
+      onPress={() => router.push(`/notes/channels/${channel.id}`)}
+      className="overflow-hidden rounded-card bg-surface active:bg-surface-2"
+      style={sticker(colors)}
+    >
+      <ChannelStrip channel={channel} className="h-12" width={640} />
+      <View className="gap-1 px-4 py-3">
+        <View className="flex-row items-center gap-2">
+          <ChannelDot color={channel.color} className="size-2.5" />
+          <ShortText numberOfLines={1} className="shrink text-base font-black text-ink">
+            {channel.name}
+          </ShortText>
+          {channel.archived && <Chip tone="gray">{t("archived")}</Chip>}
+        </View>
+        {channel.description ? (
+          <Text numberOfLines={2} className="text-sm text-ink-soft">
+            {channel.description}
+          </Text>
+        ) : null}
+        <Text className="text-xs font-bold text-ink-faint">
+          {[
+            t("followers", { count: Number(channel.followerCount) }),
+            t("noteCount", { count: Number(channel.noteCount) }),
+          ].join(" · ")}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -242,30 +297,17 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
         header={
           <View className="gap-3 px-4 pt-4 pb-3">
             {/* As on the web: the picture, or the colour, is a strip of its own, and every word is on the card. */}
-            <View className="overflow-hidden rounded-card bg-surface" style={sticker(colors)}>
-              {data.banner ? (
-                <Image
-                  testID="channel-banner"
-                  source={pictureUrl(data.banner, 960)}
-                  contentFit="cover"
-                  style={{ width: "100%", height: 112 }}
-                />
-              ) : (
-                <View
-                  className="h-28 bg-surface-2"
-                  style={data.color ? { backgroundColor: data.color } : undefined}
-                />
-              )}
+            <View
+              testID="channel-card"
+              className="overflow-hidden rounded-card bg-surface"
+              style={sticker(colors)}
+            >
+              <ChannelStrip channel={data} testID="channel-banner" className="h-28" width={960} />
               <View className="gap-1.5 p-4">
                 <Heading
                   level={1}
                   oneLine
-                  icon={
-                    <View
-                      className="size-3.5 rounded-full border border-ink"
-                      style={{ backgroundColor: data.color || colors.brand }}
-                    />
-                  }
+                  icon={<ChannelDot color={data.color} className="size-3.5" />}
                 >
                   {data.name}
                 </Heading>
@@ -281,39 +323,38 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
+                {signedIn && (
+                  <View className="flex-row gap-2 pt-1.5">
+                    <RelationButton
+                      testID="channel-follow"
+                      kind="follow"
+                      state={data.following ? "active" : "none"}
+                      size="sm"
+                      loading={follow.isPending}
+                      onPress={() => follow.mutate(true)}
+                      actionsTitle={data.name}
+                      actions={
+                        data.following
+                          ? [
+                              {
+                                key: "unfollow",
+                                label: t("unfollow"),
+                                icon: <UserMinus size={20} color={colors["word-danger"]} />,
+                                destructive: true,
+                                onPress: () => follow.mutate(false),
+                              },
+                            ]
+                          : undefined
+                      }
+                    />
+                  </View>
+                )}
               </View>
             </View>
-            {data.archived ? (
+            {data.archived && (
               <Text className="rounded-2xl bg-surface-2 px-3 py-2 text-sm text-ink-soft">
                 {t("archivedNotice")}
               </Text>
-            ) : (
-              signedIn && (
-                <View className="flex-row gap-2">
-                  <RelationButton
-                    testID="channel-follow"
-                    kind="follow"
-                    state={data.following ? "active" : "none"}
-                    size="sm"
-                    loading={follow.isPending}
-                    onPress={() => follow.mutate(true)}
-                    actionsTitle={data.name}
-                    actions={
-                      data.following
-                        ? [
-                            {
-                              key: "unfollow",
-                              label: t("unfollow"),
-                              icon: <UserMinus size={20} color={colors["word-danger"]} />,
-                              destructive: true,
-                              onPress: () => follow.mutate(false),
-                            },
-                          ]
-                        : undefined
-                    }
-                  />
-                </View>
-              )
             )}
           </View>
         }

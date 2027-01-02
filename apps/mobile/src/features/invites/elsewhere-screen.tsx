@@ -37,13 +37,19 @@ export function ElsewhereScreen({ url }: { url: string }) {
             action={
               <View className="gap-3">
                 <Button
+                  center
                   testID="elsewhere-open"
                   size="lg"
                   onPress={() => void WebBrowser.openBrowserAsync(url)}
                 >
                   {t("elsewhere.open")}
                 </Button>
-                <Button testID="elsewhere-move" variant="ghost" onPress={() => setMoving(true)}>
+                <Button
+                  center
+                  testID="elsewhere-move"
+                  variant="ghost"
+                  onPress={() => setMoving(true)}
+                >
                   {t("elsewhere.move")}
                 </Button>
               </View>

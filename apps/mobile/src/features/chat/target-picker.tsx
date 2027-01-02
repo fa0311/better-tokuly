@@ -156,7 +156,7 @@ function Mark({ chosen }: { chosen: boolean }) {
   return (
     <View
       className={`size-6 items-center justify-center rounded-full border-2 ${
-        chosen ? "border-ink bg-lime" : "border-line"
+        chosen ? "border-ink bg-lime" : "border-ink-faint"
       }`}
     >
       {chosen && <Check size={16} strokeWidth={3} color="#17122b" />}
