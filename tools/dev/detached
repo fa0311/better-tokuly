@@ -14,6 +14,11 @@ for fd in /dev/fd/*; do
   fd=${fd##*/}
   case $fd in 0 | 1 | 2 | 255 | *[!0-9]*) ;; *) eval "exec $fd>&-" ;; esac
 done
+# On macOS a program that asks the system for the root certificates it trusts gets them through the desktop session, and
+# the API does not start without any. Where there is none (after a logout, over SSH) the system's public file has them.
+if [ "$(uname)" = Darwin ] && [ "$(launchctl managername 2>/dev/null)" != Aqua ]; then
+  export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/cert.pem}"
+fi
 # macOS's own `nohup` also leaves the desktop session, and runs nothing once that has ended, as keepalive.sh's has after
 # a logout. So perl does there what POSIX asks of `nohup`, and makes the session, for which macOS has no command.
 if [ "$(uname)" = Darwin ]; then own=(perl -MPOSIX -e '$SIG{HUP} = "IGNORE"; POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' --)

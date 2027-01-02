@@ -730,7 +730,8 @@ impl AccountService for Identity {
         request: ServiceRequest<'_, RequestAccountDeletionRequest>,
     ) -> ServiceResult<RequestAccountDeletionResponse> {
         handle(async {
-            let user = users::get(&self.core, ctx.user_id()?).await?;
+            let user_id = self.caller_or_suspended(&ctx, request.appeal_token).await?;
+            let user = users::get(&self.core, user_id).await?;
             self.confirm_password(&user, request.current_password).await?;
             let scheduled = Utc::now() + chrono::Duration::days(self.cfg.deletion_grace_days);
             let mut tx = self.core.db.begin().await?;
@@ -758,10 +759,10 @@ impl AccountService for Identity {
     async fn cancel_account_deletion(
         &self,
         ctx: RequestContext,
-        _request: ServiceRequest<'_, CancelAccountDeletionRequest>,
+        request: ServiceRequest<'_, CancelAccountDeletionRequest>,
     ) -> ServiceResult<CancelAccountDeletionResponse> {
         handle(async {
-        let user_id = ctx.user_id()?;
+        let user_id = self.caller_or_suspended(&ctx, request.appeal_token).await?;
         let done = sqlx::query("UPDATE users SET deletion_scheduled_at = NULL WHERE id = $1 AND deletion_scheduled_at IS NOT NULL AND deleted_at IS NULL")
             .bind(user_id)
             .execute(&self.core.db)

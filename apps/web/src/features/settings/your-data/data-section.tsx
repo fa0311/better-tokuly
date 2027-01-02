@@ -10,7 +10,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { signOut as signOutOfApp, useMe } from "#/stores/session";
 import { useFreshMe } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
-import { DeletionCard } from "./deletion-card";
+import { OwnDeletionCard } from "./deletion-card";
 import { ExportCard } from "./export-card";
 
 /** Taking your data with you, leaving for good, and signing out. */
@@ -23,7 +23,7 @@ export function DataSection() {
     <SettingsPage title={t("sections.data.title")}>
       <ExportCard me={me} />
       <SignOutCard />
-      <DeletionCard me={me} />
+      <OwnDeletionCard me={me} />
     </SettingsPage>
   );
 }

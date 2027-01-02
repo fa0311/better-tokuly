@@ -19,7 +19,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { refreshMe } from "./data";
 import { ExportSection } from "./data-export";
-import { DeletionSection } from "./deletion";
+import { OwnDeletionSection } from "./deletion";
 
 /**
  * Taking the account's data along, signing out, and leaving for good (`/settings/data` of the
@@ -39,7 +39,7 @@ export function DataScreen() {
     <Page testID="data-screen">
       <ExportSection me={me} />
       <SignOutSection />
-      <DeletionSection me={me} />
+      <OwnDeletionSection me={me} />
     </Page>
   );
 }

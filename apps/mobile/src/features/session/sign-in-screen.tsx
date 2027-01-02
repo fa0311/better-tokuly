@@ -1,4 +1,5 @@
-import { appealTokenOf } from "@tokuly/core/decisions";
+import type { identity } from "@tokuly/api";
+import { suspendedAccountOf } from "@tokuly/core/decisions";
 import { withChallenge } from "@tokuly/core/session/challenge";
 import { SIGN_IN_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { router } from "expo-router";
@@ -33,14 +34,14 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
   const { colors } = useTheme();
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string>();
-  const [appealToken, setAppealToken] = useState<string>();
+  const [suspended, setSuspended] = useState<identity.AccountSuspended>();
 
   const passkeys = usePasskeysHere();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const refusedAs = (refusal: unknown, say: () => string | undefined) => {
     // A suspended account finds the decision about it here, whichever way it showed whose it is.
-    const token = appealTokenOf(refusal);
-    if (token) setAppealToken(token);
+    const account = suspendedAccountOf(refusal);
+    if (account) setSuspended(account);
     else setError(say());
   };
 
@@ -105,12 +106,12 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
     }
   };
 
-  if (appealToken)
+  if (suspended)
     return (
       <SuspendedAccount
-        appealToken={appealToken}
+        account={suspended}
         onBack={() => {
-          setAppealToken(undefined);
+          setSuspended(undefined);
           setNeedsTotp(false);
           form.setFieldValue("totpCode", "");
         }}

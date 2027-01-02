@@ -54,8 +54,8 @@ there is one.
 - **Who may.** Whoever the decision is about, whatever their age; nothing in the flow says an age. For anybody else a
   decision does not exist (`DECISION_NOT_FOUND`). A suspended account has no session: the refused sign-in
   (`ACCOUNT_BANNED`, after password and second factor) carries an `appeal_token` for an hour, which opens
-  `DecisionService` and nothing else ([identity](identity.md)): the RPCs marked `Suspended` in `tokuly_core::api_access`,
-  which a test calls every RPC of the API to check. It ends with the suspension it was made for. A block of sign-ins
+  `DecisionService`, the account's deletion and its taking back, and nothing else ([identity](identity.md)): the RPCs marked
+  `Suspended` in `tokuly_core::api_access`, which a test calls every RPC of the API to check. It ends with the suspension it was made for. A block of sign-ins
   (below) does not stand in the way: it is mostly made for the very person who may appeal. The way is the same
   whatever the suspension is for.
 - **Refusals.** `APPEAL_ALREADY_SENT`, `APPEAL_TOO_LATE`, `DECISION_FINAL` (a dismissal, a decision that was taken

@@ -2,7 +2,9 @@ import type { InfiniteData } from "@tanstack/query-core";
 import { type admin, ConnectError, identity, type Timestamp, toDate } from "@tokuly/api";
 import { formatDate } from "../format";
 import type { ClientSource } from "../query";
+import type { Deletion } from "../settings/deletion";
 import { decisionKeys } from "./keys";
+import { isSuspension } from "./model";
 
 export { decisionKeys } from "./keys";
 export {
@@ -18,13 +20,13 @@ export {
 type Decisions = ClientSource<typeof admin.DecisionService>;
 
 /**
- * What a suspended account may still do with the answer to a refused sign-in
- * (`ACCOUNT_BANNED`): see the decisions about it and appeal, for an hour. `undefined` for any other
- * error. Kept in memory only.
+ * The suspended account of a refused sign-in (`ACCOUNT_BANNED`), with what it may still do: its `appealToken` opens the
+ * decisions about it, the appeal and its deletion, for an hour. `undefined` for any other error. Kept in memory only.
  */
-export function appealTokenOf(error: unknown): string | undefined {
+export function suspendedAccountOf(error: unknown): identity.AccountSuspended | undefined {
   if (!(error instanceof ConnectError)) return undefined;
-  return error.findDetails(identity.AccountSuspendedSchema)[0]?.appealToken || undefined;
+  const account = error.findDetails(identity.AccountSuspendedSchema)[0];
+  return account?.appealToken ? account : undefined;
 }
 
 /** Query options of the decisions about the viewer; `appealToken` instead of a session. */
@@ -62,3 +64,40 @@ export const withDecision =
  */
 export const decisionMoment = (language: string, at: Timestamp | undefined): string =>
   formatDate(language, toDate(at), "dateTime") ?? "";
+
+/**
+ * What the page of a suspended account has open among the decisions about it, and the rest: the one that was chosen,
+ * else the suspension in force.
+ */
+export function openDecision(decisions: readonly admin.Decision[], chosen: string | undefined) {
+  const open =
+    decisions.find((decision) => decision.id === chosen) ??
+    decisions.find((decision) => isSuspension(decision) && !decision.undone) ??
+    decisions[0];
+  return { open, others: decisions.filter((decision) => decision !== open) };
+}
+
+/** The deletion of a suspended account, with its token for a session; `scheduledAt` is the page's own to keep. */
+export const suspendedDeletion = (
+  client: ClientSource<typeof identity.AccountService>,
+  { appealToken, handle, hasPassword }: identity.AccountSuspended,
+  [scheduledAt, schedule]: readonly [Timestamp | undefined, (at: Timestamp | undefined) => void],
+  word: Deletion["word"],
+): Deletion => ({
+  handle,
+  hasPassword,
+  scheduledAt,
+  word,
+  errors: "decisions",
+  ask: async (given) => {
+    schedule(
+      (await client().requestAccountDeletion({ ...given, appealToken })).deletionScheduledAt,
+    );
+    return true;
+  },
+  keep: async () => {
+    await client().cancelAccountDeletion({ appealToken });
+    schedule(undefined);
+    return true;
+  },
+});

@@ -285,9 +285,18 @@ message AuthResponse {
 // account is theirs (a password with its second factor, a passkey, a device
 // login).
 message AccountSuspended {
-  // Opens `tokuly.admin.v1.DecisionService` for the suspended account, and
-  // nothing else, for an hour.
+  // Opens `tokuly.admin.v1.DecisionService` for the suspended account, and the
+  // deletion of that account (RequestAccountDeletion, CancelAccountDeletion),
+  // and nothing else, for an hour.
   string appeal_token = 1;
+  // Whose account it is, as `UserSummary.handle`.
+  string handle = 2;
+  // Whether RequestAccountDeletion asks for `current_password`, as
+  // `Me.has_password`.
+  bool has_password = 3;
+  // When the account is erased, if its deletion has been asked for, as
+  // `Me.deletion_scheduled_at`.
+  google.protobuf.Timestamp deletion_scheduled_at = 4;
 }
 
 message RefreshTokenRequest {
@@ -714,7 +723,11 @@ service AccountService {
   // CancelAccountDeletion calls it off; signing in does not. When the period
   // ends the account is erased, its devices are signed out at once and its
   // handle stays unclaimable for 30 days.
-  // Errors: INVALID_CREDENTIALS (wrong `current_password`).
+  // A suspended account has no session, and calls both with the
+  // `appeal_token` of its refused sign-in (`AccountSuspended`); a suspension
+  // changes nothing about the period or the erasure.
+  // Errors: INVALID_CREDENTIALS (wrong `current_password`),
+  // APPEAL_TOKEN_INVALID.
   rpc RequestAccountDeletion(RequestAccountDeletionRequest) returns (RequestAccountDeletionResponse);
   rpc CancelAccountDeletion(CancelAccountDeletionRequest) returns (CancelAccountDeletionResponse);
 
@@ -1518,13 +1531,18 @@ message ListSecurityEventsResponse {
 message RequestAccountDeletionRequest {
   string current_password = 1;
   string reason = 2;
+  // Instead of a session, for a suspended account.
+  string appeal_token = 3;
 }
 
 message RequestAccountDeletionResponse {
   google.protobuf.Timestamp deletion_scheduled_at = 1;
 }
 
-message CancelAccountDeletionRequest {}
+message CancelAccountDeletionRequest {
+  // Instead of a session, for a suspended account.
+  string appeal_token = 1;
+}
 
 message CancelAccountDeletionResponse {}
 

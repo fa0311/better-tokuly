@@ -2,7 +2,13 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { admin, Code, ConnectError, common, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { appealTokenOf, contentReturnKey, decisionState, decisionTitleKey, waitsForCheck } from ".";
+import {
+  contentReturnKey,
+  decisionState,
+  decisionTitleKey,
+  suspendedAccountOf,
+  waitsForCheck,
+} from ".";
 
 const NOW = 1_800_000_000_000;
 const at = timestampFromMs;
@@ -71,14 +77,14 @@ it("names a kind it does not know in general words", () => {
   expect(decisionTitleKey({ kind: 99 as admin.ModerationActionKind })).toBe("kinds.OTHER");
 });
 
-it("finds the appeal token of a refused sign-in", () => {
+it("finds the suspended account of a refused sign-in", () => {
   const refused = new ConnectError("banned", Code.PermissionDenied, undefined, [
-    { desc: identity.AccountSuspendedSchema, value: { appealToken: "sealed" } },
+    { desc: identity.AccountSuspendedSchema, value: { appealToken: "sealed", handle: "sakura" } },
   ]);
   // Details to send are read back as the client receives them.
   const received = new ConnectError("banned", Code.PermissionDenied);
   received.details = refused.details;
-  expect(appealTokenOf(received)).toBe("sealed");
-  expect(appealTokenOf(new ConnectError("banned", Code.PermissionDenied))).toBeUndefined();
-  expect(appealTokenOf(new Error("offline"))).toBeUndefined();
+  expect(suspendedAccountOf(received)).toMatchObject({ appealToken: "sealed", handle: "sakura" });
+  expect(suspendedAccountOf(new ConnectError("banned", Code.PermissionDenied))).toBeUndefined();
+  expect(suspendedAccountOf(new Error("offline"))).toBeUndefined();
 });
