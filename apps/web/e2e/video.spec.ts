@@ -1614,7 +1614,10 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
   ).toBeVisible();
 
   // The host puts another video on, by its link: everyone gets it.
-  await page.getByRole("button", { name: "動画を変える" }).click();
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    await page.getByRole("button", { name: "パーティーのメニュー" }).click();
+    await page.getByRole("menuitem", { name: "動画を変える" }).click();
+  } else await page.getByRole("button", { name: "動画を変える" }).click();
   const picker = page.getByRole("dialog");
   await picker.getByRole("tab", { name: "リンクから" }).click();
   await picker
@@ -1665,6 +1668,71 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
     "ホストがパーティーを終了したよ",
   );
   await friendPage.context().close();
+});
+
+test("a watch party's bar stays as it is when the host leaves, with the word of its invitation", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { owner, video } = await makeCreator(request, `パーティーの動画 ${suffix()}`);
+  await befriend(request, me, owner);
+  const service = "tokuly.video.v1.WatchPartyService";
+  const { session } = await rpc<{ session: { party: { id: string; code: string } } }>(
+    request,
+    `${service}/CreateParty`,
+    { videoId: video.id },
+    owner,
+  );
+  // The host has no browser here, and keeps the seat as one does: a silent host's party ends.
+  const seat = setInterval(
+    () =>
+      void rpc(request, `${service}/HeartbeatParty`, { partyId: session.party.id }, owner).catch(
+        () => {},
+      ),
+    10_000,
+  );
+  await page.goto(`/party/${session.party.code}`);
+  await page.getByRole("button", { name: "参加する！" }).click();
+  const bar = page.locator("[data-page-header]");
+  const menu = bar.getByRole("button", { name: "パーティーのメニュー" });
+  const change = page.getByRole("menuitem", { name: "動画を変える" });
+  const phone = (page.viewportSize()?.width ?? 0) < 640;
+  const places = () =>
+    bar.evaluate((it) =>
+      [...it.querySelectorAll("h1, button")].map((one) => {
+        const { x, width } = one.getBoundingClientRect();
+        return { name: one.getAttribute("aria-label") ?? one.textContent, x, width };
+      }),
+    );
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await places();
+  const word = await bar
+    .getByRole("button", { name: "招待" })
+    .locator("[data-words]")
+    .evaluate((it) => it.getBoundingClientRect().width);
+  expect(word).toBeGreaterThan(20);
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "退出する" })).toBeVisible();
+  await expect(change).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  clearInterval(seat);
+  await rpc(request, `${service}/LeaveParty`, { partyId: session.party.id }, owner);
+  // Who drives is told so by the player alone.
+  await expect(page.getByText("ホストが再生を操作しているよ")).toHaveCount(0);
+  await expect(bar.getByTestId("party-count")).toHaveText("1人が参加中");
+  console.log(
+    "MEASURED",
+    JSON.stringify(before.map((b) => [b.name, Math.round(b.x), Math.round(b.width)])),
+  );
+  expect(await places()).toEqual(before);
+  if (phone) {
+    await menu.click();
+    await change.click();
+  } else await bar.getByRole("button", { name: "動画を変える" }).click();
+  await expect(page.getByRole("dialog", { name: "動画を変える" })).toBeVisible();
 });
 
 test("the hub leads to the studio; みる's library to the history and the playlists", async ({

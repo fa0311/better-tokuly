@@ -32,6 +32,7 @@ import { TryAgain } from "#/components/ui/try-again";
 import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
 import { errorMessage, useErrorWords } from "#/lib/errors";
+import { useWideScreen } from "#/lib/media-query";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
@@ -75,6 +76,7 @@ export function PartyRoomView({
 }: PartyRoomProps) {
   const { t } = useTranslation("video");
   const errorWords = useErrorWords();
+  const wide = useWideScreen();
   const room = usePartyRoom(session, guestToken);
   const { state } = room;
   const { party, self } = state;
@@ -183,6 +185,15 @@ export function PartyRoomView({
     );
 
   const menu: MenuAction[] = [
+    ...(canControl && !wide
+      ? [
+          {
+            label: t("party.change.title"),
+            icon: <ListVideo />,
+            onSelect: () => setChanging(true),
+          },
+        ]
+      : []),
     ...(isHost
       ? [
           {
@@ -207,16 +218,18 @@ export function PartyRoomView({
         count={t("party.watching", { count: party.memberCount })}
         actions={
           <div className="flex shrink-0 items-center gap-2">
-            {/* First, and in its room before it is offered: whoever becomes the host sees nothing move. */}
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className={cn(!canControl && "invisible")}
-              aria-label={t("party.change.title")}
-              onClick={() => setChanging(true)}
-            >
-              <ListVideo className="size-5" />
-            </Button>
+            {/* In its room before it is offered: whoever becomes the host sees nothing move. A phone has it in the menu. */}
+            {wide && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className={cn(!canControl && "invisible")}
+                aria-label={t("party.change.title")}
+                onClick={() => setChanging(true)}
+              >
+                <ListVideo className="size-5" />
+              </Button>
+            )}
             <Button
               size="sm"
               givesWords

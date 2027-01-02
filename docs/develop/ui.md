@@ -236,7 +236,11 @@ channel and a community.
   Where the title and the button have no room side by side, the title is written smaller first; then the button's
   words go and its icon stays, with the words for a screen reader. A word of the title is never broken for a button. The
   header sees to that by itself, no page does (`components/header-room.ts` of the app, `PageHeader` of the web);
-  another small button with an icon in the web's bar gives its words too when it says `givesWords`.
+  another small button with an icon in a bar gives its words too: with `givesWords` on the web, in `HeaderControls`
+  in the app.
+- **A watch party's bar is the same for everyone in it**, so nothing in it moves when the host changes: 招待 with its
+  word, and the menu. 動画を変える, for whoever drives, is an entry of that menu on a phone; a wide bar has room for
+  it, kept unseen for the others.
 - **What the owner of a page's thing does to it** (edit, delete) is behind one ⋯ in the page's header, as on a place, a
   list, an exam or a playlist; where the page holds more than that thing (a collection among those saved), beside its name.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go

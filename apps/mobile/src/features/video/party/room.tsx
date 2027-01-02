@@ -33,6 +33,7 @@ import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { HeaderControls } from "#/components/header-controls";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, Skeleton } from "#/components/page";
@@ -41,6 +42,7 @@ import { TryAgain } from "#/components/try-again";
 import { InviteSheet } from "#/features/invites/sheet";
 import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
@@ -90,6 +92,7 @@ export function PartyRoomView({
   const [changing, setChanging] = useState(false);
   const [menu, setMenu] = useState(false);
 
+  const wide = useLayout().widthClass !== "compact";
   const isHost = viewer.role === PartyRole.HOST;
   const canControl = isHost || viewer.role === PartyRole.COHOST;
   const videoId = party.video?.id ?? "";
@@ -136,6 +139,16 @@ export function PartyRoomView({
     );
 
   const actions: SheetAction[] = [
+    ...(canControl && !wide
+      ? [
+          {
+            key: "change-video",
+            label: t("party.change.title"),
+            icon: <ListVideo size={20} color={colors.ink} />,
+            onPress: () => setChanging(true),
+          },
+        ]
+      : []),
     ...(isHost
       ? [
           {
@@ -179,31 +192,37 @@ export function PartyRoomView({
         item={party.video}
         count={t("party.watching", { count: party.memberCount })}
         actions={
-          <View className="flex-row items-center">
-            {/* First, and in its room before it is offered: whoever becomes the host sees nothing move. */}
-            <IconButton
-              testID="party-change-video"
-              look="bar"
-              icon={<ListVideo size={22} color={colors.ink} />}
-              label={t("party.change.title")}
-              hidden={!canControl}
-              onPress={() => setChanging(true)}
-            />
-            <IconButton
-              testID="party-invite"
-              look="bar"
-              icon={<UserPlus size={22} color={colors.ink} />}
-              label={t("party.invite.action")}
-              onPress={() => setInviting(true)}
-            />
-            <IconButton
-              testID="party-menu"
-              look="bar"
-              icon={<MoreVertical size={22} color={colors.ink} />}
-              label={t("party.menu")}
-              onPress={() => setMenu(true)}
-            />
-          </View>
+          <HeaderControls
+            before={
+              // In its room before it is offered: whoever becomes the host sees nothing move. A phone has it in the menu.
+              wide && (
+                <IconButton
+                  testID="party-change-video"
+                  look="bar"
+                  icon={<ListVideo size={22} color={colors.ink} />}
+                  label={t("party.change.title")}
+                  hidden={!canControl}
+                  onPress={() => setChanging(true)}
+                />
+              )
+            }
+            after={
+              <IconButton
+                testID="party-menu"
+                look="bar"
+                icon={<MoreVertical size={22} color={colors.ink} />}
+                label={t("party.menu")}
+                onPress={() => setMenu(true)}
+              />
+            }
+          >
+            {{
+              words: t("party.invite.action"),
+              icon: <UserPlus size={16} color={colors["on-brand"]} />,
+              testID: "party-invite",
+              onPress: () => setInviting(true),
+            }}
+          </HeaderControls>
         }
         stage={
           playable ? (
