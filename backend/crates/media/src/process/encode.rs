@@ -349,9 +349,25 @@ impl Source<'_> {
     }
 }
 
-/// Scales one rung on the CPU; `sink` is the pixel format the encoder takes.
-fn rung_filter(rung: &Rung, sink: &str) -> String {
-    format!("scale={}:{}:flags=lanczos,setsar=1,fps={},{sink}", rung.width, rung.height, rung.frame_rate.to_arg())
+/// Scales one rung on the CPU, on `threads` of them (`None`: one per core);
+/// `sink` is the pixel format the encoder takes.
+fn rung_filter(rung: &Rung, sink: &str, threads: Option<u32>) -> String {
+    let threads = threads.map(|threads| format!(":threads={threads}")).unwrap_or_default();
+    let (width, height, rate) = (rung.width, rung.height, rung.frame_rate.to_arg());
+    format!("scale={width}:{height}:flags=lanczos{threads},setsar=1,fps={rate},{sink}")
+}
+
+/// The threads each scaler of x264's ladder gets (`limit`: the configured
+/// threads, 0 for none): one for every 1080p's worth of pixels it reads, and
+/// at least two. On one per core, ffmpeg's default, a frame is cut into slices
+/// so small that waiting for them all takes longer than scaling, while x264
+/// wants the same cores: up to 70% more time for a ladder on 10 cores. With
+/// fewer, the scalers of a 2160p or an HDR source hold the encoders up. The
+/// pixels are the same with any number.
+fn scaler_threads(video: &VideoStream, limit: u32) -> u32 {
+    let pixels = f64::from(video.width) * f64::from(video.height);
+    let threads = (pixels / (1920.0 * 1080.0)).round().max(2.0) as u32;
+    if limit == 0 { threads } else { threads.min(limit) }
 }
 
 fn hls_output(args: Args, segment_pattern: &Path, playlist: &Path) -> Args {
@@ -477,15 +493,16 @@ fn force_key_frames() -> [String; 2] {
 /// One graph for all rungs, never one each: ffmpeg 9.1 runs every graph on a
 /// thread of its own, and three or more with an `fps` filter wait for each
 /// other for good where the source's frame rate is not exactly the one asked
-/// for (a phone's 29.8). One graph is as fast: its scalers and the encoders
-/// have threads of their own.
-fn ladder_graph(source: &Source<'_>, rungs: &[Rung], sink: &str) -> String {
+/// for (a phone's 29.8). One graph scales the rungs one after the other, so how
+/// many threads each scaler has decides whether it is as fast
+/// ([`scaler_threads`]).
+fn ladder_graph(source: &Source<'_>, rungs: &[Rung], sink: &str, scaler_threads: Option<u32>) -> String {
     let mut graph = format!("[0:{}]{}split={}", source.video.index, source.frame_filters(), rungs.len());
     for index in 0..rungs.len() {
         graph.push_str(&format!("[s{index}]"));
     }
     for (index, rung) in rungs.iter().enumerate() {
-        graph.push_str(&format!(";[s{index}]{}[v{index}]", rung_filter(rung, sink)));
+        graph.push_str(&format!(";[s{index}]{}[v{index}]", rung_filter(rung, sink, scaler_threads)));
     }
     graph
 }
@@ -517,11 +534,14 @@ fn ladder_args(
         Encoder::Software => None,
     };
     let sink = hardware.map_or("format=yuv420p", Hardware::sink);
+    // A GPU leaves the cores to the scalers, and AV1 has one scaler per command.
+    let scalers = (encoder, codec) == (&Encoder::Software, Codec::H264);
+    let scaler_threads = scalers.then(|| scaler_threads(source.video, threads));
     let mut args = Args::new()
         .args(hardware.map(Hardware::device_args).unwrap_or_default())
         .input_up_to(source.path, source.limit)
         .arg("-filter_complex")
-        .arg(ladder_graph(source, rungs, sink));
+        .arg(ladder_graph(source, rungs, sink, scaler_threads));
     for index in 0..rungs.len() {
         args = args.arg("-map").arg(format!("[v{index}]"));
     }
@@ -1236,7 +1256,7 @@ mod tests {
         assert!(joined.contains("-protocol_whitelist file -i /work/source"), "{joined}");
         assert!(
             joined.contains(
-                "-filter_complex [0:0]split=4[s0][s1][s2][s3];[s0]scale=1280:720:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0];[s1]scale=854:480:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v1];[s2]"
+                "-filter_complex [0:0]split=4[s0][s1][s2][s3];[s0]scale=1280:720:flags=lanczos:threads=2,setsar=1,fps=30/1,format=yuv420p[v0];[s1]scale=854:480:flags=lanczos:threads=2,setsar=1,fps=30/1,format=yuv420p[v1];[s2]"
             ),
             "{joined}"
         );
@@ -1253,6 +1273,14 @@ mod tests {
             joined.ends_with("-hls_segment_filename /work/hls/%v/seg_%05d.m4s /work/hls/%v/index.m3u8"),
             "{joined}"
         );
+    }
+
+    #[test]
+    fn a_scaler_has_the_threads_its_source_is_worth() {
+        let threads = |width, height, limit| scaler_threads(&VideoStream { width, height, ..video(false) }, limit);
+        assert_eq!([threads(1280, 720, 0), threads(1080, 1920, 0), threads(2560, 1440, 0)], [2; 3]);
+        assert_eq!((threads(3840, 2160, 0), threads(7680, 4320, 0)), (4, 16));
+        assert_eq!((threads(3840, 2160, 2), threads(1280, 720, 1)), (2, 1), "the setting is a limit");
     }
 
     #[test]
