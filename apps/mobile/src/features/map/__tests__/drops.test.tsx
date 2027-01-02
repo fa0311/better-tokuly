@@ -11,7 +11,7 @@ import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
 import type { SharingState } from "../sharing";
 
-const mockEaseTo = jest.fn();
+const mockMove = jest.fn();
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { forwardRef, useImperativeHandle } = require("react");
   const { View } = require("react-native");
@@ -20,7 +20,7 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   return {
     Map: Stub,
     Camera: forwardRef((_props: unknown, ref: unknown) => {
-      useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockEaseTo }));
+      useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockMove, flyTo: mockMove }));
       return null;
     }),
     GeoJSONSource: () => null,
@@ -132,7 +132,7 @@ describe("a sealed drop", () => {
     expect(
       screen.getByText("ひらくと、あおいさんと、ここをひらいたともだちにもわかるよ"),
     ).toBeOnTheScreen();
-    expect(mockEaseTo).toHaveBeenCalledWith(
+    expect(mockMove).toHaveBeenCalledWith(
       expect.objectContaining({ center: [HERE.lng, HERE.lat] }),
     );
     expect(mockAnswers.listDropOpenings).not.toHaveBeenCalled();

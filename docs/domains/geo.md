@@ -476,6 +476,10 @@ server also gives the plan. Without one (a community's plan they did not answer,
 one that is over) what somebody did with it stands there, they made it or were there, as their reel has it
 ([plans.md](plans.md)). It is theirs, has the plan's page and no flag.
 
+**The app's map flies to one point** (a friend, one's own place, what a link is about: `focus` in
+`features/map/map-screen.tsx`): out and in again, for as long as the way is long (`flightMs` in `@tokuly/core/map`, 0.6 to
+2 s). With less motion asked for it is there at once.
+
 **A place and a point have one sheet** (`features/map/spot` of each client), opened by a tap on a place (the viewer's own
 and favorite ones stand on the map from zoom 12.5, under everybody's pin), by a long press or the other mouse button
 anywhere else, by the address, and by every line that names a place (`PlaceLink`). It shows the actions of

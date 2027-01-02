@@ -18,7 +18,7 @@ import { MapScreen } from "../map-screen";
 import { SosCountdown } from "../sos";
 
 jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
-const mockEaseTo = jest.fn();
+const mockMove = jest.fn();
 jest.mock("@maplibre/maplibre-react-native", () => {
   const React = require("react");
   const { View } = require("react-native");
@@ -27,7 +27,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   return {
     Map: Stub,
     Camera: React.forwardRef((_props: unknown, ref: unknown) => {
-      React.useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockEaseTo }));
+      React.useImperativeHandle(ref, () => ({
+        fitBounds: jest.fn(),
+        easeTo: mockMove,
+        flyTo: mockMove,
+      }));
       return null;
     }),
     GeoJSONSource: () => null,
@@ -168,7 +172,7 @@ describe("a friend's SOS", () => {
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/あおい/);
     // The address is the plain map again: the same push can be tapped twice.
     expect(mockSetParams).toHaveBeenCalledWith(expect.objectContaining({ sos: undefined }));
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     await act(async () =>
       useLocations.getState().upsert(
         create(geo.FriendLocationSchema, {
@@ -179,7 +183,7 @@ describe("a friend's SOS", () => {
       ),
     );
     await waitFor(() =>
-      expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
+      expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
     );
     expect(screen.getByTestId("friend-pin-aoi")).toHaveTextContent(/SOS/);
     // Seen, but this device shares no position: refused as on the card.

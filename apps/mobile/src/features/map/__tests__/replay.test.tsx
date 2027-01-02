@@ -28,6 +28,7 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       React.useImperativeHandle(ref, () => ({
         fitBounds: () => undefined,
         easeTo: () => undefined,
+        flyTo: () => undefined,
         jumpTo: mockJumpTo,
       }));
       return null;

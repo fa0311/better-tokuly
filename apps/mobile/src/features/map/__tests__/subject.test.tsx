@@ -14,7 +14,7 @@ import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
 
 jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
-const mockEaseTo = jest.fn();
+const mockMove = jest.fn();
 let mockMap: { children?: ReactNode; onDidFinishLoadingMap?: () => void } = {};
 jest.mock("@maplibre/maplibre-react-native", () => {
   const React = require("react");
@@ -27,7 +27,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       return Stub(props);
     },
     Camera: React.forwardRef((_props: unknown, ref: unknown) => {
-      React.useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockEaseTo }));
+      React.useImperativeHandle(ref, () => ({
+        fitBounds: jest.fn(),
+        easeTo: mockMove,
+        flyTo: mockMove,
+      }));
       return null;
     }),
     GeoJSONSource: () => null,
@@ -130,7 +134,7 @@ describe("a link to the map", () => {
     await openWith({ gathering: "g1" });
     await waitFor(() => expect(screen.getByTestId("gathering-panel")).toBeOnTheScreen());
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/カフェ/);
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
+    expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
     // They stand together on the map too, and a plan starts with them, there.
     expect(screen.getByTestId("gathering-pin")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("action-plan"));
@@ -155,7 +159,7 @@ describe("a link to the map", () => {
     await waitFor(() => expect(screen.getByTestId("map-friend-aoi")).toBeOnTheScreen());
     expect(screen.getByTestId("map-friend-ren")).toBeOnTheScreen();
     expect(screen.queryByTestId("map-friend-mio")).toBeNull();
-    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockMove).not.toHaveBeenCalled();
     await act(async () => {
       useLocations.getState().setSnapshot(
         create(geo.ListFriendLocationsResponseSchema, {
@@ -165,7 +169,7 @@ describe("a link to the map", () => {
       );
     });
     await waitFor(() =>
-      expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
+      expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
     );
   });
 
@@ -195,7 +199,7 @@ describe("a link to the map", () => {
     await waitFor(() => expect(screen.getByTestId("flag-card")).toBeOnTheScreen());
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/お花見/);
     expect(screen.getByTestId("linked-point")).toHaveTextContent("🌸");
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
+    expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
     await fireEvent.press(screen.getByTestId("flag-page"));
     expect(router.push).toHaveBeenCalledWith("/plans/pl1");
   });
@@ -217,20 +221,20 @@ describe("a link to the map", () => {
     });
     await openWith({ post: "note:n1" });
     await waitFor(() => expect(screen.getByTestId("linked-point")).toHaveTextContent("📝"));
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
+    expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
   });
 
   it("opens a point's sheet where it is", async () => {
     await openWith({ at: "35.5,139.5" });
     await waitFor(() => expect(screen.getByTestId("point-spot")).toBeOnTheScreen());
     expect(screen.getByTestId("linked-point")).toBeOnTheScreen();
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
+    expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
     // The map may not have heard before it had loaded, and is told again then, once.
-    mockEaseTo.mockClear();
+    mockMove.mockClear();
     await act(async () => mockMap.onDidFinishLoadingMap?.());
     await act(async () => mockMap.onDidFinishLoadingMap?.());
-    expect(mockEaseTo).toHaveBeenCalledTimes(1);
-    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
+    expect(mockMove).toHaveBeenCalledTimes(1);
+    expect(mockMove).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
   });
 
   it.each([
