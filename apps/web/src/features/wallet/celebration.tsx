@@ -1,3 +1,4 @@
+import { coinsRolling } from "@tokuly/core/wallet";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { CoinIcon } from "#/components/ui/coins";
@@ -137,13 +138,11 @@ export function useCountUp(target: bigint | undefined): bigint | undefined {
       setShown(target);
       return;
     }
-    const span = Number(target - from);
     const duration = 650 * factor;
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now: number) {
       const progress = Math.min(1, (now - start) / duration);
-      const eased = 1 - (1 - progress) ** 3;
-      const value = progress === 1 ? target : from + BigInt(Math.round(span * eased));
+      const value = coinsRolling(from, target, progress);
       current.current = value;
       setShown(value);
       if (progress < 1) frame = requestAnimationFrame(step);

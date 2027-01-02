@@ -72,6 +72,7 @@ darwin*)
   proc_args() { ps -ww -o args= -p "$1" 2>/dev/null; }
   proc_matching() { pgrep -lf -- "$1"; } # regular expression: "pid command line"
   proc_env() { ps -Eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n' | sed -n "s/^$2=//p" | tail -1; } # pid, variable
+  working_dir() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'; } # pid
   TEST_CHROME=Google_Chrome
   # A person's own programs run here too, Chrome and other projects' builds among them. A process is ours
   # when it, or one that started it, was called with a path below $TOKULY_DEV_HOME or runs in a checkout.
@@ -81,7 +82,7 @@ darwin*)
       args=$(proc_args "$pid")
       # Everybody's compilations are children of the one sccache server.
       case "$args" in */libexec/sccache*) return 1 ;; *"$MACHINE_HOME/"*) return 0 ;; esac
-      in_checkout "$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" && return 0
+      in_checkout "$(working_dir "$pid")" && return 0
       pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
     done
     return 1
@@ -183,6 +184,7 @@ darwin*)
   proc_args() { { tr '\0' ' ' < "/proc/$1/cmdline"; } 2>/dev/null; }
   proc_matching() { pgrep -a -f -- "$1"; } # regular expression: "pid command line"
   proc_env() { { tr '\0' '\n' < "/proc/$1/environ"; } 2>/dev/null | sed -n "s/^$2=//p" | tail -1; } # pid, variable
+  working_dir() { readlink "/proc/$1/cwd" 2>/dev/null; } # pid
   TEST_CHROME=chrome
   ours() { :; } # the box is the agents'
   in_checkout() { :; }

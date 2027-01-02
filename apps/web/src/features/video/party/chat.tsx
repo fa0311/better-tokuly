@@ -69,7 +69,7 @@ export function PartyChat({
     setSending(true);
     try {
       await room.seat.sendMessage(message);
-      if (message.text) field.put("");
+      if (message.text) field.sent();
       pinned.current = true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "video" }));

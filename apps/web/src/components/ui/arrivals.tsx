@@ -73,6 +73,7 @@ export function ArrivedPill({
   label,
   start,
   newest,
+  drawn,
   onShow,
   testId,
   className,
@@ -81,19 +82,24 @@ export function ArrivedPill({
   start: RefObject<HTMLDivElement | null>;
   /** Right before the newest (`STARTS_NEWEST`), where something else may stand between the line and them: a press leads past it. */
   newest?: RefObject<HTMLElement | null>;
+  /**
+   * What the list is drawn from, another object once it changes, where what `onShow` puts there is not drawn as it
+   * returns: the page goes there once it is. Gone there before, a list that draws only the rows near the screen still
+   * corrects its place from where the page was, and takes it back.
+   */
+  drawn?: object;
   onShow(): void;
   testId: string;
   className?: string;
 }) {
   const line = useRef<HTMLDivElement>(null);
-  const show = () => {
-    // Drawn first: a browser would hold what it was scrolled to before.
-    flushSync(() => onShow());
+  const asked = useRef<object>(undefined);
+  const toNewest = () => {
     if (!start.current || !line.current) return;
-    const first = newest?.current;
+    const begins = newest?.current;
     const under = start.current.getBoundingClientRect().top + line.current.offsetHeight;
-    if (first && first.getBoundingClientRect().top > under + 1) {
-      first.scrollIntoView();
+    if (begins && begins.getBoundingClientRect().top > under + 1) {
+      begins.scrollIntoView();
       return;
     }
     // Scrolled past its place, the line stands away from it by just that much.
@@ -101,6 +107,18 @@ export function ArrivedPill({
       line.current.getBoundingClientRect().top - start.current.getBoundingClientRect().top;
     if (past > 0) scrollerOf(line.current)?.scrollBy({ top: -past });
   };
+  const show = () => {
+    asked.current = drawn;
+    // Drawn first: a browser would hold what it was scrolled to before.
+    flushSync(() => onShow());
+    if (!drawn) toNewest();
+  };
+  // After the list has put its own place right, which it does as it is laid out.
+  useEffect(() => {
+    if (!asked.current || asked.current === drawn) return;
+    asked.current = undefined;
+    toNewest();
+  });
   return (
     <>
       <div ref={start} />

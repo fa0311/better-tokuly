@@ -15,6 +15,7 @@ import {
   expect,
   has,
   needs,
+  pressFocused,
   rpc,
   swipeAcross,
   swipeDown,
@@ -201,7 +202,7 @@ for (const { name, go, film = false, saved, several = false } of WAYS_IN)
     const viewer = viewerOf(page);
     const url = page.url();
     const open = async () => {
-      await small.click();
+      await pressFocused(small);
       await expect(viewer).toBeVisible();
       await (film ? plays(viewer) : isPicture(photoIn(viewer)));
       await atRest(viewer);

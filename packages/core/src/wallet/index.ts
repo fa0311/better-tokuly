@@ -53,7 +53,7 @@ export {
   type LedgerFilter,
   RECENT_ENTRIES,
 } from "./entries";
-export { formatCoins, formatYen, type WalletLine } from "./format";
+export { coinsRolling, formatCoins, formatYen, type WalletLine } from "./format";
 export { walletKeys } from "./keys";
 export {
   fitsLimit,

@@ -5,8 +5,8 @@ import {
   type QueryClient,
   type QueryClientConfig,
 } from "@tanstack/react-query";
-import { Code, ConnectError, notThere } from "@tokuly/api";
-import { queryDefaults, WriteClient } from "@tokuly/core/query";
+import { ANSWER_LIMIT_MS, within } from "@tokuly/api";
+import { failedOverRows, queryDefaults, WriteClient } from "@tokuly/core/query";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
@@ -15,48 +15,19 @@ import { useSessionStore } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 
 /**
- * The longest a read may take, all of it: a query may make several calls, each with a limit of its
- * own (`ANSWER_LIMIT_MS`).
+ * `WriteClient`, whose every read ends, whatever it waits for: answered, refused, or given up after
+ * the time one call has (`ANSWER_LIMIT_MS`), or the slow call it makes (`limitMs` of its `meta`).
  */
-const READ_LIMIT_MS = 30_000;
-
-/** The read had its time. It reads as a request that got no answer (`errorMessage`). */
-class ReadTooLong extends TypeError {}
-
-/**
- * The read, or a call it made, had its time: the person has waited that long and is told, not asked to wait
- * as long again. A read of one call has both limits end in the same moment, and either may be first.
- */
-const hadItsTime = (error: unknown): boolean =>
-  error instanceof ReadTooLong ||
-  (error instanceof ConnectError && error.code === Code.DeadlineExceeded);
-
-function within<Args extends unknown[], T>(
-  ms: number,
-  read: (...args: Args) => T | Promise<T>,
-): (...args: Args) => Promise<T> {
-  return async (...args) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tooLong = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new ReadTooLong("Network request failed")), ms);
-    });
-    try {
-      return await Promise.race([read(...args), tooLong]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-}
-
-/** `WriteClient`, whose every read ends: answered, refused, or given up after `READ_LIMIT_MS`. */
 class AccountClient extends WriteClient {
   // biome-ignore lint/suspicious/noExplicitAny: the signature of the method it overrides.
   override defaultQueryOptions(options: any): any {
     if (options._defaulted) return options;
     const asked = super.defaultQueryOptions(options);
-    return typeof asked.queryFn === "function"
-      ? { ...asked, queryFn: within(READ_LIMIT_MS, asked.queryFn) }
-      : asked;
+    const { queryFn: read, meta } = asked;
+    if (typeof read !== "function") return asked;
+    const queryFn: typeof read = (context) =>
+      within(meta?.limitMs ?? ANSWER_LIMIT_MS, () => read(context));
+    return { ...asked, queryFn };
   }
 }
 
@@ -72,21 +43,16 @@ export function accountQueryClient(config?: QueryClientConfig): QueryClient {
 /** One per signed-in account: switching accounts starts with an empty cache. */
 export function createQueryClient(): QueryClient {
   return accountQueryClient({
-    // A read that fails with nothing to show is the screen's to say (`LoadFailed`). One that
-    // fails over what is already on screen leaves it there, and says so here, quietly and once
-    // (one toast, however many lists were read again). A next page that failed is `LoadMore`'s.
+    // Said quietly and once: one toast, however many lists were read again.
     queryCache: new QueryCache({
       onError: (error, query) => {
-        if (query.state.data === undefined || query.getObserversCount() === 0) return;
-        if (query.state.fetchMeta?.fetchMore) return;
-        // What is gone since (an invite link that was ended) is no failure: its place says so (`NotRead`).
-        if (notThere(error)) return;
+        if (!failedOverRows(error, query)) return;
         // Without a network every screen says so already (`OfflineLine`).
         if (!onlineManager.isOnline()) return;
         toast(i18n.t("common:state.rereadFailed"), { id: "reread-failed" });
       },
     }),
-    defaultOptions: queryDefaults(() => onlineManager.isOnline(), hadItsTime),
+    defaultOptions: queryDefaults(() => onlineManager.isOnline()),
   });
 }
 

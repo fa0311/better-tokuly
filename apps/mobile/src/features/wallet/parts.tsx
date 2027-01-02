@@ -15,6 +15,7 @@ import {
 } from "@tokuly/core/wallet";
 import { type Href, router } from "expo-router";
 import { createLucideIcon, ShieldCheck } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -53,6 +54,18 @@ export function StatusChip({
     <Chip testID={testID} tone={STATE_TONES[tone]}>
       {children}
     </Chip>
+  );
+}
+
+/** What a row is about, drawn on a tile. */
+export function Tile({ tint, children }: { tint: string; children: ReactNode }) {
+  return (
+    <View
+      className="h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink"
+      style={{ backgroundColor: tint }}
+    >
+      {children}
+    </View>
   );
 }
 
@@ -97,12 +110,9 @@ export function EntryRow({
       onPress={onPress}
       leads={false}
       leading={
-        <View
-          className="h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink"
-          style={{ backgroundColor: tint === "plain" ? colors["surface-3"] : colors[tint] }}
-        >
+        <Tile tint={tint === "plain" ? colors["surface-3"] : colors[tint]}>
           <Icon size={20} color={tint === "plain" ? colors.ink : INK_ON_BRIGHT} />
-        </View>
+        </Tile>
       }
       title={
         <Text className={`font-bold ${entry.refunded ? "text-ink-soft line-through" : "text-ink"}`}>
@@ -137,7 +147,9 @@ export function EntryRow({
             </>
           )}
           {entry.refunded && (
-            <Text className="text-[11px] font-black text-ink-soft">{t("ledger.refunded")}</Text>
+            <StatusChip testID="wallet-entry-refunded" tone="neutral">
+              {t("ledger.refunded")}
+            </StatusChip>
           )}
         </View>
       }
@@ -228,7 +240,11 @@ export function LimitRow() {
       <View className={reached ? "bg-sun" : ""}>
         <Row
           testID="wallet-limit"
-          leading={<ShieldCheck size={20} color={reached ? INK_ON_BRIGHT : colors.ink} />}
+          leading={
+            <Tile tint={colors.lime}>
+              <ShieldCheck size={20} color={INK_ON_BRIGHT} />
+            </Tile>
+          }
           title={
             <Text
               className="text-base font-bold text-ink"

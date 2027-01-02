@@ -1,5 +1,8 @@
-import { MutationCache, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { pageOwner, queryDefaults, WriteClient } from "@tokuly/core/query";
+import { MutationCache, QueryCache, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { ranOutOfTime } from "@tokuly/api";
+import { failedOverRows, pageOwner, queryDefaults, WriteClient } from "@tokuly/core/query";
+import { toast } from "sonner";
+import i18n from "#/lib/i18n";
 import { isOnline } from "#/lib/online";
 import { noticeRefusal } from "#/stores/guest-prompt";
 import { useSessionStore } from "#/stores/session";
@@ -15,6 +18,13 @@ function accountNow(): string | null | undefined {
 export function createQueryClient(): QueryClient {
   const defaults = queryDefaults(isOnline);
   return new WriteClient(() => pageOwner(accountNow), {
+    // Whoever waited for the newest is told that what they see is from before: one toast, however many lists.
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (ranOutOfTime(error) && failedOverRows(error, query))
+          toast.message(i18n.t("common:state.rereadFailed"), { id: "reread-failed" });
+      },
+    }),
     // Someone without an account pressed something that takes one: the one sign-up prompt.
     mutationCache: new MutationCache({ onError: noticeRefusal }),
     defaultOptions: {

@@ -5,6 +5,7 @@ import {
   createSharingAccount,
   expect,
   mapAtRest,
+  pressFocused,
   rpc,
   shareHere,
   shareLocation,
@@ -130,7 +131,7 @@ test("looking for a friend leaves the field where it is, and the friend leads ba
   await stands(request, aoi);
   await page.goto("/map");
   await mapAtRest(page);
-  await page.getByRole("button", { name: "ともだち", exact: true }).click();
+  await pressFocused(page.getByRole("button", { name: "ともだち", exact: true }));
   const field = page.getByTestId("friend-list").getByPlaceholder("なまえ または @ハンドル");
   await expect(field).toBeVisible();
   await page.waitForTimeout(600);

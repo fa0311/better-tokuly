@@ -1,4 +1,5 @@
 import type { APIRequestContext, BrowserContext, Page, Route } from "@playwright/test";
+import { standIn } from "./server";
 import {
   type Account,
   answerSignOut,
@@ -110,16 +111,26 @@ const isKept = (page: Page, text: string) =>
     .poll(async () => (await kept(page)).includes(text), { message: `${text} is kept` })
     .toBe(true);
 
-/** Waits until the app itself is stored. */
+/** Waits until the app itself is stored: its document, and then the files the page has loaded. */
 const appIsKept = (page: Page) =>
   expect
     .poll(() =>
       page.evaluate(async () => {
-        const app = (await caches.keys()).find((name) => name.startsWith("tokuly-app-"));
-        return app ? (await (await caches.open(app)).keys()).length : 0;
+        const named = async (start: string) => {
+          const name = (await caches.keys()).find((name) => name.startsWith(start));
+          return name ? (await (await caches.open(name)).keys()).map(({ url }) => url) : [];
+        };
+        const files = new Set(await named("tokuly-assets-"));
+        return (
+          (await named("tokuly-app-")).length === 1 &&
+          performance
+            .getEntriesByType("resource")
+            .filter(({ name }) => /\/assets\/.+-[\w-]{8,}\.[a-z0-9]+$/i.test(name))
+            .every(({ name }) => files.has(name))
+        );
       }),
     )
-    .toBe(1);
+    .toBe(true);
 
 /** Leaves the browser nothing but what the app keeps itself: its own cache of files may be emptied at any time. */
 async function onlyWhatIsKept(page: Page) {
@@ -388,6 +399,8 @@ test("a page that was open when the connection went says the same as one opened 
   request,
   me,
 }) => {
+  // The test holds what the page asks for, which it cannot once a worker has the page.
+  await standIn(page);
   await friendWithNews(request, me, "Nao");
   const main = page.getByRole("main").last();
   const comesByItself = main.getByText("電波が戻ったら、ひとりでに出てくるよ").first();

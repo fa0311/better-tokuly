@@ -298,6 +298,8 @@ for (const locale of ["ja-JP", "en-US"])
               while (box !== element && box && getComputedStyle(box).overflow === "visible")
                 box = box.parentElement;
               const edge = (box ?? element).getBoundingClientRect();
+              // Words for a screen reader alone are in a box of one pixel, which cuts nothing anybody sees.
+              if (edge.width <= 1) continue;
               const line = document.createRange();
               line.selectNodeContents(text);
               // The lines that are seen, each as far as it is drawn: what a clamp leaves out is under the edge.
@@ -1342,7 +1344,7 @@ test("a toast that rises over a button while it is pressed does not take the pre
   const now = await button.boundingBox();
   const middle = { x: at.x + at.width / 2, y: (now?.y ?? 0) + (now?.height ?? 0) / 2 };
 
-  // The press begins on the button: the toast of what signing up earned has come and gone.
+  // The press begins on the button, with no toast over it.
   await keepTheMouse(page);
   await expect(toasts(page)).toHaveCount(0);
   await page.mouse.move(middle.x, middle.y);
@@ -1354,13 +1356,18 @@ test("a toast that rises over a button while it is pressed does not take the pre
     { userId: me.userId },
     ren,
   );
-  const risen = toasts(page).filter({ hasText: ren.displayName });
+  // Theirs, or the one of what signing up earned: that comes in its own time, and then theirs stands over it.
   await expect
     .poll(
-      async () => {
-        const box = await risen.boundingBox().catch(() => null);
-        return box !== null && box.y < middle.y && middle.y < box.y + box.height;
-      },
+      () =>
+        toasts(page).evaluateAll(
+          (risen, y) =>
+            risen.some((toast) => {
+              const { top, bottom } = toast.getBoundingClientRect();
+              return top < y && y < bottom;
+            }),
+          middle.y,
+        ),
       { timeout: 20_000, intervals: [50] },
     )
     .toBe(true);

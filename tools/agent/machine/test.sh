@@ -557,6 +557,17 @@ is "nor one whose flow runs" "$(unused "echo 1 >'$D/run/emulator-9.lock.flow'; s
 rm "$D"/run/emulator-9.lock*
 
 # --- dev.sh metro-here: a Metro has its place with an emulator that is held
+# A port where a server of another checkout listens, asked for from that checkout, from this one and from outside of both.
+mkdir -p "$T/theirs/apps" "$T/ours/apps"; git init -q "$T/theirs"; git init -q "$T/ours"
+(cd "$T/theirs/apps" && exec perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(Listen => 1, LocalAddr => "127.0.0.1"); $| = 1; print $s->sockport, "\n"; sleep 300') >"$T/theirs.port" & theirs=$!; made+=("$theirs"); disown
+within 5 test -s "$T/theirs.port"
+metro_port_for() { # <checkout>
+  (. "$here/machine.sh"; eval "$(sed -n '/^listeners() {/,/^}/p; /^port_is_free_or_mine() {/,/^}/p' "$here/dev.sh")"; cd "$T/$1/apps"; port_is_free_or_mine "$2") 2>&1 | sed "s|$(cd "$T" && pwd -P)|T|g"; }
+is "no Metro comes to a port where another checkout's server listens, and it says whose it is" "$(metro_port_for ours "$(cat "$T/theirs.port")")" \
+  "metro-here: :$(cat "$T/theirs.port") is taken by pid $theirs, a server of T/theirs, and not of this checkout, T/ours: name another port"
+is "its own checkout has it" "$(metro_port_for theirs "$(cat "$T/theirs.port")")" ""
+kill "$theirs"; within 5 sh -c "! '$here/../../dev/port-open' $(cat "$T/theirs.port")"
+is "and anybody, once that one ended" "$(metro_port_for ours "$(cat "$T/theirs.port")")" ""
 is "without an emulator there is no Metro, and it says how to have both" \
   "$(bash "$here/dev.sh" metro-here mine 9 2>&1; echo $?)" "$(printf 'metro-here: a Metro'"'"'s place comes with an emulator, so that nobody has one of the two and waits for the other: tools/agent/android.sh use --metro 9 <command…>\n2')"
 { echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }; wait_for_room() { :; }; connections_to() { echo "${CONNECTED:-0}"; }; stop_here() { echo "stopped $1"; kill "$(cat "$RUN/$1.pid")"; rm "$RUN/$1.pid"; }'

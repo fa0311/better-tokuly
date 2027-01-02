@@ -44,6 +44,7 @@ export {
 } from "./persist";
 export { goneFor, rememberGone, wasGone } from "./readings";
 export {
+  failedOverRows,
   forgetQueries,
   reread,
   rereadAt,

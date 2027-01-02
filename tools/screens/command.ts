@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 /** What `--only` looks at of a screen: its file in the catalogue, its area and its address. */
 export interface Selectable {
   file: string;
@@ -48,4 +50,18 @@ export function options(args: string[]) {
     return patterns;
   };
   return { take, flag, only };
+}
+
+/** `--help`: the comment a command's file begins with, which is its usage. True where that was asked for. */
+export function helped(args: string[], file: URL): boolean {
+  if (!args.includes("--help") && !args.includes("-h")) return false;
+  const [, ...lines] = readFileSync(file, "utf8").split("\n");
+  const end = lines.findIndex((line) => !line.startsWith("//"));
+  console.log(
+    lines
+      .slice(0, end)
+      .map((line) => line.replace(/^\/\/ ?/, ""))
+      .join("\n"),
+  );
+  return true;
 }

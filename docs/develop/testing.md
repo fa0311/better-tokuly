@@ -166,7 +166,7 @@ for), a recorder, calls and WebRTC. Only Chrome's own things (a finger that stay
 a browser without UDP) and a push, which Playwright's WebKit refuses everywhere, are skipped there.
 A stand-in for `getUserMedia` or `enumerateDevices` goes on `MediaDevices.prototype`: what is set on
 `navigator.mediaDevices` itself WebKit forgets. The key from control to control is `tabKey(page)`, and a
-button pressed with the mouse has no focus there (`focusOfPress`).
+button pressed with the mouse has no focus there (`focusOfPress`; `pressFocused` presses one that is to have it).
 It needs a desktop session with the display on: while the display sleeps, each press lands outside the page and a test
 waits at its first click for an element that `<html>` covers. `caffeinate -d` beside the run keeps it on.
 
@@ -354,6 +354,7 @@ pnpm --filter @tokuly/web screens --run <name> --only places   # a part again, i
 pnpm --filter @tokuly/web screens --dark                    # the dark theme
 pnpm --filter @tokuly/web screens --english                 # in English; with `--dark` both at once
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
+pnpm --filter @tokuly/web screens --help                    # everything it takes; the app's has one too
 pnpm --filter @tokuly/web screens --still --project=phone --only wallet   # does anything move while they load?
 pnpm --filter @tokuly/web screens --words --project=phone --only wallet   # does its address name all its words?
 ```

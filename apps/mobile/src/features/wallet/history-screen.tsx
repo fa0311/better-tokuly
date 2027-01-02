@@ -77,7 +77,7 @@ export function HistoryScreen() {
             <Nothing of="coinHistory" runs={{ bonus: router.back }} />
           )
         }
-        ListFooterComponent={<LoadMore query={ledger} />}
+        ListFooterComponent={<LoadMore query={ledger} showEnd={days.length > 0} />}
       />
       <EntrySheet entry={open} onClose={() => setOpen(null)} />
     </SafeAreaView>

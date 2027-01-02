@@ -757,6 +757,8 @@ test("a call made small lies on no line and nobody in a watch party", async ({
     await expect(
       page.getByTestId("party-message").filter({ hasText: `ひとこと ${line}` }),
     ).toHaveCount(1);
+    // The party may have it before the answer to its sending is here, which is when the next can go.
+    await expect(field).toHaveValue("");
     if (line === 1) await under(page.getByTestId("party-message"));
   }
   await under(page.getByTestId("party-message").last());

@@ -620,7 +620,8 @@ test.describe("staff", () => {
       return route.fallback();
     });
     await signInAs(page, await adminAccount(request));
-    await page.goto("/admin/news");
+    // Not until it is loaded: a page that asks for the code early would wait for what is held here.
+    await page.goto("/admin/news", { waitUntil: "commit" });
     const more = sourceRows(page)
       .first()
       .getByRole("button", { name: /のメニュー$/ });

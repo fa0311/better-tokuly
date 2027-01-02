@@ -1170,6 +1170,10 @@ export const tabKey = (page: Page): string => (likeSafari(page) ? "Alt+Tab" : "T
 export const focusOfPress = (button: Locator, dialog: Locator): Locator =>
   likeSafari(button.page()) ? dialog : button;
 
+/** Presses `button` so that it has the focus: with the mouse, and in Safari, where that leaves it none, with a key. */
+export const pressFocused = (button: Locator): Promise<void> =>
+  likeSafari(button.page()) ? button.press("Enter") : button.click();
+
 /**
  * Another speaker, chosen in the open dialog of a call's devices: its name. WebKit plays a call on the device's own
  * speaker alone; there that is said and no choice is offered, and the answer is `undefined`.

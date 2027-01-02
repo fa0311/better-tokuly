@@ -314,6 +314,19 @@ take_forwards() { # <name>
 listeners() { # <port>
   if command -v ss >/dev/null; then ss -Hltnp "sport = :$1" | grep -o 'pid=[0-9]*' | cut -d= -f2; else lsof -tnP -iTCP:"$1" -sTCP:LISTEN; fi | sort -u || true
 }
+# The app would get another checkout's JavaScript from a Metro that stands at the port already: refused, in words that
+# say whose it is.
+port_is_free_or_mine() { # <port>
+  local mine pid dir owner
+  mine=$(git rev-parse --show-toplevel)
+  for pid in $(listeners "$1"); do
+    dir=$(working_dir "$pid") || continue
+    [ -n "$dir" ] && owner=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || continue
+    [ "$owner" != "$mine" ] || continue
+    echo "metro-here: :$1 is taken by pid $pid, a server of $owner, and not of this checkout, $mine: name another port" >&2
+    exit 1
+  done
+}
 # Stops an extra server for good: its forwards first.
 stop_here() { # <name>
   local taken
@@ -472,7 +485,7 @@ case "${1:-}" in
     content=$(metro_content "$port")
     if [ "$watch" = --keep ] && [ -n "$(recorded_pid "metro-$name")" ] && [ "$(cat "$RUN/metro-$name.content" 2>/dev/null)" = "$content" ] &&
       "$REPO/tools/dev/port-open" "$port"; then metro_serves_me "$name"; exit 0; fi
-    app_server
+    port_is_free_or_mine "$port"; app_server
     taken=$(take_forwards "metro-$name")
     stop_one "metro-$name"
     extra_server_gate metro "$name"
@@ -486,8 +499,9 @@ case "${1:-}" in
       [ "$to" = "tcp:$port" ] && "$REPO/tools/dev/port-open" "$port" || continue
       "${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real" -s "$serial" reverse "$from" "$to" >/dev/null
     done <<<"$taken" ;;
-  # Before `android.sh use --metro` waits for an emulator: whether the server the app would talk to fits this checkout.
-  metro-fits) app_server ;;
+  # Before `android.sh use --metro` waits for an emulator: whether its port is another checkout's, and whether the
+  # server the app would talk to fits this one.
+  metro-fits) port_is_free_or_mine "${2:?port}"; app_server ;;
   metro-here-stop) stop_here "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event

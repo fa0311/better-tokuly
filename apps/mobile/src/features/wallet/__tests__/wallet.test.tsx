@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, wallet } from "@tokuly/api";
 import { walletKeys } from "@tokuly/core/wallet";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -145,7 +146,7 @@ function server() {
 }
 
 async function show(children: ReactNode, queryClient = testQueryClient()) {
-  await render(
+  return await render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 320, height: 640 },
@@ -185,6 +186,32 @@ describe("the wallet screen", () => {
     await waitFor(() => expect(screen.getByText("ゲット！ 🪙 +15")).toBeTruthy());
     await waitFor(() => expect(coinsShown()).toBe("🪙 115"));
     expect(api.claims).toHaveLength(1);
+  });
+
+  it("throws coins at a claim the server granted, and none at a lost one", async () => {
+    const lost = server();
+    const { unmount } = await show(<WalletScreen />);
+    await fireEvent.press(await screen.findByTestId("wallet-bonus-claim"));
+    lost.loseAnswer();
+    await waitFor(() => expect(screen.getByText("今日のぶんは受け取ったよ")).toBeTruthy());
+    expect(screen.queryByTestId("coin-burst", { includeHiddenElements: true })).toBeNull();
+    await unmount();
+    const api = server();
+    await show(<WalletScreen />);
+    await fireEvent.press(await screen.findByTestId("wallet-bonus-claim"));
+    api.answer();
+    expect(await screen.findByTestId("coin-burst", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("leads on from the balance and from the latest movements, as on the web", async () => {
+    server();
+    await show(<WalletScreen />);
+    await fireEvent.press(await screen.findByTestId("wallet-recent-all"));
+    expect(router.push).toHaveBeenLastCalledWith("/wallet/history");
+    await fireEvent.press(screen.getByTestId("wallet-buy"));
+    expect(router.push).toHaveBeenLastCalledWith("/wallet/buy");
+    await fireEvent.press(screen.getByTestId("wallet-history"));
+    expect(router.push).toHaveBeenLastCalledWith("/wallet/history");
   });
 
   it("sends one claim when the wallet is open twice and both are tapped", async () => {
