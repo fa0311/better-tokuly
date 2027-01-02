@@ -57,4 +57,45 @@ describe("loading a chunk something waits on", () => {
     attempts[1]?.resolve("module");
     await expect(second).resolves.toBe("module");
   });
+
+  /** Loads, leaves the page, and has the browser end the load; what the load said since. */
+  async function leftMeanwhile({ asked = false } = {}) {
+    const { load, attempts } = chunk();
+    const said = vi.fn();
+    void loadNow(load).then(said, said);
+    const leave = new Event("beforeunload", { cancelable: true });
+    if (asked) leave.preventDefault();
+    device.dispatchEvent(leave);
+    attempts[0]?.reject();
+    await settle();
+    return said;
+  }
+
+  it("says nothing and asks for nothing when the page is left, whose loads the browser ends", async () => {
+    const asked = vi.fn(async () => new Response());
+    vi.stubGlobal("fetch", asked);
+    expect(await leftMeanwhile()).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("says at once that it failed when the person was asked whether to leave, and may have stayed", async () => {
+    expect(await leftMeanwhile({ asked: true })).toHaveBeenCalledWith(expect.any(NetworkError));
+  });
+
+  it("says that it failed once the person is seen to have stayed", async () => {
+    const said = await leftMeanwhile();
+    device.dispatchEvent(new Event("pointerdown"));
+    await settle();
+    expect(said).toHaveBeenCalledWith(expect.any(NetworkError));
+  });
+
+  it("says that it failed when the browser brings the page back as it was left", async () => {
+    const said = await leftMeanwhile();
+    device.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(said).not.toHaveBeenCalled();
+    device.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await settle();
+    expect(said).toHaveBeenCalledWith(expect.any(NetworkError));
+  });
 });

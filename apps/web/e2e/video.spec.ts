@@ -589,6 +589,84 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
   expect(await currentTime(page)).toBeGreaterThanOrEqual(30);
 });
 
+/** Holds the code that plays a stream until `release` is called; `asked` resolves once the page waits for it. */
+async function holdPlayersCode(server: Server) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let ask = () => {};
+  const asked = new Promise<void>((resolve) => {
+    ask = resolve;
+  });
+  await server.route(/\/assets\/hls-[^/]*\.js/, async (route) => {
+    const answer = await route.fetch();
+    // Two files have that name: what the app says to the library, and the library, which is the large one.
+    if ((await answer.body()).length > 100_000) {
+      ask();
+      await released;
+    }
+    await route.fulfill({ response: answer }).catch(() => {});
+  });
+  return { asked, release };
+}
+
+test.describe("the page is left while its player's code is on its way, and the person stays after all", () => {
+  for (const [leave, title] of [
+    ["asked", "asked whether to leave, they say no: the film plays"],
+    ["mail", "what they pressed opens another app: the film plays"],
+    ["empty", "the address they went to has no page: the film plays once they press something"],
+  ] as const)
+    test(title, async ({ page, server, me: _me, request, browserName }) => {
+      test.skip(
+        leave === "mail" && browserName === "webkit",
+        "opening another app is no leave in WebKit, which ends the loads of the film itself there",
+      );
+      const { video } = await makeCreator(request, `とどまる ${suffix()}`);
+      const code = await holdPlayersCode(server);
+      const answered = new Promise<void>((resolve) => {
+        void server.route("**/no-page-here", (route) =>
+          route.fulfill({ status: 204 }).then(resolve),
+        );
+      });
+      await page.goto(`/watch/${video.shortId}`, { waitUntil: "commit" });
+      await code.asked;
+
+      if (leave === "asked") {
+        // A page that nobody has touched may not ask.
+        await page.keyboard.press("Shift");
+        const asked = page.waitForEvent("dialog");
+        await page.evaluate(() => {
+          window.addEventListener("beforeunload", (event) => event.preventDefault());
+          setTimeout(() => window.location.assign("/me"));
+        });
+        await (await asked).dismiss();
+      } else {
+        // Firefox alone ends what a page loads before it knows whether another one comes.
+        const ended =
+          leave === "empty" &&
+          browserName === "firefox" &&
+          page.waitForEvent("requestfailed", (failed) => /\/assets\/hls-/.test(failed.url()));
+        await page.evaluate(
+          (address) =>
+            new Promise((left) => {
+              window.addEventListener("beforeunload", left, { once: true });
+              window.location.assign(address);
+            }),
+          leave === "mail" ? "mailto:someone@example.com" : "/no-page-here",
+        );
+        if (leave === "empty") {
+          await answered;
+          await ended;
+          await page.keyboard.press("Shift");
+        }
+      }
+      code.release();
+      await expectPlaying(page);
+      await expect(page).toHaveURL(new RegExp(`/watch/${video.shortId}$`));
+    });
+});
+
 /** Lets the first piece of a stream through and holds the others until `release` is called. */
 async function holdStream(server: Server): Promise<() => void> {
   let release = () => {};
