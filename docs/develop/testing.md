@@ -354,6 +354,7 @@ pnpm --filter @tokuly/web screens --run <name> --only places   # a part again, i
 pnpm --filter @tokuly/web screens --dark                    # the dark theme
 pnpm --filter @tokuly/web screens --english                 # in English; with `--dark` both at once
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
+pnpm --filter @tokuly/web screens --help                    # everything it takes; the app's has one too
 pnpm --filter @tokuly/web screens --still --project=phone --only wallet   # does anything move while they load?
 pnpm --filter @tokuly/web screens --words --project=phone --only wallet   # does its address name all its words?
 ```

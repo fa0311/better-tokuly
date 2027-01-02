@@ -18,6 +18,7 @@
 #   android.sh use --metro <port> <command…>   the same with a Metro for this checkout's JavaScript on that port, forwarded:
 #                               both at once, or it waits and holds neither. One that serves the checkout as it is
 #                               goes on; it stays for the next `use` for ten minutes, unless its place is wanted.
+#                               Refused where another checkout's server listens there, and it says whose.
 #                               `small` and `fold` take it too, beside --language.
 #   android.sh use --language <ja-JP> <command…>   the same with the system and its keyboard in that language
 #                               (typed text becomes kana); `small` and `fold` take it too
@@ -517,7 +518,7 @@ asks_for() {
     shift 2; TAKEN=$((TAKEN + 2))
   done
   # Said now, and not after the wait.
-  [ -z "$METRO" ] || "${SELF%/*}/machine/dev.sh" metro-fits
+  [ -z "$METRO" ] || "${SELF%/*}/machine/dev.sh" metro-fits "$METRO"
 }
 # The Metro of this `use`, at a port of the emulator like the shared servers'.
 bring_metro() {

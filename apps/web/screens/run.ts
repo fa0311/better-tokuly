@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { areasOf, options, unmatched } from "../../../tools/screens/command.ts";
+import { areasOf, helped, options, unmatched } from "../../../tools/screens/command.ts";
 import { writeGallery } from "../../../tools/screens/gallery.ts";
 import { ownServer, wrongDatabase } from "../../../tools/screens/own-server.ts";
 import { newRunDir } from "../../../tools/screens/run-files.ts";
@@ -29,6 +29,8 @@ import { routeFiles } from "./routes.ts";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
+// Before anything is made, started or handed on to Playwright.
+if (helped(args, new URL(import.meta.url))) process.exit(0);
 const { take, flag, only: takeOnly } = options(args);
 
 if (flag("check")) {
