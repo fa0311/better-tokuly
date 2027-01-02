@@ -870,6 +870,9 @@ if [ "$(uname)" = Darwin ]; then
   eval "$(grep '^MAC_GPU=' "$here/../android.sh")"
   is "and draws without the GPU where the desktop session has ended" \
     "$("$T/logged-out" bash -c "$MAC_GPU" mac-gpu echo -avd 'a b' -gpu swiftshader_indirect)" "-avd a b -gpu swiftshader_indirect"
+  certificates() { (unset SSL_CERT_FILE; [ -z "${1:-}" ] || export SSL_CERT_FILE="$1"; "$T/logged-out" "$here/../../dev/detached" sh -c 'echo "$SSL_CERT_FILE"'); }
+  is "a server started there finds the root certificates" "$(grep -q 'BEGIN CERTIFICATE' "$(certificates)" && echo found)" found
+  is "in the file it was told, if it was" "$(certificates /own.pem)" /own.pem
 fi
 # Killed alone, as `--start` ends the one before: what it started runs on and does not hold its lock.
 helpers=$(pgrep -P "$door"); kill -9 "$door" $helpers
