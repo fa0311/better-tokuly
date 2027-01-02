@@ -262,7 +262,7 @@ async fn whatever_ends_an_access_passes_the_one_place() {
             }
         };
         // For many at once: the access is over already, and the job tells of each.
-        if matches!(how, "moved" | "taken down" | "for adults only" | "deleted") {
+        if matches!(how, "asks for less" | "moved" | "taken down" | "for adults only" | "deleted") {
             assert!(!noted.0.lock().iter().any(|(ended, ..)| *ended == id), "{how}");
             clear(&w.ctx, &app_id).await;
         }
@@ -286,6 +286,7 @@ async fn whatever_ends_an_access_passes_the_one_place() {
         let id = id_of(&w, reply.json()["access_token"].as_str().unwrap()).await;
         let rest = if how == "asks for less" {
             crate::mini_apps::set(&w.ctx, dana, &manifest(&app.id, LAUNCH_URL, &["live:read"])).await;
+            clear(&w.ctx, &app.id).await;
             Rest::Less
         } else {
             developer_mode(&w.ctx, dana, false).await;

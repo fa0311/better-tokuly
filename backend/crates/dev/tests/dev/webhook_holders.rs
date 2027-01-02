@@ -555,6 +555,9 @@ async fn a_mini_app_whose_manifest_loses_dev_write_loses_its_webhooks() {
     // A new draft is not what people use.
     let without = manifest(&app.id, LAUNCH_URL, &["social:read"]);
     set(&w.ctx, &w.dana, &without).await;
+    // It hears nothing from now on, and the job takes it away.
+    assert_eq!(w.ctx.dev.fan_out(&friend_request(&w.dana, &w.eve)).await.unwrap(), 2);
+    clear(&w.ctx, &app.id).await;
     assert_eq!(webhooks_about(&w.ctx, w.dana.id).await, 2);
     assert!(w.ctx.dev.deliver(delivery_ids(&w.ctx, &of_approved.id).await[0]).await.unwrap().is_some());
     assert_eq!(receiver.hits().len(), 1);
@@ -562,6 +565,8 @@ async fn a_mini_app_whose_manifest_loses_dev_write_loses_its_webhooks() {
     assert_eq!(try_create_webhook(&w.ctx, &draft, &receiver.url, FRIENDS).await.unwrap_err().status, 401);
 
     w.approve(&without).await;
+    assert_eq!(w.ctx.dev.fan_out(&friend_request(&w.dana, &w.eve)).await.unwrap(), 1);
+    clear(&w.ctx, &app.id).await;
     assert_eq!(webhooks_about(&w.ctx, w.dana.id).await, 1, "the one dana made herself");
     assert_eq!(try_create_webhook(&w.ctx, &approved, &receiver.url, FRIENDS).await.unwrap_err().status, 401);
     assert_eq!(w.ctx.dev.fan_out(&friend_request(&w.dana, &w.eve)).await.unwrap(), 1);

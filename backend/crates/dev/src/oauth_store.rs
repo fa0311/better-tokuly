@@ -38,12 +38,13 @@
 //!   asks for it: the consents through the view `dev_oauth_standing_consents`,
 //!   what was issued through its consent ([`issued_stands`]). The rows are
 //!   taken away afterwards ([`OAuthStore::clear_ended`]); a barrier is kept
-//!   while there are any.
+//!   while there are any. A scope a mini app stops asking for ends the same
+//!   way, by one row of `dev_oauth_dropped_scopes` ([`OAuthStore::drop_scopes`]).
 //!
 //! Nothing here may panic: the library catches no unwind, and a panic
 //! between a take and its write-back disarms replay and reuse detection.
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -365,27 +366,41 @@ const ISSUED: [(&str, &str, &str); 4] = [
 
 /// The condition that a record of `table` is not of a consent that has ended for many at once: what was issued inside a
 /// mini app stands while its consent does. The consent screen's ends one by one, its records with it, unless the whole
-/// application went; a device's approval comes before the consent, so that is asked of the token. (Codes and device grants
-/// live for minutes: they go with the application itself, [`OAuthStore::end_client`].)
+/// application went; a device's approval comes before the consent, so that is asked of the token. A token goes
+/// with any scope it carries ([`OAuthStore::drop_scopes`]). (Codes and device grants live for minutes: they go in the same
+/// transaction.)
 fn issued_stands(table: &str) -> String {
     if table == DEVICE_GRANTS.0 {
         return String::new();
     }
-    let of_client = if table == CODES.0 {
-        String::new()
+    let (of_client, dropped) = if table == CODES.0 {
+        (String::new(), String::new())
     } else {
-        format!(
-            " AND NOT EXISTS (
-                 SELECT 1 FROM dev_oauth_revocation_barriers b
-                 WHERE b.scope = 'client' AND b.client_id = {table}.client_id AND b.family_id = '' AND b.subject = ''
-                   AND b.recorded_at_ns >= {table}.granted_at_ns)"
+        (
+            format!(
+                " AND NOT EXISTS (
+                     SELECT 1 FROM dev_oauth_revocation_barriers b
+                     WHERE b.scope = 'client' AND b.client_id = {table}.client_id AND b.family_id = '' AND b.subject = ''
+                       AND b.recorded_at_ns >= {table}.granted_at_ns)"
+            ),
+            format!(" AND NOT {}", carries_dropped(table)),
         )
     };
     format!(
         " AND ((consent_kind = 'screen'{of_client}) OR EXISTS (
              SELECT 1 FROM dev_oauth_standing_consents s
              WHERE consent_kind <> 'screen' AND s.client_id = {table}.client_id AND s.subject = {table}.subject
-               AND s.kind = {table}.consent_kind))"
+               AND s.kind = {table}.consent_kind)){dropped}"
+    )
+}
+
+/// The condition that a token of `table` carries a scope its mini app has stopped asking for since.
+fn carries_dropped(table: &str) -> String {
+    format!(
+        "EXISTS (
+             SELECT 1 FROM dev_oauth_dropped_scopes d
+             WHERE d.client_id = {table}.client_id AND d.kind = {table}.consent_kind
+               AND (d.scope = ANY({table}.scopes)) IS NOT FALSE AND d.dropped_at_ns >= {table}.granted_at_ns)"
     )
 }
 
@@ -396,8 +411,8 @@ struct Issued<'a> {
     subjects: Option<&'a [String]>,
     kinds: Option<&'a [ConsentKind]>,
     family_id: Option<&'a str>,
-    /// Those that carry any other scope than these.
-    beyond: Option<&'a [String]>,
+    /// Those that carry any of these scopes.
+    carrying: Option<&'a [String]>,
     /// Only what lives for minutes: codes and device grants.
     brief: bool,
 }
@@ -408,7 +423,7 @@ impl<'a> Issued<'a> {
     fn may_be_in(&self, table: &str) -> bool {
         let screen = self.kinds.is_none_or(|kinds| kinds.contains(&ConsentKind::Screen));
         match table {
-            table if table == DEVICE_GRANTS.0 => screen && self.family_id.is_none() && self.beyond.is_none(),
+            table if table == DEVICE_GRANTS.0 => screen && self.family_id.is_none() && self.carrying.is_none(),
             table if table == CODES.0 => self.family_id.is_none(),
             _ => !self.brief,
         }
@@ -429,8 +444,8 @@ impl<'a> Issued<'a> {
         if let Some(family_id) = self.family_id {
             all.push("family_id = ").push_bind_unseparated(family_id);
         }
-        if let Some(carried) = self.beyond {
-            all.push("(scopes <@ ").push_bind_unseparated(carried).push_unseparated(") IS NOT TRUE");
+        if let Some(scopes) = self.carrying {
+            all.push("(scopes && ").push_bind_unseparated(scopes).push_unseparated(") IS NOT FALSE");
         }
     }
 }
@@ -850,7 +865,7 @@ impl OAuthStore {
             self.take_away(tx, client_id, &page, by).await?;
             return Ok(true);
         }
-        if self.clear_minors(tx, client_id, limit, by).await? {
+        if self.clear_minors(tx, client_id, limit, by).await? || self.clear_dropped(tx, client_id, limit, by).await? {
             return Ok(true);
         }
         let client_ended: Option<i64> = sqlx::query_scalar(
@@ -910,20 +925,7 @@ impl OAuthStore {
         .await
         .map_err(db)?;
         let Some((kind, from, recorded_at)) = barrier else { return Ok(false) };
-        let to: Option<i64> = sqlx::query_scalar(
-            "SELECT max(granted_at_ns) FROM (
-                 SELECT granted_at_ns FROM dev_oauth_consents
-                 WHERE client_id = $1 AND kind = $2 AND granted_at_ns > $3 AND granted_at_ns <= $4
-                 ORDER BY granted_at_ns LIMIT $5) page",
-        )
-        .bind(client_id)
-        .bind(&kind)
-        .bind(from)
-        .bind(recorded_at)
-        .bind(limit)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(db)?;
+        let to = page_end(tx, client_id, &kind, (from, recorded_at), limit).await?;
         let Some(to) = to else {
             sqlx::query(
                 "DELETE FROM dev_oauth_revocation_barriers
@@ -952,6 +954,91 @@ impl OAuthStore {
         sqlx::query(
             "UPDATE dev_oauth_revocation_barriers SET cleared_to_ns = $3
              WHERE scope = 'minors' AND client_id = $1 AND family_id = '' AND subject = '' AND consent_kind = $2",
+        )
+        .bind(client_id)
+        .bind(&kind)
+        .bind(to)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        Ok(true)
+    }
+
+    /// [`Self::clear_ended`] for the scopes a mini app no longer asks for:
+    /// takes them out of the consents as they are read already, with what those
+    /// were given by them, and takes away the tokens that carry one. A consent
+    /// left with nothing goes.
+    async fn clear_dropped(
+        &self,
+        tx: &mut PgConnection,
+        client_id: &str,
+        limit: i64,
+        by: Option<Uuid>,
+    ) -> Result<bool, StorageError> {
+        let dropped: Option<(String, i64, i64)> = sqlx::query_as(
+            "SELECT kind, min(cleared_to_ns), max(dropped_at_ns) FROM dev_oauth_dropped_scopes
+             WHERE client_id = $1 GROUP BY kind ORDER BY kind LIMIT 1",
+        )
+        .bind(client_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
+        let Some((kind, from, until)) = dropped else { return Ok(false) };
+        let Some(to) = page_end(tx, client_id, &kind, (from, until), limit).await? else {
+            sqlx::query("DELETE FROM dev_oauth_dropped_scopes WHERE client_id = $1 AND kind = $2")
+                .bind(client_id)
+                .bind(&kind)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?;
+            return Ok(true);
+        };
+        let page: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT listed_id, subject FROM dev_oauth_consents
+             WHERE client_id = $1 AND kind = $2 AND granted_at_ns > $3 AND granted_at_ns <= $4 ORDER BY consent_id FOR UPDATE",
+        )
+        .bind(client_id)
+        .bind(&kind)
+        .bind(from)
+        .bind(to)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        let (ids, subjects): (Vec<Uuid>, Vec<String>) = page.into_iter().unzip();
+        let narrowed: Vec<(Uuid, String)> = sqlx::query_as(
+            "UPDATE dev_oauth_consents c SET record = jsonb_set(c.record, '{scope}', to_jsonb(l.scope))
+             FROM (SELECT listed_id, dev_scopes_left(client_id, kind, GREATEST(granted_at_ns, scopes_at_ns), record->>'scope') AS scope
+                   FROM dev_oauth_consents WHERE listed_id = ANY($1)) l
+             WHERE c.listed_id = l.listed_id AND c.record->>'scope' <> l.scope RETURNING c.listed_id, l.scope",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        let mut left: BTreeMap<String, Vec<Uuid>> = BTreeMap::new();
+        for (id, scope) in narrowed {
+            left.entry(scope).or_default().push(id);
+        }
+        for (scope, ids) in left {
+            if scope.is_empty() {
+                self.take_away(tx, client_id, &ids, by).await?;
+            } else {
+                self.end_access(tx, &ids, Left::Scopes(&Scopes::new(scope.split(' '))), by).await?;
+            }
+        }
+        for table in [ACCESS_TOKENS.0, REFRESH_TOKENS.0] {
+            let of_page =
+                format!("client_id = $1 AND consent_kind = $2 AND subject = ANY($3) AND {}", carries_dropped(table));
+            for statement in [
+                format!("SELECT 1 FROM {table} WHERE {of_page} ORDER BY token_hash FOR UPDATE"),
+                format!("DELETE FROM {table} WHERE {of_page}"),
+            ] {
+                let statement = sqlx::query(sqlx::AssertSqlSafe(statement)).bind(client_id).bind(&kind).bind(&subjects);
+                statement.execute(&mut *tx).await.map_err(db)?;
+            }
+        }
+        sqlx::query(
+            "UPDATE dev_oauth_dropped_scopes SET cleared_to_ns = GREATEST(cleared_to_ns, $3) WHERE client_id = $1 AND kind = $2",
         )
         .bind(client_id)
         .bind(&kind)
@@ -1022,66 +1109,48 @@ impl OAuthStore {
         Ok(ended)
     }
 
-    /// The mini app of `client_id` asks for `allowed` and nothing else from
-    /// now on, on the caller's transaction: any other scope is taken out of
-    /// the consents of `kind` (writing leaves reading, where that is still
-    /// asked for), and what was issued with one, as `carried` names them in a
-    /// token, ends. A consent left with nothing goes, and what the others were
-    /// given by a scope they lost ends. A write in flight finds the consent
-    /// without the scope ([`Self::guard`]).
-    pub async fn narrow_mini_app_consents(
+    /// The mini app of `client_id` no longer asks for `dropped` (each as a
+    /// consent and as a token names it): on the caller's transaction, one row
+    /// a scope, however many people allowed it. From its commit on the scope
+    /// is out of every consent of this kind (writing leaves reading, unless
+    /// that is dropped too), one left with nothing stands no more, and nothing
+    /// issued with it stands. Asked for again, it is allowed anew. The codes go
+    /// here (they live for minutes); [`Self::clear_ended`] writes it into the
+    /// consents. `false`, and nothing written, when there is no consent.
+    pub async fn drop_scopes(
         &self,
         tx: &mut PgConnection,
         client_id: &str,
-        kind: ConsentKind,
-        allowed: &[String],
-        carried: &[String],
+        dropped: &[String],
         window: RevocationWindow,
-        by: Option<Uuid>,
-    ) -> Result<Removed, StorageError> {
+    ) -> Result<bool, StorageError> {
         reject_empty("client_id", client_id)?;
         lock_exclusive(tx, &scope_key("client", client_id, "")).await?;
-        let held: Vec<String> = sqlx::query_scalar(
-            "SELECT consent_id FROM dev_oauth_standing_consents
-             WHERE client_id = $1 AND kind = $2 AND NOT string_to_array(record->>'scope', ' ') <@ $3
-             ORDER BY consent_id FOR UPDATE",
+        let written = sqlx::query(
+            "INSERT INTO dev_oauth_dropped_scopes AS d (client_id, kind, scope, dropped_at_ns)
+             SELECT $1, $2, scope, GREATEST($4, last.granted_at_ns, last.dropped_at_ns + 2)
+             FROM unnest($3::text[]) AS scope CROSS JOIN (
+                 SELECT (SELECT max(granted_at_ns) FROM dev_oauth_consents WHERE client_id = $1 AND kind = $2) AS granted_at_ns,
+                        (SELECT max(dropped_at_ns) FROM dev_oauth_dropped_scopes WHERE client_id = $1 AND kind = $2) AS dropped_at_ns) last
+             WHERE last.granted_at_ns IS NOT NULL
+             ON CONFLICT (client_id, kind, scope) DO UPDATE SET dropped_at_ns = EXCLUDED.dropped_at_ns, cleared_to_ns = -1",
         )
         .bind(client_id)
-        .bind(kind.as_str())
-        .bind(allowed)
-        .fetch_all(&mut *tx)
+        .bind(self.kind.as_str())
+        .bind(dropped)
+        .bind(nanos(window.recorded_at))
+        .execute(&mut *tx)
         .await
         .map_err(db)?;
-        let mut removed = Removed::default();
-        if !held.is_empty() {
-            let left: Vec<(Uuid, String, String)> = sqlx::query_as(
-                r#"UPDATE dev_oauth_consents c SET record = jsonb_set(c.record, '{scope}', to_jsonb(COALESCE(
-                       (SELECT string_agg(s, ' ' ORDER BY s COLLATE "C") FROM (
-                            SELECT s FROM unnest(string_to_array(c.record->>'scope', ' ')) AS s
-                            UNION SELECT regexp_replace(s, ':write$', ':read')
-                                  FROM unnest(string_to_array(c.record->>'scope', ' ')) AS s) AS kept
-                        WHERE s = ANY($2) AND (s = ANY(string_to_array(c.record->>'scope', ' '))
-                                               OR NOT regexp_replace(s, ':read$', ':write') = ANY($2))), '')))
-                   WHERE c.consent_id = ANY($1) RETURNING c.listed_id, c.subject, c.record->>'scope'"#,
-            )
-            .bind(&held)
-            .bind(allowed)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(db)?;
-            let ids: Vec<Uuid> = left.iter().map(|(id, ..)| *id).collect();
-            self.end_access(tx, &ids, Left::Scopes(&Scopes::new(allowed.to_vec())), by).await?;
-            let (empty, subjects): (Vec<Uuid>, Vec<String>) =
-                left.into_iter().filter(|(_, _, scope)| scope.is_empty()).map(|(id, subject, _)| (id, subject)).unzip();
-            if !empty.is_empty() {
-                self.delete_consents(tx, &empty, by).await?;
-                removed.add(end_issued(tx, client_id, &subjects, &[kind], window).await?);
-            }
-        }
-        let which =
-            Issued { client_id: Some(client_id), kinds: Some(&[kind]), beyond: Some(carried), ..Issued::default() };
-        removed.add(remove_issued(tx, which).await?);
-        Ok(removed)
+        let codes = Issued {
+            client_id: Some(client_id),
+            kinds: Some(&[self.kind]),
+            carrying: Some(dropped),
+            brief: true,
+            ..Issued::default()
+        };
+        remove_issued(tx, codes).await?;
+        Ok(written.rows_affected() > 0)
     }
 
     /// Records, on the caller's transaction, that `subject` allows the mini
@@ -1100,10 +1169,11 @@ impl OAuthStore {
     ) -> Result<(), StorageError> {
         let client = client_id.as_str();
         lock_consents(tx, client, subject, &[self.kind]).await?;
-        let held: Option<(Uuid, serde_json::Value, String, bool)> = sqlx::query_as(
-            "SELECT listed_id, record, for_origin,
-                    EXISTS (SELECT 1 FROM dev_oauth_standing_consents s WHERE s.consent_id = c.consent_id)
-             FROM dev_oauth_consents c WHERE client_id = $1 AND subject = $2 AND kind = $3 FOR UPDATE",
+        let held: Option<(Uuid, String, Option<serde_json::Value>, bool)> = sqlx::query_as(
+            "SELECT listed_id, for_origin, s.record, s.record IS DISTINCT FROM c.record
+             FROM dev_oauth_consents c
+             LEFT JOIN LATERAL (SELECT record FROM dev_oauth_standing_consents s WHERE s.consent_id = c.consent_id) s ON true
+             WHERE client_id = $1 AND subject = $2 AND kind = $3 FOR UPDATE OF c",
         )
         .bind(client)
         .bind(subject)
@@ -1113,10 +1183,15 @@ impl OAuthStore {
         .map_err(db)?;
         let ended_until = ended_until(tx, client, self.kind, &["everyone", "minors"]).await?;
         let mut record = None;
-        if let Some((id, held, held_for, stands)) = held {
-            let held = decode_consent(held)?;
-            if held_for == origin && stands {
-                record = Some(held);
+        if let Some((id, held_for, standing, narrowed)) = held {
+            let standing = standing.filter(|_| held_for == origin).map(decode_consent).transpose()?;
+            if let Some(standing) = standing {
+                if narrowed {
+                    // What it was given by a scope that was dropped ends before that can be allowed again.
+                    let left = Scopes::new(words(&standing.scope));
+                    self.end_access(tx, &[id], Left::Scopes(&left), None).await?;
+                }
+                record = Some(standing);
             } else {
                 self.delete_consents(tx, &[id], None).await?;
                 end_issued(tx, client, &[subject.to_owned()], &[self.kind], window).await?;
@@ -1135,6 +1210,18 @@ impl OAuthStore {
         if !self.write_consent(tx, &record, Some(origin)).await? {
             return Err(StorageError::new("consent: the person holds another record"));
         }
+        // What was dropped until now is out of it, and what is allowed now is from after that.
+        sqlx::query(
+            "UPDATE dev_oauth_consents c SET scopes_at_ns = d.last + 1
+             FROM (SELECT max(dropped_at_ns) AS last FROM dev_oauth_dropped_scopes WHERE client_id = $2 AND kind = $3) d
+             WHERE c.consent_id = $1 AND d.last IS NOT NULL",
+        )
+        .bind(record.consent_id.as_ref())
+        .bind(client)
+        .bind(self.kind.as_str())
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
         Ok(())
     }
 
@@ -1455,6 +1542,31 @@ async fn record_barrier(
     Ok(())
 }
 
+/// Up to when the consents of `kind` given to `client_id` in `span` (after the first moment, until the second) are
+/// `limit`, and those given at that very moment; `None` when there is none.
+async fn page_end(
+    tx: &mut PgConnection,
+    client_id: &str,
+    kind: &str,
+    span: (i64, i64),
+    limit: i64,
+) -> Result<Option<i64>, StorageError> {
+    sqlx::query_scalar(
+        "SELECT max(granted_at_ns) FROM (
+             SELECT granted_at_ns FROM dev_oauth_consents
+             WHERE client_id = $1 AND kind = $2 AND granted_at_ns > $3 AND granted_at_ns <= $4
+             ORDER BY granted_at_ns LIMIT $5) page",
+    )
+    .bind(client_id)
+    .bind(kind)
+    .bind(span.0)
+    .bind(span.1)
+    .bind(limit)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)
+}
+
 /// The last moment until which a barrier of these `scopes` ends consents of `kind` given to `client_id` (`0`: there is none).
 async fn ended_until(
     tx: &mut PgConnection,
@@ -1540,8 +1652,22 @@ impl OAuthStore {
         }
         let consent = self.live_consent(tx, client_id, subject.unwrap_or(""), false).await?;
         let Some(consent) = consent else { return Ok(true) };
-        let carried = mini_app_consents::token_scopes(&words(&consent.scope));
-        Ok(!words(scope).iter().all(|scope| scopes::includes(&carried, scope)))
+        let (carried, scope) = (mini_app_consents::token_scopes(&words(&consent.scope)), words(scope));
+        if !scope.iter().all(|scope| scopes::includes(&carried, scope)) {
+            return Ok(true);
+        }
+        // Dropped since, and allowed again: this is from before.
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM dev_oauth_dropped_scopes
+                            WHERE client_id = $1 AND kind = $2 AND scope = ANY($3) AND dropped_at_ns >= $4)",
+        )
+        .bind(client_id)
+        .bind(self.kind.as_str())
+        .bind(scope)
+        .bind(nanos(established))
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db)
     }
 }
 

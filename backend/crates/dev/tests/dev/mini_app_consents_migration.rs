@@ -8,6 +8,9 @@ use tokuly_proto::dev::*;
 
 /// The tables as migrations 2401 to 2411 left them.
 pub(crate) const BEFORE: &str = "DROP VIEW dev_oauth_standing_consents, dev_mini_app_current_uses;
+     DROP FUNCTION dev_scopes_left;
+     DROP TABLE dev_oauth_dropped_scopes;
+     ALTER TABLE dev_oauth_consents DROP COLUMN scopes_at_ns;
      DELETE FROM dev_oauth_revocation_barriers WHERE scope IN ('everyone', 'minors');
      ALTER TABLE dev_oauth_revocation_barriers DROP CONSTRAINT dev_oauth_revocation_barriers_everyone,
          DROP COLUMN spared, DROP COLUMN cleared_to_ns;
@@ -65,6 +68,7 @@ pub(crate) async fn migrate(ctx: &Ctx) {
         include_str!("../../../../migrations/2421_dev_consents_by_age.sql"),
         include_str!("../../../../migrations/2422_dev_mini_app_uses_checked.sql"),
         include_str!("../../../../migrations/2423_dev_ends_by_one_row.sql"),
+        include_str!("../../../../migrations/2424_dev_scopes_end_by_one_row.sql"),
     ] {
         sqlx::raw_sql(later).execute(&ctx.app.core.db).await.unwrap();
     }

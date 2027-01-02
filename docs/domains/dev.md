@@ -67,7 +67,8 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   marked sensitive.
 - **What was handed out ends with the access**: a stream key, the address of an overlay, a webhook ([where an access ends](#where-an-access-ends)).
 - **What an application asks for bounds what its tokens hold.** A scope it stops asking for, at its registration or in its
-  mini app's manifest, is held by none of its tokens from then on, those issued before included; the consent keeps it.
+  mini app's manifest, is held by none of its tokens from then on, those issued before included. What a person allowed on the consent screen keeps it; a
+  mini app that asks for it again asks each person anew ([below](#where-an-access-ends)).
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans and password changes noticed through events, bot switches and application takedowns have it
   forgotten, so they apply to the next request. What changes for everybody who allowed an application forgets one value of the
@@ -294,7 +295,12 @@ From its commit on none of the consents it names stands, nor any token, code or 
 | a mini app becomes one for adults only (staff, or an approved update) | `minors` | the same, of whoever was no adult on that day (`is_adult_on`), the owner aside. It is the day of the barrier that counts: whoever turns 18 later is asked again, also when the mini app is open to everybody again |
 | an application is deleted | `client` | every consent and everything issued to it |
 
- The rows stay for a while, and whoever asks what somebody allowed reads the view
+A scope a mini app stops asking for (an approved update, a new draft) is one row too, in `dev_oauth_dropped_scopes`: from its
+commit on no consent of that kind given until then holds the scope (writing leaves reading), one with nothing left stands no
+more, and every token that carries it is over. Asked for again, it is allowed anew; what a person allows after that is from
+after the row (`scopes_at_ns`).
+
+The rows stay for a while, and whoever asks what somebody allowed reads the view
 `dev_oauth_standing_consents`. **Read that, not `dev_oauth_consents`, wherever a consent is shown, counted or acts.** The job `dev.clear_mini_app` then takes the rows away with what was handed out to them (`end_access`, as above): a
 webhook is told nothing and a stream key opens nothing meanwhile, since both ask whether the consent stands. Someone who
 allows the mini app again before that has a new consent, which the job leaves. A barrier is not swept while
