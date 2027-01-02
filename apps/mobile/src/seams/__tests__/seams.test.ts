@@ -310,6 +310,7 @@ describe("the features on the seams", () => {
       "vlog/[id]",
       "vlog/index",
       "vlog/new",
+      "vlog/play",
       "wallet/buy",
       "wallet/earnings",
       "wallet/history",

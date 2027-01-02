@@ -1,7 +1,14 @@
 import { fromDate, moments } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
-import { countdownText, latenessText, momentDayLabel, vlogHourLabel, vlogWhen } from "./text";
+import {
+  countdownText,
+  latenessText,
+  momentDayLabel,
+  vlogHourLabel,
+  vlogStamp,
+  vlogWhen,
+} from "./text";
 
 describe("latenessText", () => {
   const ja = testI18n("ja");
@@ -44,6 +51,27 @@ describe("vlogWhen", () => {
     expect(vlogWhen(testI18n("ja"), { ...vlog, mine: true })).toBe(
       "2026年11月23日 14:05 · 親しいともだち",
     );
+  });
+});
+
+describe("vlogStamp", () => {
+  const vlog = {
+    date: "2027-01-02",
+    postedAt: fromDate(new Date(2027, 0, 2, 14, 32)),
+    where: { placeName: "渋谷駅" } as moments.Vlog["where"],
+  };
+
+  it("is the time, the day with its weekday and the place, in the reader's writing", () => {
+    expect(vlogStamp(vlog, "ja")).toEqual({ time: "14:32", day: "1月2日(土)", place: "渋谷駅" });
+    expect(vlogStamp(vlog, "en")).toEqual({
+      time: expect.stringMatching(/^2:32\sPM$/),
+      day: "Sat, January 2",
+      place: "渋谷駅",
+    });
+  });
+
+  it("names no place where the viewer is given none", () => {
+    expect(vlogStamp({ ...vlog, where: undefined }, "ja").place).toBe("");
   });
 });
 

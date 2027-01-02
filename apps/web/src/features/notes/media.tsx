@@ -1,6 +1,6 @@
 import type { media, notes } from "@tokuly/api";
 import { Play, Volume2, VolumeX } from "lucide-react";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { useShownFilm } from "#/components/shown-film";
 import { ViewerFailed } from "#/components/viewer-failed";
@@ -205,11 +205,14 @@ function Film({
   attachment,
   mine = false,
   className,
+  children,
 }: {
   attachment: media.Attachment;
   /** The viewer posted it: while it is withheld it says so. */
   mine?: boolean;
   className?: string;
+  /** What lies on the picture and takes no press, until the browser's controls come over it. */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation(["notes", "media"]);
   const box = useRef<HTMLDivElement>(null);
@@ -282,6 +285,9 @@ function Film({
         }}
         className="size-full object-contain"
       />
+      {!withheld && !failed && !takenOver && children && (
+        <div className="pointer-events-none">{children}</div>
+      )}
       {withheld && <BeingChecked />}
       {failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
       {!withheld && !failed && !playing && !takenOver && (

@@ -17,7 +17,7 @@ import { Nothing } from "#/features/create/nothing";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useFriendVlogs, useGroupVlogs, useVlogGroups } from "./data";
-import { VlogPlayer } from "./player";
+import { playVlogs } from "./play";
 import { HourBlock } from "./tile";
 
 type Tab = "friends" | "groups";
@@ -89,7 +89,9 @@ function FriendVlogs() {
       testID="vlog-friends"
       data={hours}
       keyExtractor={(hour) => `${hour.date}-${hour.hour}`}
-      renderItem={({ item }) => <HourBlock hour={item} dated />}
+      renderItem={({ item }) => (
+        <HourBlock hour={item} dated onPlay={({ id }) => playVlogs({ of: "friends" }, id)} />
+      )}
       ListEmptyComponent={<Nothing of="friendsVlogs" />}
       ListFooterComponent={<LoadMore query={friends} />}
       onEndReached={() => loadMore(friends)}
@@ -147,62 +149,58 @@ function GroupHours({
   const { colors } = useTheme();
   const group = useGroupVlogs(conversationId);
   const refresh = usePullRefresh(() => group.refetch());
-  const [playing, setPlaying] = useState<moments.Vlog[]>();
   const vlogs = group.data?.pages.flatMap((page) => page.vlogs) ?? [];
   return (
-    <>
-      <FlashList
-        testID="vlog-group"
-        data={vlogHours(vlogs)}
-        keyExtractor={(hour) => `${hour.date}-${hour.hour}`}
-        renderItem={({ item }) => <HourBlock hour={item} dated />}
-        ListHeaderComponent={
-          <View className="gap-3">
-            <Section>
-              <SelectField
-                testID="vlog-group-choose"
-                label={t("vlog.group")}
-                value={conversationId}
-                onChange={onGroupChange}
-                options={groups.map(({ conversationId: value, name, count }) => ({
-                  value,
-                  label: count ? t("vlog.groupCount", { name, count }) : name,
-                }))}
-              />
-            </Section>
-            <Button
-              testID="vlog-play-group"
-              variant="secondary"
-              block
-              disabled={vlogs.length === 0}
-              icon={<Play size={16} color={colors.ink} />}
-              onPress={() => setPlaying([...vlogs].reverse())}
-            >
-              {t("vlog.playGroup")}
-            </Button>
-          </View>
-        }
-        ListEmptyComponent={
-          notRead(group) ? (
-            <NotRead testID="vlog-group-failed" query={group} />
-          ) : (
-            <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
-          )
-        }
-        ListFooterComponent={<LoadMore query={group} />}
-        onEndReached={() => loadMore(group)}
-        onRefresh={refresh.onRefresh}
-        refreshing={refresh.refreshing}
-        ItemSeparatorComponent={() => <View className="h-4" />}
-        contentContainerClassName="px-4 pt-2 pb-6"
-      />
-      {playing && (
-        <VlogPlayer
-          vlogs={playing}
-          label={t("vlog.playGroup")}
-          onClose={() => setPlaying(undefined)}
+    <FlashList
+      testID="vlog-group"
+      data={vlogHours(vlogs)}
+      keyExtractor={(hour) => `${hour.date}-${hour.hour}`}
+      renderItem={({ item }) => (
+        <HourBlock
+          hour={item}
+          dated
+          onPlay={({ id }) => playVlogs({ of: "group", conversationId }, id)}
         />
       )}
-    </>
+      ListHeaderComponent={
+        <View className="gap-3">
+          <Section>
+            <SelectField
+              testID="vlog-group-choose"
+              label={t("vlog.group")}
+              value={conversationId}
+              onChange={onGroupChange}
+              options={groups.map(({ conversationId: value, name, count }) => ({
+                value,
+                label: count ? t("vlog.groupCount", { name, count }) : name,
+              }))}
+            />
+          </Section>
+          <Button
+            testID="vlog-play-group"
+            variant="secondary"
+            block
+            disabled={vlogs.length === 0}
+            icon={<Play size={16} color={colors.ink} />}
+            onPress={() => playVlogs({ of: "group", conversationId })}
+          >
+            {t("vlog.playGroup")}
+          </Button>
+        </View>
+      }
+      ListEmptyComponent={
+        notRead(group) ? (
+          <NotRead testID="vlog-group-failed" query={group} />
+        ) : (
+          <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
+        )
+      }
+      ListFooterComponent={<LoadMore query={group} />}
+      onEndReached={() => loadMore(group)}
+      onRefresh={refresh.onRefresh}
+      refreshing={refresh.refreshing}
+      ItemSeparatorComponent={() => <View className="h-4" />}
+      contentContainerClassName="px-4 pt-2 pb-6"
+    />
   );
 }

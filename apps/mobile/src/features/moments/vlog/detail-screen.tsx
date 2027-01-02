@@ -12,14 +12,16 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
+import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { useShownFilm } from "#/components/shown-film";
 import { ViewerFailed } from "#/components/viewer-failed";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { ReactionBar } from "#/features/engagement/reactions";
-import { useUprightClip } from "#/lib/layout";
+import { useLayout, useUprightClip } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { useVlog, vlogSource } from "./data";
+import { VlogStamp } from "./stamp";
 
 /**
  * One vlog: the clip on a loop, who filmed it and when, the word with it,
@@ -98,7 +100,7 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
       </View>
 
       {source ? (
-        <Clip source={source} />
+        <Clip vlog={vlog} source={source} />
       ) : (
         <View
           style={upright}
@@ -138,7 +140,7 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
 }
 
 /** The clip on a loop; a tap stops it and starts it again. One that does not come says so in its place. */
-function Clip({ source }: { source: string }) {
+function Clip({ vlog, source }: { vlog: moments.Vlog; source: string }) {
   const { t } = useTranslation(["moments", "media"]);
   const { player, ...film } = useShownFilm(source, {
     setup: (created) => {
@@ -146,9 +148,11 @@ function Clip({ source }: { source: string }) {
     },
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+  const upright = useUprightClip();
+  const across = Math.min(useLayout().width - 32, upright.maxWidth);
   return (
     <View
-      style={useUprightClip()}
+      style={upright}
       className="aspect-[3/4] w-full self-center overflow-hidden rounded-card bg-black"
     >
       <Pressable
@@ -166,6 +170,14 @@ function Clip({ source }: { source: string }) {
           contentFit="cover"
           pointerEvents="none"
         />
+        <View
+          pointerEvents="none"
+          className="absolute inset-x-0 bottom-0 px-4 pb-3"
+          style={{ paddingTop: SCRIM_FADE }}
+        >
+          <Scrim from="bottom" />
+          <VlogStamp vlog={vlog} across={across} />
+        </View>
         {!isPlaying && (
           <View className="absolute inset-0 items-center justify-center">
             <View className="rounded-full bg-black/55 p-4">

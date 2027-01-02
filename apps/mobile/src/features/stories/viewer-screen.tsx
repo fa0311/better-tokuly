@@ -4,8 +4,8 @@ import { messageTo, REFUSED } from "@tokuly/core/actions";
 import { draftKey } from "@tokuly/core/drafts";
 import { compactAge } from "@tokuly/core/format";
 import type { Confetti } from "@tokuly/core/map";
-import { latenessText } from "@tokuly/core/moments";
-import { unreadBecause } from "@tokuly/core/query";
+import { latenessText, vlogReels } from "@tokuly/core/moments";
+import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import {
   type DayPost,
   type DaySegment,
@@ -48,7 +48,15 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type HostInstance, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  type HostInstance,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -95,7 +103,15 @@ import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { useFriendsById } from "#/features/map/data";
 import { ViewerActions } from "#/features/media/viewer-actions";
 import { momentClient, useMomentToday } from "#/features/moments/data";
-import { vlogClient, vlogSource } from "#/features/moments/vlog/data";
+import {
+  useFriendVlogs,
+  useGroupVlogs,
+  useMyVlogs,
+  vlogClient,
+  vlogSource,
+} from "#/features/moments/vlog/data";
+import type { VlogList } from "#/features/moments/vlog/play";
+import { VlogStamp } from "#/features/moments/vlog/stamp";
 import { openTab } from "#/features/navigation/tabs-under";
 import { asAccount } from "#/features/session/as-account";
 import { useDraft } from "#/features/session/drafts";
@@ -105,7 +121,7 @@ import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
-import { useLayout } from "#/lib/layout";
+import { useLayout, useUnderUprightClip } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { say } from "#/lib/say";
@@ -309,6 +325,60 @@ export function ArchivedStoryViewerScreen({ storyId, date }: { storyId: string; 
   return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
 }
 
+/** A list of vlogs as it was when it was opened, on one of them or from its beginning. */
+export function VlogViewerScreen({ list, vlogId }: { list: VlogList; vlogId?: string }) {
+  if (list.of === "group") return <GroupVlogs id={list.conversationId} vlogId={vlogId} />;
+  if (list.of === "day") return <DayVlogs date={list.date} vlogId={vlogId} />;
+  return <FriendVlogs vlogId={vlogId} />;
+}
+
+function FriendVlogs({ vlogId }: { vlogId?: string }) {
+  const query = useFriendVlogs();
+  return <Vlogs query={query} vlogs={query.data && vlogsOf(query.data)} vlogId={vlogId} />;
+}
+
+function GroupVlogs({ id, vlogId }: { id: string; vlogId?: string }) {
+  const query = useGroupVlogs(id);
+  return <Vlogs query={query} vlogs={query.data && vlogsOf(query.data)} vlogId={vlogId} />;
+}
+
+function DayVlogs({ date, vlogId }: { date: string; vlogId?: string }) {
+  const query = useMyVlogs(date);
+  return <Vlogs query={query} vlogs={query.data} vlogId={vlogId} />;
+}
+
+const vlogsOf = ({ pages }: { pages: readonly { vlogs: moments.Vlog[] }[] }) =>
+  pages.flatMap((page) => page.vlogs);
+
+function Vlogs({
+  query,
+  vlogs,
+  vlogId,
+}: {
+  query: FirstRead & { isPending: boolean };
+  vlogs: moments.Vlog[] | undefined;
+  vlogId: string | undefined;
+}) {
+  const snapshot = useRef<ReturnType<typeof vlogReels> | null>(null);
+  if (!snapshot.current && vlogs?.length) snapshot.current = vlogReels(vlogs, vlogId);
+  const failed = !snapshot.current && unreadBecause(query) === "failed";
+  const missing = !snapshot.current && !query.isPending && !failed;
+  useEffect(() => {
+    if (missing) router.back();
+  }, [missing]);
+  if (failed)
+    return (
+      <Ground>
+        <View className="flex-1 justify-center px-4">
+          <NotRead query={query} namespace="moments" />
+        </View>
+      </Ground>
+    );
+  if (!snapshot.current) return missing ? null : <OpeningStage />;
+  const { reels, start, from } = snapshot.current;
+  return <Player reels={reels} startReel={start} startStory={from} />;
+}
+
 /** A highlight of a profile, played from its first story. */
 export function HighlightViewerScreen({ highlightId }: { highlightId: string }) {
   const { t } = useTranslation("stories");
@@ -421,7 +491,7 @@ function Player({
 }: {
   reels: Reel[];
   startReel: number;
-  /** The story to open on, instead of the first one not yet seen (the archive, a highlight). */
+  /** The post to open on, instead of the first one not yet seen (the archive, a highlight, a list of vlogs). */
   startStory?: string;
 }) {
   const nameOf = useNameOf();
@@ -430,6 +500,8 @@ function Player({
   const { colors } = useTheme();
   const me = useMe();
   const { width } = useLayout();
+  const { fontScale } = useWindowDimensions();
+  const underClip = useUnderUprightClip();
   const [position, setPosition] = useState(() => {
     const posts = reels[startReel]?.posts ?? [];
     // One that is gone by now: as if none had been asked for.
@@ -683,10 +755,12 @@ function Player({
   };
 
   const tap = Gesture.Tap()
+    .withTestId("story-tap")
     .runOnJS(true)
     .maxDuration(250)
     .onEnd((event) => (event.x < width * 0.3 ? previous() : next()));
   const hold = Gesture.LongPress()
+    .withTestId("story-hold")
     .runOnJS(true)
     .minDuration(220)
     .onStart(() => setHolding(true))
@@ -800,7 +874,13 @@ function Player({
                   from="top"
                   style={{ top: -insets.top - 8, right: -12, bottom: -SCRIM_FADE, left: -12 }}
                 />
-                <View className="flex-row gap-1">
+                {/* Drawn by hand: a story's segments over its picture, each filling as it plays. */}
+                <View
+                  className="flex-row gap-1"
+                  accessible
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{ min: 1, max: segments.length, now: at + 1 }}
+                >
                   {segments.map((piece, index) => (
                     <View
                       key={piece.key}
@@ -830,7 +910,11 @@ function Player({
                   >
                     <UserFace link={false} user={reel.user} size="sm" />
                     <View className="min-w-0 flex-1">
-                      {reel.highlight ? (
+                      {!reel.user ? (
+                        <Text className="text-sm font-black text-white" numberOfLines={1}>
+                          {t("moments:vlog.someone")}
+                        </Text>
+                      ) : reel.highlight ? (
                         <Text
                           testID="story-highlight-title"
                           className="text-sm font-black text-white"
@@ -925,14 +1009,36 @@ function Player({
                 {story?.title ? (
                   <Text className="text-lg font-black leading-6 text-white">{story.title}</Text>
                 ) : null}
-                {caption ? (
+                {segment.kind === "vlog" ? (
+                  <>
+                    <VlogStamp vlog={segment.vlog} across={width} />
+                    {/* The stamp stands at the lower edge of a film of 3:4, and at the same place for every clip:
+                        under it is what the screen leaves there, or what the words and the bar need. */}
+                    <View
+                      className="justify-between gap-2 pt-4"
+                      style={{ minHeight: underClip - insets.bottom }}
+                      pointerEvents="box-none"
+                    >
+                      <Text
+                        numberOfLines={2}
+                        className="text-[15px] leading-6 text-white"
+                        style={{ height: 2 * 24 * fontScale }}
+                      >
+                        {emojiText(caption, 18)}
+                      </Text>
+                      <View className="flex-row" pointerEvents="box-none">
+                        <ToPage segment={segment} locked={false} />
+                      </View>
+                    </View>
+                  </>
+                ) : caption ? (
                   <Text className="text-[15px] leading-6 text-white">
                     {story ? caption : emojiText(caption, 18)}
                   </Text>
                 ) : null}
-                {!story ? (
-                  segment.kind !== "story" && <ToPage segment={segment} locked={locked} />
-                ) : mine ? (
+                {segment.kind === "moment" ? (
+                  <ToPage segment={segment} locked={locked} />
+                ) : !story ? null : mine ? (
                   <View className="min-h-11 flex-row items-center gap-2" pointerEvents="box-none">
                     <Pressable
                       testID="story-viewers"

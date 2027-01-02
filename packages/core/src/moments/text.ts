@@ -33,6 +33,28 @@ export function vlogTime({ postedAt }: Pick<moments.Vlog, "postedAt">, language:
   return postedAt ? formatDate(language, toMillis(postedAt), "time") : "";
 }
 
+/** What stands on a vlog's film, as a camera stamps it there. */
+export interface VlogStamp {
+  /** "14:32" / "2:32 PM" */
+  time: string;
+  /** Its owner's day: "1月2日(土)" / "Sat, January 2" */
+  day: string;
+  /** The place's name; empty where there is none, or none for this viewer. */
+  place: string;
+}
+
+export function vlogStamp(
+  vlog: Pick<moments.Vlog, "date" | "postedAt" | "where">,
+  language: string,
+): VlogStamp {
+  const day = parseDay(vlog.date);
+  return {
+    time: vlogTime(vlog, language),
+    day: day ? formatDate(language, day, "dayLongWeekday") : vlog.date,
+    place: vlog.where?.placeName ?? "",
+  };
+}
+
 /** The day of vlogs as a heading: きょう, きのう, else its date. `today` is the account's. */
 function vlogDayLabel(i18n: I18n, date: string, today: string): string {
   if (date === today) return i18n.t("moments:vlog.today");

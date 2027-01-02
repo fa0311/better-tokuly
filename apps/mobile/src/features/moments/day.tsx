@@ -3,14 +3,13 @@ import { latenessText, momentDayLabel } from "@tokuly/core/moments";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Play } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { DayVideo } from "./vlog/day-video";
-import { VlogPlayer } from "./vlog/player";
+import { playVlogs } from "./vlog/play";
 import { VlogTile } from "./vlog/tile";
 
 /** The caller's own moments as tiles, a day each. */
@@ -65,7 +64,6 @@ function DayMoment({ day }: { day: moments.CalendarDay }) {
 export function DayVlogs({ date, vlogs }: { date: string; vlogs: moments.Vlog[] }) {
   const { t } = useTranslation("moments");
   const { colors } = useTheme();
-  const [playing, setPlaying] = useState<moments.Vlog[]>();
   return (
     <View testID="day-vlogs" className="gap-2">
       <View className="-m-1 flex-row flex-wrap">
@@ -80,18 +78,11 @@ export function DayVlogs({ date, vlogs }: { date: string; vlogs: moments.Vlog[] 
         variant="secondary"
         block
         icon={<Play size={16} color={colors.ink} />}
-        onPress={() => setPlaying(vlogs)}
+        onPress={() => playVlogs({ of: "day", date })}
       >
         {t("vlog.playDay")}
       </Button>
       <DayVideo date={date} empty={false} />
-      {playing && (
-        <VlogPlayer
-          vlogs={playing}
-          label={t("vlog.playDay")}
-          onClose={() => setPlaying(undefined)}
-        />
-      )}
     </View>
   );
 }

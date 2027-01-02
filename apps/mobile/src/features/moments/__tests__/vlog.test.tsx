@@ -2,13 +2,19 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, fromDate, moments } from "@tokuly/api";
 import { zonedDate } from "@tokuly/core/format";
-import { videoLook } from "@tokuly/core/moments";
+import { videoLook, vlogTime } from "@tokuly/core/moments";
 import { router } from "expo-router";
+import { Dimensions, StyleSheet } from "react-native";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
-import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+import {
+  createGestureController,
+  fireGestureHandler,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { keep, sendOut } from "#/features/media/keep";
 import { useSessionStore } from "#/features/session/store";
+import { VlogViewerScreen } from "#/features/stories/viewer-screen";
 import { api } from "#/lib/api";
 import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
@@ -27,6 +33,7 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ setOptions: jest.fn() }),
+  useIsFocused: () => true,
 }));
 
 const mockListeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -117,6 +124,7 @@ jest.mock("#/features/comments/sheet", () => {
 });
 
 const today = zonedDate(Date.now(), "Asia/Tokyo");
+const postedAt = fromDate(new Date());
 
 function vlog(id: string, change: Partial<moments.Vlog> = {}) {
   return {
@@ -184,11 +192,31 @@ function OwnDay() {
   return day.data ? <DayVlogs date={today} vlogs={day.data} /> : null;
 }
 
+/** What the player was last made with. */
+const playing = () => String(mockMadeWith.mock.lastCall?.[0]);
+/** The strip: on the piece `now` of `max`. */
+const at = (now: number, max: number) => ({ min: 1, max, now });
+/** A tap so far across the screen. */
+const tap = (across: number) =>
+  act(async () =>
+    fireGestureHandler(
+      getByGestureTestId("story-tap"),
+      [State.BEGAN, State.ACTIVE, State.END].map((state) => ({
+        state,
+        x: across * Dimensions.get("window").width,
+      })),
+    ),
+  );
+
 describe("the 2-second vlog", () => {
-  it("lists friends' vlogs by the hour and opens one", async () => {
+  it("lists friends' vlogs by the hour, with their times, and plays from one", async () => {
     serve({
       listFriendVlogs: () => ({
-        vlogs: [vlog("a", { caption: "ねむい" }), vlog("b"), vlog("c", { hour: 9 })],
+        vlogs: [
+          vlog("a", { caption: "ねむい", postedAt }),
+          vlog("b", { mine: true }),
+          vlog("c", { hour: 9, mine: true }),
+        ],
         page: { nextCursor: "" },
       }),
     });
@@ -197,8 +225,10 @@ describe("the 2-second vlog", () => {
     expect(await screen.findByText("きょう 14時")).toBeOnTheScreen();
     expect(screen.getByText("きょう 9時")).toBeOnTheScreen();
     expect(screen.getByText("ねむい")).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("vlog-a"));
-    expect(router.push).toHaveBeenCalledWith({ pathname: "/vlog/[id]", params: { id: "a" } });
+    const time = vlogTime({ postedAt }, "ja");
+    expect(screen.getByTestId("vlog-a")).toHaveTextContent(new RegExp(time));
+    await fireEvent.press(screen.getByRole("button", { name: `みおの${time}のVlogを見る` }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/vlog/play", params: { vlog: "a" } });
 
     await fireEvent.press(screen.getByTestId("vlog-capture"));
     expect(router.push).toHaveBeenCalledWith("/vlog/new");
@@ -227,39 +257,119 @@ describe("the 2-second vlog", () => {
     expect(router.push).toHaveBeenCalledWith("/lookback?kind=vlog");
   });
 
-  it("plays the day on as it was started when a vlog comes meanwhile", async () => {
+  it("plays a day as it was when it was started, whatever comes meanwhile", async () => {
     let day = [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })];
     serve({ listMyVlogs: () => ({ vlogs: day }), getVlogDayVideo: () => ({}) });
     const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
     await show(<OwnDay />, queryClient);
     await fireEvent.press(await screen.findByTestId("vlog-play-day"));
-    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/vlog/play", params: { day: today } });
 
+    await screen.unmount();
+    await show(<VlogViewerScreen list={{ of: "day", date: today }} />, queryClient);
+    expect(playing()).toContain("/media/m1.mp4");
     day = [vlog("m0", { mine: true, hour: 6 }), ...day];
     await act(() => queryClient.invalidateQueries());
-    expect(await screen.findByTestId("vlog-m0")).toBeOnTheScreen();
-    expect(screen.getByTestId("vlog-day-player")).toBeOnTheScreen();
-    expect(screen.getByTestId("scrim")).toBeOnTheScreen();
-    expect(mockPlayer.replaceAsync).not.toHaveBeenCalled();
-    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
+    expect(playing()).toContain("/media/m1.mp4");
+    expect(screen.getByRole("progressbar")).toHaveProp("accessibilityValue", at(1, 2));
   });
 
-  it("plays a day through, and closes after the last", async () => {
+  it("plays person by person, each by the hour, with the time and the place of each clip on it", async () => {
+    const mei = { id: "u3", handle: "mei", displayName: "めい" };
+    const when = (hour: number, minute: number) => ({
+      date: "2027-01-02",
+      hour,
+      postedAt: fromDate(new Date(2027, 0, 2, hour, minute)),
+    });
+    const calls = serve({
+      listFriendVlogs: () => ({
+        vlogs: [
+          vlog("late", { ...when(18, 5), viewed: true }),
+          vlog("hers", { ...when(15, 0), author: mei } as never),
+          vlog("early", { ...when(9, 7), where: { placeName: "渋谷駅" } as never }),
+        ],
+        page: { nextCursor: "" },
+      }),
+      markVlogViewed: () => ({}),
+    });
+    await show(<VlogViewerScreen list={{ of: "friends" }} vlogId="early" />);
+    const stamp = await screen.findByTestId("vlog-stamp");
+    expect(stamp).toHaveTextContent(/1月2日\(土\).*9:07.*渋谷駅/);
+    expect(screen.getByTestId("story-author")).toHaveTextContent(/みお/);
+    expect(screen.getByRole("progressbar")).toHaveProp("accessibilityValue", at(1, 2));
+    expect(calls.filter(([name]) => name === "markVlogViewed")).toEqual([]);
+    await emit("statusChange", { status: "readyToPlay" });
+    await waitFor(() => expect(calls).toContainEqual(["markVlogViewed", { vlogId: "early" }]));
+
+    await emit("playToEnd");
+    expect(playing()).toContain("/media/late.mp4");
+    expect(screen.getByTestId("vlog-stamp")).toHaveTextContent(/18:05$/);
+    // Back with the left of the screen, and on with the right.
+    await tap(0.1);
+    expect(playing()).toContain("/media/early.mp4");
+    await tap(0.9);
+    // The next friend's.
+    await tap(0.9);
+    expect(playing()).toContain("/media/hers.mp4");
+    expect(screen.getByTestId("story-author")).toHaveTextContent(/めい/);
+    expect(router.back).not.toHaveBeenCalled();
+    await emit("playToEnd");
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("has the stamp and the words in the same room, whatever a clip says", async () => {
     serve({
       listMyVlogs: () => ({
-        vlogs: [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })],
+        vlogs: [
+          vlog("m1", { mine: true, hour: 8 }),
+          vlog("m2", {
+            mine: true,
+            hour: 12,
+            caption: "とても長いひとこと".repeat(10),
+            where: { placeName: "渋谷駅" } as never,
+          }),
+        ],
       }),
-      getVlogDayVideo: () => ({}),
     });
-    await show(<OwnDay />);
-    await fireEvent.press(await screen.findByTestId("vlog-play-day"));
-    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
+    await show(<VlogViewerScreen list={{ of: "day", date: today }} />);
+    const rooms = () => {
+      const styles: unknown[] = [];
+      const walk = (node: ReturnType<typeof screen.toJSON>) => {
+        // The pin stands in the room of the place.
+        if (!node || typeof node === "string" || Array.isArray(node) || /svg/i.test(node.type))
+          return;
+        const { height, minHeight } = StyleSheet.flatten(node.props.style) ?? {};
+        if (height ?? minHeight) styles.push([height, minHeight]);
+        for (const child of node.children ?? []) walk(child as never);
+      };
+      walk(screen.toJSON());
+      return styles;
+    };
+    await screen.findByTestId("vlog-stamp");
+    const before = rooms();
     await emit("playToEnd");
-    await waitFor(() =>
-      expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m2.mp4")),
-    );
-    await emit("playToEnd");
-    await waitFor(() => expect(screen.queryByTestId("vlog-day-player")).toBeNull());
+    expect(screen.getByText("渋谷駅")).toBeOnTheScreen();
+    expect(rooms()).toEqual(before);
+  });
+
+  it("waits while it is held", async () => {
+    serve({ listMyVlogs: () => ({ vlogs: [vlog("m1", { mine: true })] }) });
+    await show(<VlogViewerScreen list={{ of: "day", date: today }} />);
+    await screen.findByTestId("vlog-stamp");
+    await emit("statusChange", { status: "readyToPlay" });
+    mockPlayer.pause.mockClear();
+    const hold = createGestureController("story-hold");
+    await act(async () => {
+      hold.begin();
+      hold.activate();
+    });
+    expect(screen.getByTestId("story-held")).toBeOnTheScreen();
+    expect(mockPlayer.pause).toHaveBeenCalledTimes(1);
+    mockPlayer.play.mockClear();
+    await act(async () => hold.end());
+    expect(screen.queryByTestId("story-held")).toBeNull();
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+    expect(playing()).toContain("/media/m1.mp4");
   });
 
   it("says that one of the day did not come, and goes on by a tap", async () => {
@@ -267,10 +377,9 @@ describe("the 2-second vlog", () => {
       listMyVlogs: () => ({
         vlogs: [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })],
       }),
-      getVlogDayVideo: () => ({}),
     });
-    await show(<OwnDay />);
-    await fireEvent.press(await screen.findByTestId("vlog-play-day"));
+    await show(<VlogViewerScreen list={{ of: "day", date: today }} />);
+    await screen.findByTestId("vlog-stamp");
     await emit("statusChange", { status: "error" });
     expect(screen.getByText("動画を読み込めなかったよ")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("viewer-retry"));
@@ -279,9 +388,15 @@ describe("the 2-second vlog", () => {
     expect(screen.getByTestId("viewer-retry")).not.toBeBusy();
 
     // The next one is on its way anew.
-    await fireEvent.press(screen.getByTestId("vlog-day-player"));
-    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m2.mp4"));
+    await tap(0.9);
+    expect(playing()).toContain("/media/m2.mp4");
     expect(screen.queryByTestId("viewer-failed")).toBeNull();
+  });
+
+  it("leaves a list that has nothing to play any more", async () => {
+    serve({ listMyVlogs: () => ({ vlogs: [] }) });
+    await show(<VlogViewerScreen list={{ of: "day", date: today }} />);
+    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
   });
 
   it("has the day made into one video, then saves it or sends it on", async () => {
@@ -436,10 +551,13 @@ describe("the 2-second vlog", () => {
     expect(await screen.findByText("放課後（2本）")).toBeOnTheScreen();
     expect(await screen.findByText("きょう 15時")).toBeOnTheScreen();
 
-    // The first one filmed plays first, with who filmed it.
     await fireEvent.press(screen.getByTestId("vlog-play-group"));
-    expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/a.mp4"));
-    await fireEvent.press(screen.getByTestId("vlog-day-player-close"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/vlog/play", params: { group: "g1" } });
+    await fireEvent.press(screen.getByTestId("vlog-b"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/vlog/play",
+      params: { group: "g1", vlog: "b" },
+    });
 
     await fireEvent.press(screen.getByTestId("vlog-group-choose"));
     await fireEvent.press(await screen.findByText("部活"));

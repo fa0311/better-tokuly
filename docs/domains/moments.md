@@ -149,14 +149,23 @@ account.
 
 Screens, the same in both apps (`apps/web/src/features/moments/vlog*.tsx`,
 `apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the ノート section
-(`/vlog`), with friends' clips by the hour, a group chat's the same way and played
-through, and the caller's days, their calendar and
+(`/vlog`), with friends' clips by the hour, a group chat's the same way, and the caller's days, their calendar and
 a day played through or saved as one video; the capture (`/vlog/new`), also in the create sheet; one vlog
 with its reactions and replies (`/vlog/<id>`). The web films with the browser's
 camera; where there is none, the camera says so and offers the device's own camera
 and the library. The keys, queries, hour grouping, headings, the audience's choices
 and what a pushed `vlog_posted` / `vlog_deleted` changes are shared
 (`@tokuly/core/moments`). Days are the account's, not the device's.
+
+**A vlog has its time on its film** (`vlogStamp`): the time large at the lower left, the day with its weekday over it,
+and under it the place's name where the viewer may see the place; on a tile the time alone. Each app draws it
+(`VlogStamp`); the stored video has nothing of it. Its room is the same for every clip, and so is that of the words
+under it, so nothing moves as clips follow each other.
+
+**Vlogs play in the player of stories**, with its strip, its hands and its "watched", and there is no other player. A
+press on a clip of a list plays that person's clips from it on in the order of their times, then the next person's, in
+the order the list names them (`vlogReels`); a group chat's list and one's own day play the same way. From the player
+a bar leads to the clip's page, where the replies are. The web loads the next clip under the one that plays.
 
 On the map a vlog is a post like any other: the map's list, the place's
 「ここで起きたこと」 and the link to it (`/map?post=vlog:<id>`) have it for whoever

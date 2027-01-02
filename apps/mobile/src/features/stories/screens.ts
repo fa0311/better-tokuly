@@ -12,6 +12,8 @@ export default [
   // A page as any other until it plays (`LinkedStoryViewerScreen`).
   { name: "stories/[storyId]", options: viewerOptions },
   { name: "stories/highlight/[highlightId]", options: playerOptions },
+  // A list of vlogs plays as what was posted today does.
+  { name: "vlog/play", options: playerOptions },
   {
     name: "stories/highlights/index",
     options: () => ({ title: i18n.t("stories:highlights.manageTitle") }),

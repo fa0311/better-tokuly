@@ -1,7 +1,6 @@
-import type { moments } from "@tokuly/api";
 import { vlogHours } from "@tokuly/core/moments";
 import { Play } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
@@ -14,7 +13,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendVlogs, useGroupVlogs, useVlogGroups } from "./api";
-import { VlogPlayer } from "./vlog-player";
+import { playVlogs } from "./play-vlogs";
 import { Hour, TILES } from "./vlog-tile";
 
 export type VlogTab = "friends" | "groups";
@@ -83,12 +82,17 @@ function FriendVlogs() {
   const friends = useFriendVlogs();
   if (notRead(friends))
     return <NotRead query={friends} namespace="moments" loading={<HoursSkeleton />} />;
-  const hours = vlogHours(friends.data?.pages.flatMap((page) => page.vlogs) ?? []);
-  if (hours.length === 0) return <Nothing of="friendsVlogs" />;
+  const vlogs = friends.data?.pages.flatMap((page) => page.vlogs) ?? [];
+  if (vlogs.length === 0) return <Nothing of="friendsVlogs" />;
   return (
     <div className="flex flex-col gap-5" data-testid="friend-vlogs">
-      {hours.map((hour) => (
-        <Hour key={`${hour.date}-${hour.hour}`} hour={hour} today={today} />
+      {vlogHours(vlogs).map((hour) => (
+        <Hour
+          key={`${hour.date}-${hour.hour}`}
+          hour={hour}
+          today={today}
+          onPlay={(vlog) => playVlogs(vlogs, vlog)}
+        />
       ))}
       <LoadMore query={friends} />
     </div>
@@ -134,7 +138,6 @@ function GroupHours({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation("moments");
   const today = useAccountToday();
   const group = useGroupVlogs(conversationId);
-  const [playing, setPlaying] = useState<moments.Vlog[]>();
   const vlogs = group.data?.pages.flatMap((page) => page.vlogs) ?? [];
   return (
     <>
@@ -143,7 +146,7 @@ function GroupHours({ conversationId }: { conversationId: string }) {
         block
         icon={<Play className="size-4" />}
         disabled={vlogs.length === 0}
-        onClick={() => setPlaying(vlogs.toReversed())}
+        onClick={() => playVlogs(vlogs)}
       >
         {t("vlog.playGroup")}
       </Button>
@@ -154,12 +157,16 @@ function GroupHours({ conversationId }: { conversationId: string }) {
       ) : (
         <div className="flex flex-col gap-5">
           {vlogHours(vlogs).map((hour) => (
-            <Hour key={`${hour.date}-${hour.hour}`} hour={hour} today={today} />
+            <Hour
+              key={`${hour.date}-${hour.hour}`}
+              hour={hour}
+              today={today}
+              onPlay={(vlog) => playVlogs(vlogs, vlog)}
+            />
           ))}
           <LoadMore query={group} />
         </div>
       )}
-      <VlogPlayer vlogs={playing} onClose={() => setPlaying(undefined)} />
     </>
   );
 }
