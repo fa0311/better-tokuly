@@ -60,7 +60,10 @@ async function secretTalk(request: APIRequestContext, me: Account) {
 const DAY_MS = 24 * 3600 * 1000;
 
 async function openActions(page: Page, text: string) {
-  await page.getByTestId("message").getByText(text).first().click({ button: "right" });
+  const message = page.getByTestId("message").filter({ hasText: text }).first();
+  // One still on its way has no such menu, and is drawn anew once it arrived.
+  await expect(message).not.toHaveAttribute("data-pending");
+  await message.getByText(text).first().click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
 }
 
