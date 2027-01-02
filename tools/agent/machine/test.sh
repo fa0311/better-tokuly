@@ -587,6 +587,17 @@ is "the shared server serves a checkout of its API, or of an earlier one of its 
   . "$here/own-server.sh"; eval "$(sed -n '/^app_server() {/,/^}/p' "$here/dev.sh")"; P_WEB=1 want=$(cat "$here/../../../proto/VERSION"); unset TOKULY_DEV_APP_SERVER
   curl() { echo "$answers"; }
   for answers in "$want" "${want%.*}.$((${want#*.} + 1))" "$((${want%.*} + 1)).0" "$((${want%.*} - 1)).99" ''; do (app_server >/dev/null 2>&1) && echo yes || echo no; done | tr '\n' ' ')" "yes yes no no no "
+# A port where a server of another checkout listens, asked for from that checkout, from this one and from outside of both.
+mkdir -p "$T/theirs/apps" "$T/ours/apps"; git init -q "$T/theirs"; git init -q "$T/ours"
+(cd "$T/theirs/apps" && exec perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(Listen => 1, LocalAddr => "127.0.0.1"); $| = 1; print $s->sockport, "\n"; sleep 300') >"$T/theirs.port" & theirs=$!; made+=("$theirs"); disown
+within 5 test -s "$T/theirs.port"
+metro_port_for() { # <checkout>
+  (. "$here/machine.sh"; eval "$(sed -n '/^listeners() {/,/^}/p; /^port_is_free_or_mine() {/,/^}/p' "$here/dev.sh")"; cd "$T/$1/apps"; port_is_free_or_mine "$2") 2>&1 | sed "s|$(cd "$T" && pwd -P)|T|g"; }
+is "no Metro comes to a port where another checkout's server listens, and it says whose it is" "$(metro_port_for ours "$(cat "$T/theirs.port")")" \
+  "metro-here: :$(cat "$T/theirs.port") is taken by pid $theirs, a server of T/theirs, and not of this checkout, T/ours: name another port"
+is "its own checkout has it" "$(metro_port_for theirs "$(cat "$T/theirs.port")")" ""
+kill "$theirs"; within 5 sh -c "! '$here/../../dev/port-open' $(cat "$T/theirs.port")"
+is "and anybody, once that one ended" "$(metro_port_for ours "$(cat "$T/theirs.port")")" ""
 # Two that want an emulator, one of them with a Metro, while somebody stands in the line for a Metro.
 { echo 'set -euo pipefail; D=$1 METRO=$2 METRO_NAME=mine COUNT=2 LOCK=$1/run/both.lock TOKULY_ROOM_LOOK=0.2'
   echo 'held() { false; }; emulators_make_way() { false; }; room_for() { true; }; recorded_pid() { true; }; order() { echo 1; }; on() { true; }; sign() { true; }'

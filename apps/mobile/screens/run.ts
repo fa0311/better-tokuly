@@ -13,7 +13,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { areasOf, options, unmatched, wanted } from "../../../tools/screens/command.ts";
+import { areasOf, helped, options, unmatched, wanted } from "../../../tools/screens/command.ts";
 import { writeGallery } from "../../../tools/screens/gallery.ts";
 import { newRunDir, outcome, readJson, shotFiles } from "../../../tools/screens/run-files.ts";
 import type { World } from "../../../tools/screens/world.ts";
@@ -24,6 +24,8 @@ import * as device from "./device.ts";
 import { appRoot, screenFiles } from "./routes.ts";
 
 const args = process.argv.slice(2);
+// Before anything is made or started.
+if (helped(args, new URL(import.meta.url))) process.exit(0);
 const { take, flag, only: takeOnly } = options(args);
 
 if (flag("check")) {
