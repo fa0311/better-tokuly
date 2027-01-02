@@ -375,7 +375,8 @@ describe("wallet links", () => {
   });
 });
 
-it("keeps the way to go without a limit in its place, off while there is none", async () => {
+/** One's own limit, which the server sets once `answered`. */
+function limits(answered = () => Promise.resolve()) {
   server();
   const own = (ownLimitYen?: bigint) =>
     create(wallet.SpendingLimitSchema, {
@@ -390,7 +391,10 @@ it("keeps the way to go without a limit in its place, off while there is none", 
     api: {
       service: () => ({
         ...now,
-        setSpendingLimit: async ({ limitYen }: { limitYen?: bigint }) => ({ limit: own(limitYen) }),
+        setSpendingLimit: async ({ limitYen }: { limitYen?: bigint }) => {
+          await answered();
+          return { limit: own(limitYen) };
+        },
       }),
     } as never,
   });
@@ -398,6 +402,10 @@ it("keeps the way to go without a limit in its place, off while there is none", 
   jest.mocked(api).mockReturnValue({
     service: () => ({ ...now, getSpendingLimit: async () => ({ limit: own() }) }),
   } as never);
+}
+
+it("keeps the way to go without a limit in its place, off while there is none", async () => {
+  limits();
   await show(<SpendingLimitScreen />);
   const off = () => screen.getByTestId("wallet-limit-clear").props.accessibilityState.disabled;
   const [preset] = await screen.findAllByTestId(/^wallet-limit-preset-/);
@@ -406,6 +414,31 @@ it("keeps the way to go without a limit in its place, off while there is none", 
   await waitFor(() => expect(off()).toBe(false));
   await fireEvent.press(screen.getByTestId("wallet-limit-clear"));
   await waitFor(() => expect(off()).toBe(true));
+});
+
+it("keeps an amount typed while another one is saved, or one was chosen with a press", async () => {
+  let answer = () => {};
+  limits(() => new Promise((resolve) => (answer = resolve)));
+  await show(<SpendingLimitScreen />);
+  const field = () => screen.getByTestId("wallet-limit-input");
+  await screen.findByTestId("wallet-limit-input");
+  await fireEvent.changeText(field(), "500");
+  await fireEvent.press(screen.getByTestId("wallet-limit-save"));
+  await fireEvent.changeText(field(), "5000");
+  await act(async () => answer());
+  await waitFor(() =>
+    expect(screen.getByTestId("wallet-limit-own")).toHaveTextContent(/[^,\d]500(?!\d)/),
+  );
+  expect(field().props.value).toBe("5000");
+  await fireEvent.press(screen.getAllByTestId(/^wallet-limit-preset-/)[0] as never);
+  await act(async () => answer());
+  await waitFor(() =>
+    expect(screen.getByTestId("wallet-limit-own")).not.toHaveTextContent(/[^,\d]500(?!\d)/),
+  );
+  expect(field().props.value).toBe("5000");
+  await fireEvent.press(screen.getByTestId("wallet-limit-save"));
+  await act(async () => answer());
+  await waitFor(() => expect(field().props.value).toBe(""));
 });
 
 it("asks before an amount typed for the month's limit is lost", async () => {

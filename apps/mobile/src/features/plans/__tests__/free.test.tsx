@@ -46,7 +46,10 @@ const aoi = () =>
     note: "カラオケ行きたい〜",
   });
 
-function server(start?: plans.FreeStatus, { fails = false, refuses = "" } = {}) {
+function server(
+  start?: plans.FreeStatus,
+  { fails = false, refuses = "", answered = Promise.resolve() } = {},
+) {
   const calls: string[] = [];
   sets.length = 0;
   let told = [user("aoi")];
@@ -74,6 +77,7 @@ function server(start?: plans.FreeStatus, { fails = false, refuses = "" } = {}) 
     },
     answerFreeStatus: async (request: { userId: string; message: string }) => {
       calls.push(`answer:${request.userId}${request.message && `:${request.message}`}`);
+      await answered;
       return {
         status: { ...aoi(), answeredByMe: true },
         planDraft: { title: "カラオケ", inviteeIds: ["aoi"] },
@@ -140,6 +144,20 @@ describe("ひま", () => {
     await act(() => fireEvent.press(screen.getByTestId("free-make-plan")));
     expect(router.push).toHaveBeenCalledWith("/plans/new?invite=aoi");
     expect(takePlanDraft()?.title).toBe("カラオケ");
+  });
+
+  it("keeps what is typed for a friend while the words before it are on their way", async () => {
+    let arrive = () => {};
+    const calls = server(undefined, { answered: new Promise((resolve) => (arrive = resolve)) });
+    await strip();
+    await act(async () => fireEvent.press(await screen.findByTestId("free-open-aoi")));
+    const field = () => screen.getByTestId("free-message");
+    await act(() => fireEvent.changeText(field(), "行こう"));
+    await act(() => fireEvent.press(screen.getByTestId("free-send")));
+    expect(calls).toEqual(["answer:aoi:行こう"]);
+    await act(() => fireEvent.changeText(field(), "行こう！どこ？"));
+    await act(async () => arrive());
+    await waitFor(() => expect(field().props.value).toBe("！どこ？"));
   });
 
   it("says ひま with a tap on when, to the friends by default", async () => {

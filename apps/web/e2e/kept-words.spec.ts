@@ -326,6 +326,7 @@ for (const [what, method] of [
   ["a comment", `${COMMENTS}/CreateComment`],
   ["an answer in a community's thread", `${BOARD}/CreateReply`],
   ["the quick answer under a note", `${NOTES}/CreateNote`],
+  ["a question to somebody's box", "tokuly.ask.v1.QuestionBoxService/AskQuestion"],
 ] as const)
   test(`what is typed while ${what} is on its way stays when it arrives`, async ({
     page,
@@ -514,6 +515,172 @@ for (const [what, { path, open, words, save, method, page: stays }] of Object.en
     await page.reload();
     await expect(words(await open(page))).toHaveValue("まだとちゅう、それと");
   });
+
+/** Fields that add to a list and stay for the next one, one of each kind: what is added, and what tells its server. */
+const ADDERS: Record<
+  string,
+  {
+    /** Goes to the field and gives back what it is in. */
+    open(page: Page, request: APIRequestContext, me: Account): Promise<Locator>;
+    label: string | RegExp;
+    add: string;
+    method: string;
+  }
+> = {
+  "a word not to see in notes": {
+    open: async (page) => {
+      await page.goto("/settings/notes");
+      return page.getByRole("main");
+    },
+    label: "言葉を追加",
+    add: "追加",
+    method: "tokuly.notes.v1.NoteMuteService/UpdateMutedWords",
+  },
+  "a thing for a plan": {
+    open: async (page, request, me) => {
+      const service = "tokuly.plans.v1.PlanService";
+      const title = { title: "カラオケ" };
+      const { plan } = await rpc<{ plan: { id: string } }>(
+        request,
+        `${service}/CreatePlan`,
+        title,
+        me,
+      );
+      await page.goto(`/plans/${plan.id}`);
+      return page.locator("section").filter({ has: page.getByLabel(/^持ち物を追加/) });
+    },
+    label: /^持ち物を追加/,
+    add: "追加",
+    method: "tokuly.plans.v1.PlanService/AddChecklistItem",
+  },
+  "a collection to put something in": {
+    open: async (page, request, me) => {
+      const { playlist } = await rpc<{ playlist: { id: string } }>(
+        request,
+        `${PLAYLISTS}/CreatePlaylist`,
+        { title: unique(), visibility: "VISIBILITY_PUBLIC" },
+        me,
+      );
+      const subject = { type: "SUBJECT_TYPE_PLAYLIST", id: playlist.id };
+      await rpc(request, "tokuly.engagement.v1.BookmarkService/AddBookmark", { subject }, me);
+      await page.goto("/bookmarks");
+      await page
+        .getByTestId("bookmark")
+        .getByRole("button", { name: "コレクション", exact: true })
+        .click();
+      return page.getByRole("dialog");
+    },
+    label: "新しいコレクション",
+    add: "つくる",
+    method: "tokuly.engagement.v1.BookmarkService/CreateCollection",
+  },
+};
+for (const [what, { open, label, add, method }] of Object.entries(ADDERS))
+  test(`what is typed for the next one while ${what} is being added stays, and is added by itself`, async ({
+    page,
+    server,
+    me,
+    request,
+  }) => {
+    const place = await open(page, request, me);
+    const field = place.getByLabel(label);
+    const press = () => place.getByRole("button", { name: add, exact: true }).click();
+    await field.fill("まだとちゅう");
+    const answers = await holdAnswers(server, method);
+    await press();
+    await expect.poll(answers.held).toBe(1);
+    await field.fill("まだとちゅうおにぎりとおちゃ");
+    await answers.release();
+    await expect(field).toHaveValue("おにぎりとおちゃ");
+    await expect(place.getByText("まだとちゅう", { exact: true })).toBeVisible();
+    await saved(page, method, press);
+    await expect(field).toHaveValue("");
+    await expect(place.getByText("おにぎりとおちゃ", { exact: true })).toBeVisible();
+  });
+
+test("the caret stays in what is typed for the next word when the one before it has left the field", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
+  const { open, label, add, method } = ADDERS["a word not to see in notes"]!;
+  const place = await open(page, request, me);
+  const field = place.getByLabel(label);
+  await field.fill("まだとちゅう");
+  const answers = await holdAnswers(server, method);
+  await place.getByRole("button", { name: add, exact: true }).click();
+  await expect.poll(answers.held).toBe(1);
+  await field.fill("まだとちゅうおにぎりちゃ");
+  await field.press("ArrowLeft");
+  await field.press("ArrowLeft");
+  await answers.release();
+  await expect(field).toHaveValue("おにぎりちゃ");
+  await page.keyboard.type("とお");
+  await expect(field).toHaveValue("おにぎりとおちゃ");
+});
+
+test("the name of the next moderator typed while one is being added stays, and is added by itself", async ({
+  page,
+  server,
+  me,
+  request,
+}) => {
+  const service = "tokuly.notes.v1.NoteChannelService";
+  const [first, next] = [
+    await createAccount(request, "first"),
+    await createAccount(request, "next"),
+  ];
+  const { channel } = await rpc<{ channel: { id: string } }>(
+    request,
+    `${service}/CreateChannel`,
+    { name: unique() },
+    me,
+  );
+  await page.goto(`/notes/channels/${channel.id}`);
+  await page.getByRole("button", { name: "設定" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "モデレーター" }).click();
+  const field = dialog.getByRole("textbox", { name: "ユーザー名で追加" });
+  const add = dialog.getByRole("button", { name: "追加" });
+  await field.fill(first.handle);
+  const answers = await holdAnswers(server, `${service}/AddChannelModerator`);
+  await add.click();
+  await expect.poll(answers.held).toBe(1);
+  // Written in the place of the one before, letter by letter.
+  await field.fill("");
+  await field.pressSequentially(next.handle);
+  await answers.release();
+  await expect(field).toHaveValue(next.handle);
+  await expect(dialog.getByText(`@${first.handle}`)).toBeVisible();
+  await add.click();
+  await expect(dialog.getByText(`@${next.handle}`)).toBeVisible();
+  await expect(field).toHaveValue("");
+});
+
+test("another amount typed while a month's limit is being saved stays whole", async ({
+  page,
+  server,
+  me: _me,
+}) => {
+  const method = "tokuly.wallet.v1.WalletService/SetSpendingLimit";
+  await page.goto("/wallet/limit");
+  const field = page.getByLabel("金額を入力（円）");
+  const save = page.getByRole("button", { name: "この上限にする" });
+  const own = page.getByTestId("spending-limit-own");
+  await field.fill("500");
+  const answers = await holdAnswers(server, method);
+  await save.click();
+  await expect.poll(answers.held).toBe(1);
+  await field.pressSequentially("0");
+  await answers.release();
+  await expect(own).toContainText("500");
+  await expect(field).toHaveValue("5000");
+  await expect(field).toBeFocused();
+  await save.click();
+  await expect(own).toContainText("5,000");
+  await expect(field).toHaveValue("");
+});
 
 const BOX = "tokuly.ask.v1.QuestionBoxService";
 for (const [what, method] of [

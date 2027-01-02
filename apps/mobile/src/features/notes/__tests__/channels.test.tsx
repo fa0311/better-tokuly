@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Code, ConnectError, create, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -48,7 +48,7 @@ const games = create(notes.NoteChannelSchema, {
 const note = create(notes.NoteSchema, { id: "n1", text: "今日なにする？" });
 
 /** One account's channel service; every write is listed. */
-function channelsOf(channel = games, posted = [note]) {
+function channelsOf(channel = games, posted = [note], people: Record<string, unknown> = {}) {
   const written: { name: string; request: unknown }[] = [];
   const client = {
     service: () => ({
@@ -71,6 +71,7 @@ function channelsOf(channel = games, posted = [note]) {
         written.push({ name: "create", request });
         return { channel: create(notes.NoteChannelSchema, { id: "ch9", name: "写真部" }) };
       },
+      ...people,
     }),
   };
   jest.mocked(api).mockReturnValue(client as never);
@@ -190,5 +191,25 @@ describe("note channels", () => {
     await fireEvent.changeText(screen.getByTestId("channel-moderator-handle"), "@nobody");
     await fireEvent.press(screen.getByTestId("channel-moderator-add"));
     expect(await screen.findByText(/見つから/)).toBeOnTheScreen();
+  });
+
+  it("keeps the next moderator's name that is typed while one is being added", async () => {
+    let answer = () => {};
+    channelsOf(create(notes.NoteChannelSchema, { ...games, isOwner: true }), [], {
+      getProfile: async () => ({ profile: { user: { id: "u2" } } }),
+      addChannelModerator: () => new Promise((resolve) => (answer = () => resolve({}))),
+    });
+    await show(<ChannelSettingsScreen channelId="ch1" />);
+    await fireEvent.press(await screen.findByText("モデレーター"));
+    const field = () => screen.getByTestId("channel-moderator-handle");
+    await fireEvent.changeText(field(), "mio");
+    await fireEvent.press(screen.getByTestId("channel-moderator-add"));
+    for (const text of ["", "m", "mi", "mika"]) await fireEvent.changeText(field(), text);
+    await act(async () => answer());
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(field().props.value).toBe("mika");
+    await fireEvent.press(screen.getByTestId("channel-moderator-add"));
+    await act(async () => answer());
+    await waitFor(() => expect(field().props.value).toBe(""));
   });
 });

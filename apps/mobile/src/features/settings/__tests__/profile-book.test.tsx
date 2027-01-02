@@ -46,15 +46,25 @@ const refused = (reason: string) =>
 /** The account as the server has it: a save changes it, `getMe` answers it. */
 async function open(
   stored: identity.ProfileExtras,
-  { remembered = stored, refusal }: { remembered?: typeof stored; refusal?: string } = {},
+  {
+    remembered = stored,
+    refusal,
+    pinned = () => Promise.resolve(),
+  }: { remembered?: typeof stored; refusal?: string; pinned?: () => Promise<void> } = {},
 ) {
   const server = { extras: stored };
+  const pins: string[] = [];
   const saves: identity.UpdateProfileExtrasRequest[] = [];
   const setMe = (me: identity.Me) =>
     useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me } as never });
   const service = {
     getMe: async () => ({ me: meOf(server.extras) }),
     listCircles: async () => ({ circles: [] }),
+    pinSong: async ({ track }: identity.PinSongRequest) => {
+      pins.push(track);
+      await pinned();
+      return {};
+    },
     updateProfileExtras: async (request: identity.UpdateProfileExtrasRequest) => {
       saves.push(request);
       if (refusal) throw refused(refusal);
@@ -88,7 +98,7 @@ async function open(
     </SafeAreaProvider>,
   );
   await screen.findByTestId("book-mbti");
-  return { saves, server, setMe };
+  return { saves, pins, server, setMe };
 }
 
 describe("the profile book editor", () => {
@@ -173,6 +183,30 @@ describe("the profile book editor", () => {
     await waitFor(() => expect(holds()).toBe(false));
     await fireEvent.changeText(screen.getByTestId("book-song-track"), "https://open.spotify.com/x");
     expect(holds()).toBe(true);
+  });
+
+  it("keeps a song's link that is typed while another one is pinned, or the song is taken out", async () => {
+    let answer = () => {};
+    const { pins } = await open(extrasOf({ pinnedSong: { title: "よるに", artist: "みお" } }), {
+      pinned: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const field = () => screen.getByTestId("book-song-track");
+    await fireEvent.changeText(field(), "https://open.spotify.com/track/a");
+    await fireEvent.press(screen.getByTestId("book-song-pin"));
+    await waitFor(() => expect(pins).toHaveLength(1));
+    await fireEvent.changeText(field(), "https://open.spotify.com/track/b");
+    await act(async () => answer());
+    await waitFor(() => expect(screen.getByTestId("book-song-clear")).toBeEnabled());
+    expect(field().props.value).toBe("https://open.spotify.com/track/b");
+    await fireEvent.press(screen.getByTestId("book-song-clear"));
+    await waitFor(() => expect(pins).toHaveLength(2));
+    await act(async () => answer());
+    await waitFor(() => expect(screen.getByTestId("book-song-clear")).toBeEnabled());
+    expect(field().props.value).toBe("https://open.spotify.com/track/b");
+    await fireEvent.press(screen.getByTestId("book-song-pin"));
+    await waitFor(() => expect(pins).toHaveLength(3));
+    await act(async () => answer());
+    await waitFor(() => expect(field().props.value).toBe(""));
   });
 
   it("adds a card for a classic question and moves it up", async () => {
