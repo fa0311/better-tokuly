@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
-import { DELETION_POINTS, type Deletion } from "@tokuly/core/settings";
+import { DELETION_POINTS, DELETION_SAID, type Deletion } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
@@ -45,11 +45,7 @@ export function useDeletion(me: identity.Me): Deletion {
         await account.api.service(identity.AccountService).cancelAccountDeletion({});
         return adoptMe(account, { ...me, deletionScheduledAt: undefined });
       }),
-    say: (done) =>
-      say(
-        SETTINGS_ANSWERS,
-        done === "requested" ? "data.deletion.requested" : "data.deletion.cancelled",
-      ),
+    say: (done) => say(SETTINGS_ANSWERS, DELETION_SAID[done]),
   };
 }
 

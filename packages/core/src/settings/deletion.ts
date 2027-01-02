@@ -3,6 +3,12 @@ import type { Timestamp } from "@tokuly/api";
 /** What whoever deletes an account is told first, in this order. */
 export const DELETION_POINTS = ["grace", "everything", "handle", "elsewhere"] as const;
 
+/** What is said once the signed-in account's was asked for, or taken back. */
+export const DELETION_SAID = {
+  requested: "data.deletion.requested",
+  cancelled: "data.deletion.cancelled",
+} as const;
+
 /** What is said about a deletion, in the settings' words or the suspended account's. */
 export type DeletionWord =
   | "title"
@@ -38,5 +44,5 @@ export interface Deletion {
   /** Takes it back; as `ask`. */
   keep(): Promise<boolean | undefined>;
   /** Says what was done, where the page itself does not. */
-  say?(done: "requested" | "cancelled"): void;
+  say?(done: keyof typeof DELETION_SAID): void;
 }
