@@ -420,7 +420,8 @@ its date, suspended or not. A suspension that is lifted meanwhile leaves the dat
 (`AccountSuspended`) carries what the page needs for it: the handle, whether there is a password, and the date where the
 deletion was asked for. Every answer that says the date (`Me`, `AccountSuspended`, `RequestAccountDeletionResponse`) says
 in `server_time` when it was given: the days that are left are counted from that, not by the device's clock
-(`onServerTime` of `createApi`, `deletionDaysLeft` of `@tokuly/core/settings`).
+(`onServerTime` of `createApi`, `deletionDaysLeft` of `@tokuly/core/settings`). A session handed to another tab of the
+browser carries it on, with the time it came at by the device's clock.
 
 Consumed:
 

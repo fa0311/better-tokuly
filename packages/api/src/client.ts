@@ -11,6 +11,7 @@ import {
   type BrowserSession,
   type OwedSignOut,
   type RefreshTokenStore,
+  type ServerTimeListener,
   Session,
 } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
@@ -39,7 +40,7 @@ export interface ApiOptions {
    * Is told what time it is on the server, in milliseconds, by every answer and refusal that says so, before whoever
    * asked has it: what is left until a time it holds is then counted by the server's clock.
    */
-  onServerTime?: (serverMs: number) => void;
+  onServerTime?: ServerTimeListener;
 }
 
 /** The longest the server is waited for when it is asked whether it is there. */
@@ -140,6 +141,7 @@ export function createApi(options: ApiOptions): Api {
     options.refreshTokenStore,
     options.owedSignOut,
     options.browserSession,
+    options.onServerTime,
   );
 
   const waiting = new WaitingWrites();

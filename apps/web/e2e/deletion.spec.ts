@@ -1,5 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { atRest } from "./answers";
+import { sql } from "./database";
+import { standIn } from "./server";
 import {
   type Account,
   adminAccount,
@@ -8,6 +10,7 @@ import {
   expectSamePlaces,
   PASSWORD,
   rpc,
+  signInAs,
   test,
 } from "./support";
 
@@ -138,4 +141,54 @@ for (const [clock, off] of [
     await page.clock.setSystemTime(Date.now() + off * 86_400_000);
     await signIn(page, target);
     await expect(page.getByTestId("deletion-scheduled")).toContainText("あと30日");
+  });
+
+for (const [clock, off] of [
+  ["behind", -1],
+  ["ahead", 1],
+] as const)
+  test(`a tab that goes on with another's session has the same days left on a device a day ${clock}`, async ({
+    page,
+    context,
+    request,
+  }) => {
+    // Under the minimum age: no realtime connection tells this page what time it is.
+    const account = await createAccount(request, "twoTabs");
+    sql(`UPDATE users SET birthdate = now() - interval '8 years' WHERE id = '${account.userId}'`);
+    await rpc(
+      request,
+      `${ACCOUNTS}/RequestAccountDeletion`,
+      { currentPassword: PASSWORD },
+      account,
+    );
+    await signInAs(page, account);
+    await context.clock.setSystemTime(Date.now() + off * 86_400_000);
+    const other = await context.newPage();
+    const asked: Page[] = [];
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    for (const tab of [page, other])
+      await (await standIn(tab)).route(/AuthService\/RefreshToken$/, async (route) => {
+        asked.push(tab);
+        await held;
+        await route.continue();
+      });
+    await page.goto("/settings");
+    await expect.poll(() => asked.length).toBe(1);
+    await other.goto("/settings");
+    await expect.poll(() => waiting(other)).toBe(1);
+    letGo();
+    for (const tab of [other, page])
+      await expect(tab.getByTestId("deletion-scheduled")).toContainText("あと30日");
+    // By a clock that is ahead every token has run out, so there each tab asks for its own all the same.
+    if (off < 0) expect(asked).toEqual([page]);
+  });
+
+/** How many tabs wait for their turn to get a token. */
+const waiting = (page: Page) =>
+  page.evaluate(async () => {
+    const { pending = [] } = await navigator.locks.query();
+    return pending.filter(({ name }) => name === "tokuly.session").length;
   });
