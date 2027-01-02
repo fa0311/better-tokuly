@@ -1,4 +1,12 @@
-import { expect as baseExpect, befriend, createAccount, rpc, signInAs, test } from "./support";
+import {
+  expect as baseExpect,
+  befriend,
+  createAccount,
+  rpc,
+  signInAs,
+  tapNotification,
+  test,
+} from "./support";
 
 // Profile pages pull in every feature's sections; on a busy machine that takes a moment.
 test.describe.configure({ timeout: 90_000 });
@@ -118,6 +126,15 @@ test("a list saved here keeps what another device added to it meanwhile", async 
   await page.locator("#profile-book").getByRole("button", { name: "保存する" }).nth(3).click();
   expect((await saved).ok()).toBe(true);
   await expect(tags.getByRole("listitem")).toHaveText([/ヨルシカ/, /YOASOBI/, /Ado/]);
+});
+
+test("the プロフ帳 opens after the lists of friends were looked at", async ({ page, me: _ }) => {
+  await page.goto("/circles");
+  await expect(page.getByRole("main").getByText("親しいともだち").first()).toBeVisible();
+  // In the same page, which has read them already.
+  await tapNotification(page, "/settings/profile");
+  await expect(page).toHaveURL(/\/settings\/profile$/);
+  await expect(page.getByRole("combobox", { name: "質問をえらぶ" })).toBeVisible();
 });
 
 test("hidden cards and only-me answers stay off other people's view", async ({

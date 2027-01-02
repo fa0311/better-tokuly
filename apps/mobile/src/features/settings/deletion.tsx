@@ -136,16 +136,26 @@ export function OwnDeletionSection({ me }: { me: identity.Me }) {
   return <DeletionSection deletion={useDeletion(me)} />;
 }
 
-/** Asks for the reason, the password and the handle, then schedules the deletion. */
-function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): void }) {
+/** Asks for the reason, the password and the handle (`passwordOnly`: for that alone), then schedules the deletion. */
+export function DeletionSheet({
+  deletion,
+  passwordOnly = false,
+  onClose,
+}: {
+  deletion: Deletion;
+  passwordOnly?: boolean;
+  onClose(): void;
+}) {
   const { t } = useTranslation("settings");
   const { handle, word, errors } = deletion;
   const [refused, setRefused] = useState<string>();
+  // Typing the handle makes sure this is the account the person means to delete.
+  const meant = (typed: string) => passwordOnly || namesAccount(deletion, typed);
   const form = useAppForm({
     defaultValues: { reason: "", password: "", typedHandle: "" },
     onSubmit: async ({ value, formApi }) => {
       // The keyboard's own key is there before the button can be pressed.
-      if (!namesAccount(deletion, value.typedHandle)) return;
+      if (!meant(value.typedHandle)) return;
       setRefused(undefined);
       try {
         const asked = await deletion.ask({
@@ -161,10 +171,7 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
     },
   });
   const { submitting } = useSubmitting(form);
-  // Typing the handle makes sure this is the account the person means to delete.
-  const confirmed = useStore(form.store, ({ values }) =>
-    namesAccount(deletion, values.typedHandle),
-  );
+  const confirmed = useStore(form.store, ({ values }) => meant(values.typedHandle));
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="deletion-sheet">
       <FormScrollView
@@ -203,18 +210,20 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
             </Text>
           ))}
         </View>
-        <form.AppField name="reason">
-          {(field) => (
-            <field.TextField
-              testID="deletion-reason"
-              label={word("reason")}
-              placeholder={word("reasonPlaceholder")}
-              // The server keeps the first 500 characters.
-              maxLength={500}
-              multiline
-            />
-          )}
-        </form.AppField>
+        {!passwordOnly && (
+          <form.AppField name="reason">
+            {(field) => (
+              <field.TextField
+                testID="deletion-reason"
+                label={word("reason")}
+                placeholder={word("reasonPlaceholder")}
+                // The server keeps the first 500 characters.
+                maxLength={500}
+                multiline
+              />
+            )}
+          </form.AppField>
+        )}
         {deletion.hasPassword && (
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
@@ -223,22 +232,24 @@ function DeletionSheet({ deletion, onClose }: { deletion: Deletion; onClose(): v
                 reveals
                 namespace={errors}
                 testID="deletion-password"
-                next="typedHandle"
+                {...(passwordOnly ? { sends: true } : { next: "typedHandle" })}
                 label={t("account.password.current")}
               />
             )}
           </form.AppField>
         )}
-        <form.AppField name="typedHandle">
-          {(field) => (
-            <field.TextField
-              kind="handle"
-              testID="deletion-handle"
-              sends
-              label={word("typeHandle", { handle })}
-            />
-          )}
-        </form.AppField>
+        {!passwordOnly && (
+          <form.AppField name="typedHandle">
+            {(field) => (
+              <field.TextField
+                kind="handle"
+                testID="deletion-handle"
+                sends
+                label={word("typeHandle", { handle })}
+              />
+            )}
+          </form.AppField>
+        )}
         <FormError>{refused}</FormError>
       </FormScrollView>
     </Sheet>

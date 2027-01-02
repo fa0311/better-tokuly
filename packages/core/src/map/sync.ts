@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { type geo, type social, toMillis } from "@tokuly/api";
+import type { geo, social } from "@tokuly/api";
 import { type ClientSource, reread } from "../query";
-import { noteServerTime } from "../server/clock";
 import { friendPinTold } from "./friends";
 import { mapKeys } from "./keys";
 
@@ -83,10 +82,7 @@ export const positionsQuery = (
     const store = positions();
     const ticket = store.askSnapshot();
     const response = await client().listFriendLocations({});
-    if (!signal.aborted) {
-      noteServerTime(toMillis(response.serverTime));
-      store.setSnapshot(response, ticket);
-    }
+    if (!signal.aborted) store.setSnapshot(response, ticket);
     return true;
   },
   staleTime: 60_000,

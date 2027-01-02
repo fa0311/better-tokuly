@@ -48,6 +48,7 @@ impl Identity {
             handle: user.handle.clone(),
             has_password: user.password_hash.is_some(),
             deletion_scheduled_at: opt_ts(user.deletion_scheduled_at),
+            server_time: ts(Utc::now()),
             ..Default::default()
         }))
     }

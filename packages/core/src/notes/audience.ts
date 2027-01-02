@@ -83,6 +83,11 @@ export function chosenAudience(key: AudienceKey, wanted: Audience): Audience {
   return { visibility };
 }
 
+/** A note for a circle says which; one that does not yet is not sent. */
+export function namesItsCircle(audience: Audience | undefined): boolean {
+  return audience?.visibility !== common.Visibility.CIRCLE || Boolean(audience.circleId);
+}
+
 export function visibilityOption(visibility: common.Visibility): AudienceOption {
   return audienceOption({ visibility });
 }

@@ -11,7 +11,7 @@ import { hearLinks } from "#/lib/followed-link";
 import { hearPages } from "#/lib/join-asked";
 import { followOverlays, hearBackFirst } from "#/lib/overlay-history";
 import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
-import { placesKey } from "#/lib/scroll-places";
+import { pagePlacing, placesKey } from "#/lib/scroll-places";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -25,6 +25,7 @@ export function getRouter() {
     });
     rereadWhenBack(queryClient, api().reach);
   }
+  const placing = pagePlacing();
   const router = createTanStackRouter({
     routeTree,
     context: { queryClient },
@@ -34,8 +35,9 @@ export function getRouter() {
     dehydrate: () => ({ answers: answersOf(queryClient) as never }),
     hydrate: ({ answers }: { answers: Answers }) => takeAnswers(queryClient, answers),
     // Back and forward return each scroller to where it was; a new navigation starts the page's at the top
-    // (`#/components/ui/scroller`: the window never scrolls).
-    scrollRestoration: true,
+    // (`#/components/ui/scroller`; the window scrolls on the pages outside the shell). The page that came with the
+    // document stays where the person has it (`lib/scroll-places.ts`).
+    scrollRestoration: placing.places,
     getScrollRestorationKey: placesKey,
     scrollToTopSelectors: [pageScrollerToReset],
     defaultPreload: "intent",
@@ -48,6 +50,7 @@ export function getRouter() {
   });
   // Back closes the topmost overlay before it leaves the page.
   if (typeof document !== "undefined") {
+    placing.follow(router);
     followOverlays(router);
     hearLinks(router);
     hearPages(router);

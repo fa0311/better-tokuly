@@ -751,7 +751,11 @@ impl AccountService for Identity {
                 serde_json::json!({ "reason": reason }),
             )
             .await;
-            ok(RequestAccountDeletionResponse { deletion_scheduled_at: ts(scheduled), ..Default::default() })
+            ok(RequestAccountDeletionResponse {
+                deletion_scheduled_at: ts(scheduled),
+                server_time: ts(Utc::now()),
+                ..Default::default()
+            })
         })
         .await
     }

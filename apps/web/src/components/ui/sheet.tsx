@@ -185,7 +185,8 @@ export function Sheet({
                 fullScreen
                   ? "h-dvh max-h-full bg-black text-white"
                   : "sticker-lg max-h-[min(92dvh,100%)] rounded-t-[2rem] bg-surface",
-                "pointer-events-auto touch-auto overscroll-contain",
+                // While it leaves, a press is for what it uncovers.
+                "touch-auto overscroll-contain data-[open]:pointer-events-auto data-[closed]:pointer-events-none",
                 "[transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
                 "transition-transform duration-300 ease-out-soft data-[swiping]:select-none data-[swiping]:duration-0",
                 "data-[ending-style]:[transform:translateY(100%)] data-[starting-style]:[transform:translateY(100%)]",

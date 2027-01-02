@@ -2,7 +2,7 @@ import { clone } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, live } from "@tokuly/api";
+import { Code, ConnectError, common, create, live, social } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { publishOverWhip } from "@tokuly/webrtc/session";
 import { router, useFocusEffect, usePreventRemove } from "expo-router";
@@ -187,7 +187,9 @@ function account(
         return { stream };
       },
       getFollowSettings: async () => ({ settings: { locked: false } }),
-      listCircles: async () => ({ circles: [{ id: "k1", name: "部活", emoji: "🎸" }] }),
+      listCircles: async () => ({
+        circles: [{ id: "k1", kind: social.CircleKind.CUSTOM, name: "部活", emoji: "🎸" }],
+      }),
       getIngestInfo: async () => {
         calls.push(`${name}:ingest`);
         return { ingest: ingest("secret") };

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { refuseLater } from "./answers";
+import { atRest, refuseLater } from "./answers";
 import { expectNoCollection, openCollection } from "./collections";
 import { blinkingGif, discPicture, uploadPicture } from "./pictures";
 import { droppableConnection, holdAnswers, lateSubscription, pushes } from "./races";
@@ -11,6 +11,7 @@ import {
   createAccount,
   dismissDevServerOverlay,
   expect,
+  FIRST_LOAD,
   needsOwnOrigin,
   openSettingsRow,
   rpc,
@@ -401,6 +402,35 @@ test("a note is saved, found under bookmarks, filed into a collection and unsave
     "COLLECTION_KIND_FAVORITES",
   ]);
   expect((await engagementOf(request, noteId, me)).bookmarked ?? false).toBe(false);
+});
+
+test("the collections that come into their chooser move nothing in it", async ({
+  page,
+  me,
+  request,
+  server,
+}) => {
+  const text = `e2e しまう先をえらぶノート ${tag()}`;
+  const { noteId } = await friendWithNote(request, me, text);
+  await rpc(request, `${BOOKMARKS}/AddBookmark`, { subject: subject(noteId) }, me);
+  for (let count = 1; count <= 4; count += 1)
+    await rpc(request, `${BOOKMARKS}/CreateCollection`, { name: `e2e ${count} ${tag()}` }, me);
+  await page.goto("/bookmarks");
+  const saved = page.locator('[data-testid="bookmark"]', { hasText: text });
+  await expect(saved.getByTestId("note")).toBeVisible(FIRST_LOAD);
+
+  const read = await holdAnswers(server, `${BOOKMARKS}/ListCollections`);
+  await saved.getByRole("button", { name: "コレクション", exact: true }).click();
+  const chooser = page.getByRole("dialog", { name: "コレクションに入れる" });
+  const done = chooser.getByRole("button", { name: "完了" });
+  await expect(done).toBeVisible();
+  await atRest(page);
+  const places = () =>
+    Promise.all([chooser.getByRole("heading"), done].map((part) => part.boundingBox()));
+  const before = await places();
+  await read.release();
+  await expect(chooser.getByRole("checkbox", { name: /^e2e \d/ })).toHaveCount(4);
+  expect(await places()).toEqual(before);
 });
 
 test("a note shows as saved at the tap, and no longer when that is refused", async ({

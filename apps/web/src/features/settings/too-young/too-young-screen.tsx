@@ -32,6 +32,18 @@ export function TooYoungScreen({ me }: { me: identity.Me }) {
         <Button variant="secondary" block onClick={() => setCorrecting(true)}>
           {t("tooYoung.correct")}
         </Button>
+        <Button
+          variant="ghost"
+          block
+          loading={leaving}
+          onClick={() => {
+            setLeaving(true);
+            void signOut();
+          }}
+        >
+          {t("tooYoung.signOut")}
+        </Button>
+        {/* Last: what its date or its button takes moves nothing. */}
         <KeepsHeight tall={me.deletionScheduledAt !== undefined} className="flex flex-col gap-4">
           {me.deletionScheduledAt ? (
             <DeletionScheduled deletion={deletion} scheduledAt={me.deletionScheduledAt} />
@@ -44,17 +56,6 @@ export function TooYoungScreen({ me }: { me: identity.Me }) {
             </>
           )}
         </KeepsHeight>
-        <Button
-          variant="ghost"
-          block
-          loading={leaving}
-          onClick={() => {
-            setLeaving(true);
-            void signOut();
-          }}
-        >
-          {t("tooYoung.signOut")}
-        </Button>
       </div>
       {deleting && <DeletionDialog deletion={deletion} onClose={() => setDeleting(false)} />}
     </AuthLayout>

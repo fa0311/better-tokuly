@@ -118,8 +118,8 @@ describe("the too-young gate", () => {
     signIn({ birthdate: "2016-05-05", tooYoung: true, hasPassword: true });
     await open();
     await fireEvent.press(screen.getByTestId("too-young-delete"));
-    await fireEvent.changeText(screen.getByTestId("too-young-password"), "secret pass");
-    await keyIn("too-young-password");
+    await fireEvent.changeText(screen.getByTestId("deletion-password"), "secret pass");
+    await keyIn("deletion-password");
     await screen.findByTestId("deletion-scheduled");
     expect(calls).toEqual(["delete secret pass"]);
 
@@ -136,8 +136,8 @@ describe("the too-young gate", () => {
     signIn({ birthdate: "2016-05-05", tooYoung: true, hasPassword: true });
     await open();
     await fireEvent.press(screen.getByTestId("too-young-delete"));
-    await fireEvent.changeText(screen.getByTestId("too-young-password"), "secret pass");
-    await fireEvent.press(screen.getByTestId("too-young-confirm"));
+    await fireEvent.changeText(screen.getByTestId("deletion-password"), "secret pass");
+    await fireEvent.press(screen.getByTestId("deletion-confirm"));
     await waitFor(() => expect(screen.getByTestId("deletion-scheduled")).toBeTruthy());
     expect(calls).toEqual(["delete secret pass"]);
   });

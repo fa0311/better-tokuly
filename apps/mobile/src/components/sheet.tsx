@@ -18,6 +18,7 @@ import { create } from "zustand";
 import { discardsUnsent } from "#/components/confirm";
 import { useKeyboardFrame, useKeyboardStaysAway } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
+import { InTallSheet } from "#/components/reveal";
 import { SheetSearches, SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
 import { WindowToaster } from "#/components/toast";
@@ -294,7 +295,7 @@ const SheetBody = forwardRef<
                     className="-mx-2"
                     style={{ height: Math.round(height * share), flexShrink: 1 }}
                   >
-                    {children}
+                    <InTallSheet value={true}>{children}</InTallSheet>
                   </View>
                 )}
               </SheetSearches.Provider>

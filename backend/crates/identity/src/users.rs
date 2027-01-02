@@ -130,6 +130,7 @@ impl UserRow {
             school_name: self.school_name.clone(),
             terms_agreed_version: self.terms_agreed_version.max(0) as u32,
             terms_agreed_at: opt_ts(self.terms_agreed_at),
+            server_time: ts(Utc::now()),
             ..Default::default()
         }
     }

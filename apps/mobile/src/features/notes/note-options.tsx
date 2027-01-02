@@ -7,6 +7,7 @@ import {
   audienceOption,
   isOpenAudience,
   type NotePlace,
+  namesItsCircle,
   noteAudience,
   notesKeys,
   picturesOfDraft,
@@ -131,8 +132,9 @@ export function useNoteOptions({
     setScheduleAt: touching(setScheduleAt),
     map,
     idempotencyKey,
-    /** What was set is whole: a poll has its choices, the time is one the server takes. */
+    /** What was set is whole: a circle is named, a poll has its choices, the time is one the server takes. */
     ready:
+      (inChannel || namesItsCircle(chosen)) &&
       (!poll || checkPoll(poll, NOTE_POLL).ready) &&
       (scheduleAt === undefined || canSchedule(scheduleAt)),
     /** Kept on the device with the words of a note not sent. */

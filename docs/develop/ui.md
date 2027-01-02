@@ -839,6 +839,8 @@ nobody can see is not worth work.
   top too, new notes wait behind the word, and a note of one's own written on another device does not. What waits goes on
   waiting when one posts meanwhile. Posting leads to the top; what comes there by itself moves nothing for who reads
   further down. A talk has a way of its own.
+- A page the server drew stays where the person has scrolled it as its code arrives (`lib/scroll-places.ts`): they read
+  and press it before that.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
@@ -874,6 +876,8 @@ nobody can see is not worth work.
   `@tokuly/core/actions`), which rejects or resolves with `REFUSED` when refused; `onConfirm` is for a yes that opens or
   asks something next and for a form, which is busy by itself. `tools/ci/sent-questions.mjs` fails on a question that is
   not told what became of its yes; one that has to be otherwise says why above it (`Sends by itself: …`).
+- **On the web a sheet that leaves takes no press**: from the moment it closes, a press is for what it uncovers, so nothing
+  slides in between a finger's going down and its coming up (`Sheet` of `components/ui/sheet.tsx`).
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 - **Photos and films fill the screen in one viewer per client**: `MediaViewer` of `features/media`, in the app and on the
   web, whatever they are part of (a message, a note, a comment, a post, a moment, a drop). A place that shows them
@@ -996,7 +1000,9 @@ of the keyboard only in the window that has it, and a sheet or a full-screen mod
 app's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
 `footer`, which does not. A list in a sheet has its height from the sheet (`height`, a share of the window), never
-from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. The
+from a `style` of its own: the `Sheet` takes from it what the keyboard needs, and the list scrolls in the rest. So has
+a form over a list of unknown length (the collections a thing is put in): its title stands still when the list comes,
+and its `footer` is at the sheet's foot. The
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret): the kit's `ScrollView` and lists do it, in a form or not. Under it there is room for what is said about it and the button that sends it, the
 tall one too, or for the next field, its box whole (`ROOM_UNDER`): a field that is in view without that room is moved up as well. On a page, a list

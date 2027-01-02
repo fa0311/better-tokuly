@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   type AudienceKey,
   type AudienceOffer,
@@ -5,7 +6,7 @@ import {
   offeredAudiences,
 } from "@tokuly/core/audience";
 import { AUDIENCE_ICON_SHAPES } from "@tokuly/core/audience/icons";
-import { circleChoice, circleLabel, isCloseFriends } from "@tokuly/core/friends";
+import { circleChoice, circleLabel, customCirclesQuery } from "@tokuly/core/friends";
 import { drawn } from "@tokuly/core/icons";
 import { Check, createLucideIcon, Lock } from "lucide-react-native";
 import { type ReactNode, useEffect } from "react";
@@ -14,7 +15,7 @@ import { Pressable, Text, View } from "react-native";
 import { SelectField } from "#/components/form-rows";
 import { NotRead } from "#/components/page";
 import { RowBlock } from "#/components/row";
-import { useCircles } from "#/features/friends/circles";
+import { circleClient } from "#/features/friends/circles";
 import { useAccountLocked } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 
@@ -156,8 +157,8 @@ function CircleField({
   testID: string;
 }) {
   const { t } = useTranslation("audience");
-  const circles = useCircles();
-  const lists = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
+  const circles = useQuery(customCirclesQuery(circleClient));
+  const lists = circles.data ?? [];
   const { autoPick, selected, missing } = circleChoice(
     value,
     circles.isSuccess ? lists.map((circle) => circle.id) : undefined,

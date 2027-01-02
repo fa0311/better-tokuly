@@ -6,6 +6,7 @@ import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identi
 import { answerLimitMs, within } from "./limits.js";
 import { outliving, type WaitingWrite, WaitingWrites } from "./outlive.js";
 import { ServerReach } from "./reach.js";
+import { timeOfAnswer, timeOfRefusal } from "./server-time.js";
 import {
   type BrowserSession,
   type OwedSignOut,
@@ -34,6 +35,11 @@ export interface ApiOptions {
   language?: () => string;
   /** Shared by the `Api`s of one server (an app with several accounts); its own by default. */
   versionGate?: VersionGate;
+  /**
+   * Is told what time it is on the server, in milliseconds, by every answer and refusal that says so, before whoever
+   * asked has it: what is left until a time it holds is then counted by the server's clock.
+   */
+  onServerTime?: (serverMs: number) => void;
 }
 
 /** The longest the server is waited for when it is asked whether it is there. */
@@ -102,17 +108,21 @@ export function createApi(options: ApiOptions): Api {
     const begun = reach.begin();
     // Asked without a session: the probe itself, or a refresh.
     const probing = !request.header.has("authorization") && request.service === AuthService;
+    const clock = (serverMs: number | undefined) => {
+      if (serverMs !== undefined) options.onServerTime?.(serverMs);
+    };
     const notice = (error: unknown) => {
       versionGate.notice(error);
+      clock(timeOfRefusal(error));
       if (isNoAnswer(error)) reach.missed(begun, probing);
       else if (!request.signal.aborted) reach.answered();
     };
     try {
       const response = await next(request);
       reach.answered();
-      return response.stream
-        ? { ...response, message: noticing(response.message, notice) }
-        : response;
+      if (response.stream) return { ...response, message: noticing(response.message, notice) };
+      clock(timeOfAnswer(response.message));
+      return response;
     } catch (error) {
       notice(error);
       throw error;
