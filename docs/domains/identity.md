@@ -418,7 +418,9 @@ each of them asks `Identity::caller_or_suspended` whom the call is about. Client
 The deletion goes by everybody's rules: the password where the account has one, the same grace period, and the erasure on
 its date, suspended or not. A suspension that is lifted meanwhile leaves the date as it is. The refused sign-in
 (`AccountSuspended`) carries what the page needs for it: the handle, whether there is a password, and the date where the
-deletion was asked for.
+deletion was asked for. Every answer that says the date (`Me`, `AccountSuspended`, `RequestAccountDeletionResponse`) says
+in `server_time` when it was given: the days that are left are counted from that, not by the device's clock
+(`onServerTime` of `createApi`, `deletionDaysLeft` of `@tokuly/core/settings`).
 
 Consumed:
 

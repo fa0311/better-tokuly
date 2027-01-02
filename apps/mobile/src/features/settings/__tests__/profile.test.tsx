@@ -118,6 +118,8 @@ describe("profile settings", () => {
     await act(() => jest.advanceTimersByTimeAsync(400));
     expect(main.statuses).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("status-emoji"), "🍎🍊🍇");
+    // A sheet lets what was typed stand until the next task.
+    await act(() => jest.advanceTimersByTimeAsync(1));
     expect(screen.getByTestId("status-emoji")).toHaveProp("value", "🍊🍇");
     await fireEvent.changeText(screen.getByTestId("status-text"), "ねむい");
     await keyIn("status-text");

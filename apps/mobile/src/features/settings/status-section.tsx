@@ -153,20 +153,13 @@ function StatusSheet({
         >
           <Heading>{t("profile.status.dialogTitle")}</Heading>
           <FieldRow className="flex-row gap-2">
-            <form.AppField
-              name="emoji"
-              listeners={{
-                onChange: ({ value, fieldApi }) => {
-                  const kept = lastTwoEmoji(value);
-                  if (kept !== value) fieldApi.setValue(kept);
-                },
-              }}
-            >
+            <form.AppField name="emoji">
               {(field) => (
                 <View className="w-16">
                   <field.TextField
                     testID="status-emoji"
                     next="text"
+                    input={lastTwoEmoji}
                     label={t("profile.status.emoji")}
                     labelHidden
                     placeholder="🙂"
