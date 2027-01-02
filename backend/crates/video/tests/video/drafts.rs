@@ -10,6 +10,10 @@ fn file_of(video: &Video) -> Uuid {
     id(&video.studio.as_option().unwrap().asset_id)
 }
 
+/// Held by a test that runs a migration's file, from before it lays its rows out: the file takes every draft of the
+/// database, which the tests of this module share.
+static MIGRATING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Who `asset` is shown to by the video: `true` for everyone.
 async fn open(ctx: &Ctx, asset: Uuid) -> bool {
     sqlx::query_scalar("SELECT open FROM media_asset_holders WHERE asset_id = $1 AND holder LIKE 'video:%'")
@@ -170,6 +174,7 @@ async fn a_scheduled_video_passed_the_gate_when_it_was_scheduled() {
 /// Migration 0811, on a draft as it was before: shown to everyone.
 #[tokio::test]
 async fn drafts_from_before_leave_the_addresses_everyone_had() {
+    let _turn = MIGRATING.lock().await;
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
     let channel = ctx.channel(&alice, "ch").await;
@@ -196,6 +201,7 @@ async fn drafts_from_before_leave_the_addresses_everyone_had() {
 /// gone does not, and every upload is still held.
 #[tokio::test]
 async fn drafts_of_every_kind_are_carried_over() {
+    let _turn = MIGRATING.lock().await;
     let ctx = start().await;
     let db = &ctx.app.core.db;
     let alice = ctx.app.user("alice").await;
