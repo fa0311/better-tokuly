@@ -15,6 +15,8 @@ ORIGIN="${1:-http://localhost}"
 MAILPIT_URL="${MAILPIT_URL:-http://localhost:8025}"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
+# What a check looks for is read whole before `grep -q` looks: it leaves at the first match, and whatever still
+# writes to it then ends with an error, which `pipefail` makes the check's answer.
 step() { printf '\n== %s\n' "$*"; }
 # shellcheck source=tools/ci/api.sh
 . "$(dirname "$0")/api.sh"
@@ -70,7 +72,8 @@ case "$image_url" in "$ORIGIN"/media/*) ;; *) fail "the processed image is not s
 curl -fsS -o "$WORK/processed" "$image_url" || fail "the processed image could not be fetched: $image_url"
 [ -s "$WORK/processed" ] || fail "the processed image is empty"
 # The desktop studio plays clips from here, and its page has an origin of its own.
-curl -fsS -o /dev/null -D - -H 'Origin: tauri://localhost' "$image_url" | tr -d '\r' | grep -qix 'access-control-allow-origin: \*' ||
+headers="$(curl -fsS -o /dev/null -D - -H 'Origin: tauri://localhost' "$image_url" | tr -d '\r')" || fail "the processed image could not be fetched from a page of another origin: $image_url"
+grep -qix 'access-control-allow-origin: \*' <<<"$headers" ||
   fail "$ORIGIN/media lets no page of another origin read its files (the desktop studio could play no clip)"
 # A file that is gone is 404, whatever the store itself answers (infra/caddy/Caddyfile).
 missing="$(curl -sS -o /dev/null -w '%{http_code}' "${image_url%/*}/not-there")"
@@ -128,24 +131,26 @@ if curl -sS -o /dev/null --max-time 3 "$control/v3/paths/list" 2>/dev/null; then
   fail "a media server's control API is reachable from outside, at $control. Where that is another stack's (a development machine's shared servers), set LIVE_CONTROL_URL to this one's address as seen from outside"
 fi
 # Run next to the stack itself (CI), look inside as well.
-if docker compose ps --status running worker 2>/dev/null | grep -q worker; then
+running="$(docker compose ps --status running --services 2>/dev/null || true)"
+if grep -qx worker <<<"$running"; then
   # The worker deletes what the media server records, so both must own the volume.
   docker compose exec -T worker sh -c 'touch /recordings/.smoke && rm /recordings/.smoke' || fail "the worker cannot write to the recordings volume"
   # The API serves them to viewers who rewind, and changes nothing in them.
   docker compose exec -T api sh -c 'ls /recordings >/dev/null && ! touch /recordings/.smoke 2>/dev/null' || fail "the API cannot read the recordings volume, or can write to it"
   # `media` cuts clips and archives from them, and works on videos in the scratch space.
-  if docker compose ps --status running media 2>/dev/null | grep -q media; then
+  if grep -qx media <<<"$running"; then
     docker compose exec -T media sh -c 'touch /recordings/.smoke /scratch/.smoke && rm /recordings/.smoke /scratch/.smoke' || fail "the media container cannot write to the recordings or the scratch volume"
   fi
   # The API asks `models` for cut-outs and rankings, and `models` keeps its weights in a volume.
-  if docker compose ps --status running models 2>/dev/null | grep -q models; then
+  if grep -qx models <<<"$running"; then
     docker compose exec -T api tokuly healthcheck http://models:8084/healthz || fail "the API does not reach the models container"
     docker compose exec -T models sh -c 'touch /var/lib/tokuly/models/.smoke && rm /var/lib/tokuly/models/.smoke' || fail "the models container cannot write to its volume"
   fi
   # The worker reads the control API every few seconds. Each call is let in by the hook, so a
   # quiet log means both secrets are in place: the media server's for the hook, the worker's for the API.
   sleep 10
-  if docker compose logs --no-color --since 10s worker | grep -q 'the media server cannot be reached'; then
+  log="$(docker compose logs --no-color --since 10s worker)" || fail "the worker's log could not be read"
+  if grep -q 'the media server cannot be reached' <<<"$log"; then
     docker compose logs --no-color --tail 20 mediamtx; fail "the worker cannot use the media server's control API"
   fi
 else
