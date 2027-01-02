@@ -12,6 +12,7 @@ import { pushes } from "./races";
 import {
   type Account,
   createAccount,
+  dismissDevServerOverlay,
   expect,
   FIRST_LOAD,
   RpcError,
@@ -52,6 +53,8 @@ async function openThread(
   await expect(page.getByRole("heading", { name: title })).toBeVisible(FIRST_LOAD);
 }
 
+test.beforeEach(async ({ page }) => dismissDevServerOverlay(page));
+
 /** A second person's browser, signed in, at the size of the running project. */
 async function browserOf(browser: Browser, testInfo: TestInfo, account: Account): Promise<Page> {
   const context = await browser.newContext({
@@ -62,6 +65,7 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
     hasTouch: testInfo.project.use.hasTouch,
   });
   const page = await context.newPage();
+  await dismissDevServerOverlay(page);
   await signInAs(page, account);
   return page;
 }
@@ -240,6 +244,7 @@ test("an invite link shows the community to a visitor without an account and bri
     viewport: testInfo.project.use.viewport,
   });
   const visitor = await context.newPage();
+  await dismissDevServerOverlay(visitor);
   await visitor.goto(`/join/${code}`);
   await expect(visitor.getByRole("heading", { name: community.name })).toBeVisible();
   await expect(visitor.getByText("招待のみ")).toBeVisible();
