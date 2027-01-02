@@ -701,6 +701,106 @@ async fn rows_waiting_when_the_partitions_come_keep_their_order() {
     assert_eq!(unnumbered, 0);
 }
 
+/// How many rows of `outbox` the numbering of `events` events reads.
+async fn read_by_the_numbering(tx: &mut sqlx::PgConnection, events: i32) -> i64 {
+    // What this transaction has read so far, by an index or at its place.
+    const READ: &str = "SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_xact_user_tables
+                        WHERE relid = 'outbox'::regclass";
+    sqlx::query("SET CONSTRAINTS ALL DEFERRED").execute(&mut *tx).await.unwrap();
+    sqlx::query(
+        "INSERT INTO outbox (topic, key, data)
+         SELECT 'numbertest.thing.changed', gen_random_uuid(), jsonb_build_object('n', n) FROM generate_series(1, $1) n",
+    )
+    .bind(events)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let before: i64 = sqlx::query_scalar(READ).fetch_one(&mut *tx).await.unwrap();
+    stop_in_the_commit(tx).await;
+    let after: i64 = sqlx::query_scalar(READ).fetch_one(&mut *tx).await.unwrap();
+    let numbers: Vec<i32> = sqlx::query_scalar(
+        "WITH gone AS (DELETE FROM outbox WHERE topic = 'numbertest.thing.changed' AND tx IS NULL RETURNING *)
+         SELECT (data->>'n')::integer FROM gone ORDER BY seq",
+    )
+    .fetch_all(tx)
+    .await
+    .unwrap();
+    assert_eq!(numbers, (1..=events).collect::<Vec<_>>(), "all numbered, in the order of the inserts");
+    after - before
+}
+
+/// An outbox that was empty when it was analysed is planned for as if it had
+/// one row, whatever waits in it since. A commit reads its own events all the
+/// same: it holds up every other commit of its partitions while it does.
+#[tokio::test]
+async fn a_commit_reads_its_own_events_and_not_what_waits() {
+    const WAITING: i64 = 20_000;
+    let app = TestApp::start(&["0001"], |_, _, router| router).await;
+    // A table of its own, with statistics of its own, that goes with the transaction.
+    let mut tx = app.core.db.begin().await.unwrap();
+    sqlx::raw_sql(
+        "CREATE SCHEMA before; SET LOCAL search_path = before, public;
+         CREATE TABLE outbox (id uuid PRIMARY KEY DEFAULT uuidv7(), topic text NOT NULL, actor_id uuid,
+                              data jsonb NOT NULL, occurred_at timestamptz NOT NULL DEFAULT now());
+         CREATE FUNCTION outbox_notify() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+         CREATE TRIGGER outbox_notify AFTER INSERT ON outbox FOR EACH STATEMENT EXECUTE FUNCTION outbox_notify();",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for migration in [
+        include_str!("../../../../migrations/0002_core_outbox_order.sql"),
+        include_str!("../../../../migrations/0004_core_outbox_commit_order.sql"),
+        include_str!("../../../../migrations/0006_core_outbox_partitions.sql"),
+    ] {
+        sqlx::raw_sql(migration).execute(&mut *tx).await.unwrap();
+    }
+    // Analysed while empty, with the pages of what was in it; then events come to wait.
+    sqlx::raw_sql(
+        "ALTER TABLE outbox DISABLE TRIGGER outbox_order;
+         INSERT INTO outbox (topic, data) SELECT 'waiting.thing.changed', '{}' FROM generate_series(1, 4000);
+         DELETE FROM outbox;
+         ANALYZE outbox;",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let (rows, pages): (f32, i32) =
+        sqlx::query_as("SELECT reltuples, relpages FROM pg_class WHERE oid = 'outbox'::regclass")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(rows == 0.0 && pages > 0, "{rows} rows in {pages} pages");
+    sqlx::query(
+        "INSERT INTO outbox (topic, key, data, tx)
+         SELECT 'waiting.thing.changed', gen_random_uuid(), '{}', NULL FROM generate_series(1, $1)",
+    )
+    .bind(WAITING)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("ALTER TABLE outbox ENABLE TRIGGER outbox_order").execute(&mut *tx).await.unwrap();
+
+    // The function of 0006, which the test must be able to tell from the cure.
+    let read = read_by_the_numbering(&mut tx, 10).await;
+    assert!(read > WAITING, "this is no longer the state in which a commit read everything: {read} rows");
+
+    // The function this database has now, on the same table.
+    sqlx::raw_sql(
+        "DROP TRIGGER outbox_order ON outbox;
+         CREATE CONSTRAINT TRIGGER outbox_order AFTER INSERT ON outbox
+             DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.outbox_order();",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    // Each event is read to find its partition, its place and its turn, and when it is written.
+    for events in [1, 10, 500] {
+        let read = read_by_the_numbering(&mut tx, events).await;
+        assert!(read <= 5 * i64::from(events), "{events} events read {read} rows beside {WAITING} that wait");
+    }
+}
+
 /// A notification for each follower of one stream: one after the other they
 /// would hold up everything else in the partition.
 #[tokio::test]
