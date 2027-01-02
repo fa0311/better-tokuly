@@ -35,6 +35,8 @@ async fn a_deleted_account_leaves_nothing_behind() {
         .on_account_event(&event("identity.user.deleted", serde_json::json!({ "user_id": alice.id })))
         .await
         .unwrap();
+    // What her application was allowed has ended; the rows are the job's to take away.
+    crate::mini_apps::clear(&ctx, &alices_app.id).await;
 
     let left: Vec<i64> = sqlx::query_scalar(
         "SELECT count(*) FROM dev_tokens WHERE user_id = $1 OR created_by = $1

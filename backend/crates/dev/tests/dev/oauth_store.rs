@@ -392,12 +392,22 @@ async fn allow(db: &sqlx::PgPool, store: &OAuthStore, client_id: &str, subject: 
 async fn clear(db: &sqlx::PgPool, store: &OAuthStore, client_id: &str) -> Result<(), oauth_as::store::StorageError> {
     loop {
         let mut tx = db.begin().await.unwrap();
-        let found = store.clear_ended(&mut tx, client_id, 3, None).await?;
+        let more = store.clear_ended(&mut tx, client_id, 3, None).await?;
         tx.commit().await.unwrap();
-        if found == 0 {
+        if !more {
             return Ok(());
         }
     }
+}
+
+/// The barriers of `scope` there are for `client_id`.
+async fn barriers(db: &sqlx::PgPool, client_id: &str, scope: &str) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM dev_oauth_revocation_barriers WHERE client_id = $1 AND scope = $2")
+        .bind(client_id)
+        .bind(scope)
+        .fetch_one(db)
+        .await
+        .unwrap()
 }
 
 /// The barrier is what ends the consents: swept while there are any, they would stand again.
@@ -445,8 +455,67 @@ async fn a_barrier_for_everyone_is_kept_until_what_it_ended_is_taken_away() {
         .unwrap();
     assert_eq!((rows, standing().await), (1, 1));
     store.sweep_expired(SystemTime::now()).await.unwrap();
-    assert_eq!(store.ended_until(&client, ConsentKind::MiniApp).await.unwrap(), 0, "swept");
+    assert_eq!(barriers(db, &client, "everyone").await, 0, "swept");
     assert_eq!(standing().await, 1);
+}
+
+/// Who was no adult on the day a mini app became one for adults only is asked again, whatever day it is by the time
+/// somebody looks; the barrier goes once all of them are gone, and not before.
+#[tokio::test]
+async fn a_barrier_for_minors_goes_by_the_day_it_was_made() {
+    let Ctx { app, .. } = start().await;
+    let (db, client) = (&app.core.db, uuid::Uuid::now_v7().to_string());
+    let screen = OAuthStore::new(db.clone(), app.core.keys.clone(), app.core.api_tokens.clone());
+    let store = screen.of(ConsentKind::MiniApp);
+    let (adult, turned, unsaid, owner) = (
+        app.user_aged("adult", Some(30)).await,
+        app.user_aged("turned", Some(18)).await,
+        app.user_aged("unsaid", None).await,
+        app.user_aged("owner", None).await,
+    );
+    // 18 today, and not yet when the mini app was marked two days ago.
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '18 years' WHERE id = $1")
+        .bind(turned.id)
+        .execute(db)
+        .await
+        .unwrap();
+    let people = [&adult, &turned, &unsaid, &owner].map(|person| person.id.to_string());
+    for person in &people {
+        allow(db, &store, &client, person, "chat:read").await;
+    }
+    let days = |days: u64| Duration::from_secs(days * 86_400);
+    sqlx::query("UPDATE dev_oauth_consents SET granted_at_ns = granted_at_ns - 259200000000000 WHERE client_id = $1")
+        .bind(&client)
+        .execute(db)
+        .await
+        .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    let then = RevocationWindow { recorded_at: SystemTime::now() - days(2), until: SystemTime::now() - days(1) };
+    assert!(store.end_for_minors(&mut tx, &client, &people[3], then).await.unwrap());
+    assert!(!screen.end_for_minors(&mut tx, &client, &people[3], then).await.unwrap(), "nothing of this kind");
+    tx.commit().await.unwrap();
+    let standing = async || {
+        let client = ClientId::new(client.as_str());
+        let mut standing = Vec::new();
+        for person in &people {
+            standing.push(store.find_consent(&client, person).await.unwrap().is_some());
+        }
+        standing
+    };
+    assert_eq!(standing().await, [true, false, false, true]);
+    allow(db, &store, &client, &people[1], "chat:read").await;
+    store.sweep_expired(SystemTime::now()).await.unwrap();
+    assert_eq!(barriers(db, &client, "minors").await, 1, "its time is over, and it holds");
+    assert_eq!(standing().await, [true, true, false, true], "asked again, and allowed since");
+    clear(db, &store, &client).await.unwrap();
+    assert_eq!(barriers(db, &client, "minors").await, 0);
+    assert_eq!(standing().await, [true, true, false, true]);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_oauth_consents WHERE client_id = $1")
+        .bind(&client)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(rows, 3);
 }
 
 /// A redemption that was under way when a mini app's consent ended or lost a
@@ -526,7 +595,10 @@ async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
             let (store, db) = (store.clone(), app.core.db.clone());
             running.spawn(async move {
                 if n == 0 {
-                    return store.remove_client(&ending[0], window(), None).await.map(|_| ());
+                    let mut tx = db.begin().await.unwrap();
+                    store.end_client(&mut tx, &ending[0], window()).await?;
+                    tx.commit().await.unwrap();
+                    return clear(&db, &store, &ending[0]).await;
                 }
                 let mut tx = db.begin().await.unwrap();
                 for client in &ending {

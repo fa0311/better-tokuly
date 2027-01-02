@@ -7,9 +7,9 @@
 //! ([`ConsentKind`]). Its scopes are the manifest's, and it holds for the
 //! origin the copy was served from. Every token and code says which consent
 //! it came from, so whatever ends one ends exactly what was issued from it,
-//! in the same transaction. What ends for everybody (the mini app is taken
-//! down, deleted or moved to another address) ends by one row, and the rest is
-//! taken away afterwards ([`ClearMiniApp`]).
+//! in the same transaction. What ends for many at once (the mini app is taken
+//! down, deleted, moved to another address or for adults only from now on)
+//! ends by one row, and the rest is taken away afterwards ([`ClearMiniApp`]).
 //!
 //! The code is the authorization server's own (`oauth-as`): it is bound to
 //! the application, the PKCE challenge and the session that asked, and is
@@ -105,26 +105,12 @@ pub(crate) enum Authorized {
     ToAllow(Vec<ScopeInfo>),
 }
 
-/// What a change of a mini app ended. Hand it to [`Dev::forget_ended`] once the change has committed.
-#[derive(Debug, Default)]
-pub(crate) struct Ended {
-    /// The keyed hashes of the access tokens that went one by one.
-    pub tokens: Vec<String>,
-    /// The mini apps, and the kind of consents, that ended for everybody.
-    pub for_everyone: Vec<(Uuid, ConsentKind)>,
-}
-
-impl Ended {
-    pub(crate) fn add(&mut self, other: Ended) {
-        self.tokens.extend(other.tokens);
-        self.for_everyone.extend(other.for_everyone);
-    }
-}
-
-/// Takes away what has ended for everybody who allowed a mini app, and who
-/// opened one that is deleted, a page a run. None of it counts any more by then
-/// ([`Dev::end_mini_app`]): only the rows are left, and what other domains
-/// handed out to those consents, which asks whether they stand when it is used.
+/// Takes away, a page a run, what has ended for many at once: what people
+/// allowed a mini app or a deleted application, who opened a mini app that is
+/// deleted, and where the webhooks of a deleted application went. None of it
+/// counts any more by then ([`Dev::end_mini_app`], [`Dev::end_for_minors`],
+/// [`Dev::delete_app`]): only the rows are left, and what other domains handed
+/// out to those consents, which asks whether they stand when it is used.
 pub struct ClearMiniApp;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -297,34 +283,36 @@ impl Dev {
     /// Ends, on the caller's transaction, what anybody allowed the mini app of
     /// `app_id` in consents of `kinds`, and what was issued from it. From its
     /// commit on none of it stands, however many people that is; the job
-    /// `dev.clear_mini_app` takes it away. `by`: who ends it (`AccessEnd::by`).
+    /// `dev.clear_mini_app` takes it away. Call [`Dev::forget_app`] after
+    /// it. `by`: who ends it (`AccessEnd::by`).
     pub(crate) async fn end_mini_app(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         app_id: Uuid,
         kinds: &[ConsentKind],
         by: Option<Uuid>,
-    ) -> AppResult<Ended> {
-        let mut ended = Ended::default();
+    ) -> AppResult<()> {
+        let mut ended = false;
         for kind in kinds {
             let store = self.oauth_store().of(*kind);
-            if store.end_for_everyone(tx, &app_id.to_string(), self.revocation_window()).await.map_err(storage)? {
-                ended.for_everyone.push((app_id, *kind));
-            }
+            ended |=
+                store.end_for_everyone(tx, &app_id.to_string(), self.revocation_window()).await.map_err(storage)?;
         }
-        if !ended.for_everyone.is_empty() {
+        if ended {
             queue_clearing(tx, app_id, by).await?;
         }
-        Ok(ended)
+        Ok(())
     }
 
     /// The approved copy of the mini app of `app` is for adults only from now
-    /// on: what others allowed it ends, on the caller's transaction.
-    pub(crate) async fn end_for_minors(&self, tx: &mut PgConnection, app: &AppRow) -> AppResult<Ended> {
+    /// on: what others allowed it ends, as [`Self::end_mini_app`] ends it for everybody.
+    pub(crate) async fn end_for_minors(&self, tx: &mut Transaction<'_, Postgres>, app: &AppRow) -> AppResult<()> {
         let (client_id, owner) = (app.id.to_string(), app.owner_id.to_string());
         let store = self.oauth_store().of(ConsentKind::MiniApp);
-        let removed = store.end_for_minors(tx, &client_id, &owner, self.revocation_window()).await.map_err(storage)?;
-        Ok(Ended { tokens: removed.access_tokens, ..Ended::default() })
+        if store.end_for_minors(tx, &client_id, &owner, self.revocation_window()).await.map_err(storage)? {
+            queue_clearing(tx, app.id, None).await?;
+        }
+        Ok(())
     }
 
     /// The mini app of `app_id` asks for `asked` from now on and is served from
@@ -340,27 +328,26 @@ impl Dev {
         kind: ConsentKind,
         asked: &[String],
         by: Option<Uuid>,
-    ) -> AppResult<Ended> {
+    ) -> AppResult<()> {
         let allowed = scopes::with_implied(asked);
         let carried = token_scopes(&allowed);
         let (client_id, window) = (app_id.to_string(), self.revocation_window());
-        let narrowed = self
-            .oauth_store()
+        self.oauth_store()
             .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, window, by)
             .await
             .map_err(storage)?;
-        Ok(Ended { tokens: narrowed.access_tokens, ..Ended::default() })
+        Ok(())
     }
 
     /// The body of the job `dev.clear_mini_app`: takes away a page of what has
-    /// ended for everybody, or of who opened a mini app that is deleted, and
+    /// ended for many at once, or of who opened a mini app that is deleted, and
     /// queues the next. Whether there was any.
     pub async fn clear_mini_app(&self, job: &ClearMiniAppJob) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
         let store = self.oauth_store();
         let mut cleared =
             store.clear_ended(&mut tx, &job.app_id.to_string(), CLEARED_AT_A_TIME, job.by).await.map_err(storage)?;
-        if cleared == 0 {
+        if !cleared {
             // A mini app the application has had since keeps its own.
             let uses = sqlx::query(
                 "DELETE FROM dev_mini_app_uses WHERE app_id = $1 AND user_id IN (
@@ -373,13 +360,23 @@ impl Dev {
             .bind(CLEARED_AT_A_TIME)
             .execute(&mut *tx)
             .await?;
-            cleared = uses.rows_affected() as usize;
+            cleared = uses.rows_affected() > 0;
         }
-        if cleared > 0 {
+        if !cleared {
+            // Where the webhooks of a deleted application went: they are gone by now.
+            sqlx::query(
+                "DELETE FROM dev_webhook_destinations
+                 WHERE app_id = $1 AND NOT EXISTS (SELECT 1 FROM dev_apps WHERE id = $1)",
+            )
+            .bind(job.app_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        if cleared {
             queue_clearing(&mut tx, job.app_id, job.by).await?;
         }
         tx.commit().await?;
-        Ok(cleared > 0)
+        Ok(cleared)
     }
 }
 

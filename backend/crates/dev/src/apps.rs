@@ -19,6 +19,7 @@ use crate::{
     Dev, clean_name, clean_text,
     images::{ImageChange, app_icon_holder},
     lock_limit,
+    mini_app_consents::queue_clearing,
     oauth::{allowed_scopes, storage},
     oauth_store::ConsentKind,
     scopes::{self, with_implied},
@@ -321,35 +322,38 @@ impl Dev {
         by: Option<Uuid>,
     ) -> AppResult<()> {
         let kept = match left {
-            Left::Scopes(scopes) => with_implied(scopes.as_slice()),
-            Left::Nothing | Left::Suspended => Vec::new(),
+            Left::Scopes(scopes) => Some(with_implied(scopes.as_slice())),
+            Left::Nothing | Left::Suspended => None,
         };
         let consents: Vec<Uuid> = sqlx::query_scalar(
             "SELECT listed_id FROM dev_oauth_consents
-             WHERE client_id = $1 AND (kind = $2 OR NOT $3) AND NOT string_to_array(record->>'scope', ' ') <@ $4",
+             WHERE client_id = $1 AND ($3::text[] IS NULL OR (kind = $2 AND NOT string_to_array(record->>'scope', ' ') <@ $3))",
         )
         .bind(app_id.to_string())
         .bind(ConsentKind::Screen.as_str())
-        .bind(matches!(left, Left::Scopes(_)))
         .bind(kept)
         .fetch_all(&mut *tx)
         .await?;
         self.core.api_tokens.end_access(tx, &AccessEnd { ids: &consents, left, by }).await
     }
 
-    /// Removes an application with everything issued under it.
+    /// Removes an application. From the commit on nothing stands that anybody
+    /// allowed it or that was issued to it, however many people that is; the
+    /// job `dev.clear_mini_app` takes it away.
     pub(crate) async fn delete_app(&self, app: &AppRow) -> AppResult<()> {
-        // Its tokens and codes, with a barrier against any issuance in flight.
-        self.revoke_app_grants(app.id, app.owner_id).await?;
         let mut tx = self.core.db.begin().await?;
         if let Ok(images) = self.images() {
             images.release(&mut tx, &app_icon_holder(app.id)).await?;
         }
         self.release_mini_app_icons(&mut tx, app.id).await?;
-        // Authorizations, tokens and the mini app go with the row.
+        // Its mini app goes with the row.
         sqlx::query("DELETE FROM dev_apps WHERE id = $1").bind(app.id).execute(&mut *tx).await?;
+        // With a barrier against any issuance in flight.
+        self.oauth_store().end_client(&mut tx, &app.id.to_string(), self.revocation_window()).await.map_err(storage)?;
+        queue_clearing(&mut tx, app.id, Some(app.owner_id)).await?;
         outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_APP, app.id).await?;
         tx.commit().await?;
+        self.forget_app(app.id).await;
         Ok(())
     }
 }
@@ -418,7 +422,7 @@ impl AppService for Dev {
             self.core.cache.rate_limit(limits::DEV_APP_UPDATE, owner, 60, Duration::from_secs(3600)).await?;
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
             let mut tx = self.core.db.begin().await?;
-            sqlx::query("UPDATE dev_apps SET name = $2, description = $3, homepage_url = $4, privacy_policy_url = $5, redirect_uris = $6, scopes = $7, device_flow = $8 WHERE id = $1")
+            let asked: Vec<String> = sqlx::query_scalar("UPDATE dev_apps SET name = $2, description = $3, homepage_url = $4, privacy_policy_url = $5, redirect_uris = $6, scopes = $7, device_flow = $8 WHERE id = $1 RETURNING old.scopes")
                 .bind(app.id)
                 .bind(&fields.name)
                 .bind(&fields.description)
@@ -427,15 +431,17 @@ impl AppService for Dev {
                 .bind(&fields.redirect_uris)
                 .bind(fields.scopes.as_slice())
                 .bind(req.device_flow)
-                .execute(&mut *tx)
+                .fetch_one(&mut *tx)
                 .await?;
-            self.end_access_of_app(&mut tx, app.id, Left::Scopes(&fields.scopes), Some(owner)).await?;
+            if scopes::asks_for_less(&asked, fields.scopes.as_slice()) {
+                self.end_access_of_app(&mut tx, app.id, Left::Scopes(&fields.scopes), Some(owner)).await?;
+            }
             if let Some(icon) = icon.apply(self, &mut tx, &app_icon_holder(app.id)).await? {
                 sqlx::query("UPDATE dev_apps SET icon = $2 WHERE id = $1").bind(app.id).bind(icon).execute(&mut *tx).await?;
             }
             tx.commit().await?;
             // They hold what it asks for from now on.
-            self.forget_app_tokens(app.id).await?;
+            self.forget_app(app.id).await;
             let app = self.owned_app(app.id, owner).await?;
             ok(UpdateAppResponse { app: app.to_proto(self.users_of(app.id).await?).into(), ..Default::default() })
         })

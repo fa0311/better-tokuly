@@ -162,6 +162,7 @@ async fn whatever_ends_an_access_passes_the_one_place() {
         let (alice, owner) = (w.ctx.app.user("alice").await, w.ctx.app.user("owner").await);
         let app = create_app(&w.ctx, &owner, SCOPES, CONFIDENTIAL).await;
         let id = id_of(&w, &obtain_tokens(&w.ctx, &alice, &app, &scope).await.0).await;
+        let app_id = app.id.clone();
         let (rest, by) = match how {
             "withdrawn" => {
                 let request = RevokeAuthorizedAppRequest { app_id: app.id, ..Default::default() };
@@ -202,6 +203,9 @@ async fn whatever_ends_an_access_passes_the_one_place() {
                 let request = DeleteAppRequest { app_id: app.id, ..Default::default() };
                 let _: DeleteAppResponse =
                     w.ctx.app.call(&format!("{APP_SERVICE}/DeleteApp"), Some(&owner), &request).await.unwrap();
+                // For everybody at once: the access is over already, and the job tells of each.
+                assert!(!noted.0.lock().iter().any(|(ended, ..)| *ended == id));
+                clear(&w.ctx, &app_id).await;
                 (Rest::Nothing, Some(owner.id))
             }
         };
@@ -257,8 +261,8 @@ async fn whatever_ends_an_access_passes_the_one_place() {
                 (Rest::Nothing, None)
             }
         };
-        // For everybody at once: the access is over already, and the job tells of each.
-        if matches!(how, "moved" | "taken down" | "deleted") {
+        // For many at once: the access is over already, and the job tells of each.
+        if matches!(how, "moved" | "taken down" | "for adults only" | "deleted") {
             assert!(!noted.0.lock().iter().any(|(ended, ..)| *ended == id), "{how}");
             clear(&w.ctx, &app_id).await;
         }

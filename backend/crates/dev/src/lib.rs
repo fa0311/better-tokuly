@@ -243,7 +243,8 @@ impl Dev {
             .execute(&self.core.db)
             .await?;
         ensure!(done.rows_affected() == 1, not_found, "APP_NOT_FOUND", "application not found");
-        self.forget_app_tokens(app_id).await
+        self.forget_app(app_id).await;
+        Ok(())
     }
 
     /// `tokuly sessions revoke-all`, for a leaked secret: every API token

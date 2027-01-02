@@ -684,6 +684,12 @@ pub(crate) fn with_implied(scopes: &[String]) -> Vec<String> {
     scopes.iter().cloned().chain(scopes.iter().filter_map(|scope| included(scope))).collect()
 }
 
+/// Whether somebody who asks for `now` instead of `was` asks for less: only then is there anything to take out of what
+/// people allowed, which is to be looked for among all of them.
+pub(crate) fn asks_for_less(was: &[String], now: &[String]) -> bool {
+    !Scopes::new(with_implied(now)).covers(&Scopes::new(with_implied(was)))
+}
+
 /// The catalogue entry of one scope, as it is shown.
 pub fn find(scope: &str) -> Option<ScopeInfo> {
     entry(scope).map(Scope::info)

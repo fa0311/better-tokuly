@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::{
     common::*,
     mini_app_authorization::{PUBLIC, access, redeem_public, world},
-    mini_apps::{LAUNCH_URL, authorize_it, developer_mode, grant_draft, manifest, redeem, set},
+    mini_apps::{LAUNCH_URL, authorize_it, clear, developer_mode, grant_draft, manifest, redeem, set},
 };
 
 const CONFIDENTIAL: AppClientType = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
@@ -263,6 +263,8 @@ async fn withdrawing_an_application_ends_its_webhooks_and_nothing_is_sent_after(
     // With the application go everybody's.
     let request = DeleteAppRequest { app_id: app.id.clone(), ..Default::default() };
     let _: DeleteAppResponse = ctx.app.call(&format!("{APP_SERVICE}/DeleteApp"), Some(&dana), &request).await.unwrap();
+    assert_eq!(ctx.dev.fan_out(&friend_request(&bob, &alice)).await.unwrap(), 0, "told nothing from the answer on");
+    clear(&ctx, &app.id).await;
     assert_eq!(webhooks_about(&ctx, bob.id).await, 0);
 }
 
