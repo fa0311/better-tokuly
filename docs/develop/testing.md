@@ -170,6 +170,12 @@ button pressed with the mouse has no focus there (`focusOfPress`; `pressFocused`
 It needs a desktop session with the display on: while the display sleeps, each press lands outside the page and a test
 waits at its first click for an element that `<html>` covers. `caffeinate -d` beside the run keeps it on.
 
+**The engine is `TOKULY_E2E_BROWSER`**: `chromium` (Google Chrome, the default), `firefox` or `webkit`, Playwright's
+builds (`pnpm --filter @tokuly/web exec playwright install firefox`). What an engine needs to meet the suite as Chrome
+does, Firefox's made-up camera and its way to a media server on this machine among it, is in `playwright.config.ts`, so
+no run has a configuration of its own. `tools/agent/browser-run.sh <engine>` runs the whole suite in CI's parts one after
+the other, goes on where it was stopped, and ends with the sums and what failed.
+
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job
 `Playwright studio`, beside the web's; its Tauri shell
