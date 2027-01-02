@@ -308,6 +308,12 @@ outlives() { # <name> <log> <command…>
   "${SELF%/*}/../dev/detached" "$@" >"$log" 2>&1 </dev/null 7>&- 8>&- 9>&- &
   echo $!
 }
+# Runs the command `… -gpu <mode>` with the mode `host` where that works. The Mac lends its GPU to a desktop session only:
+# outside of one (over SSH, or after the desktop was logged out) the guest's screen dies in a loop, "EGLContext creation
+# failed", and it never boots. Asked by what becomes the emulator: keepalive, which starts it, may be of a session that
+# has ended when the shell that asks for it is not.
+# shellcheck disable=SC2016
+MAC_GPU='[ "$(launchctl managername 2>/dev/null)" != Aqua ] || set -- "${@:1:$#-1}" host; exec "$@"'
 boot() { # <avd>
   wait_for_room emulator
   [ -d "$A/avd/$1.avd" ] || { echo "no AVD $1: run tools/agent/machine/setup-android.sh" >&2; exit 1; }
@@ -321,9 +327,6 @@ boot() { # <avd>
   # render node of the kernel's `vgem` (WSL has one) has no card behind it, and `host` hangs on it.
   local node=/dev/dri/renderD128 gpu=swiftshader_indirect
   if [ -r "$node" ] && [ -w "$node" ] && [[ $(readlink -f "/sys/class/drm/${node##*/}") != */vgem/* ]]; then gpu=host; fi
-  # The Mac's own GPU, which it lends to a desktop session only: started from outside one (over SSH, or after the
-  # desktop was logged out) the guest's screen dies in a loop, "EGLContext creation failed", and it never boots.
-  [ "$(launchctl managername 2>/dev/null)" = Aqua ] && gpu=host
   gpu=${TOKULY_EMULATOR_GPU:-$gpu}
   # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
   # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL
@@ -343,8 +346,10 @@ boot() { # <avd>
   # It listens on this machine's loopback by itself: the console and adb's port (-port), gRPC, the radio's. The UDP
   # ports it has open on every address now and then are the guest's own questions on their way out (names, QUIC): its
   # network has no setting for their address, and none of them is a service.
-  outlives "$(emulator_name "$N")" "$LOG" emulator -avd "$1" -port "$(emulator_port "$N")" -no-window -no-audio \
-    -no-boot-anim -gpu "$gpu" -camera-front emulated -camera-back emulated -no-snapshot-save >"$PID"
+  local drawn=()
+  [ "$(uname)" != Darwin ] || [ -n "${TOKULY_EMULATOR_GPU:-}" ] || drawn=(bash -c "$MAC_GPU" mac-gpu)
+  outlives "$(emulator_name "$N")" "$LOG" ${drawn[@]+"${drawn[@]}"} emulator -avd "$1" -port "$(emulator_port "$N")" -no-window -no-audio \
+    -no-boot-anim -camera-front emulated -camera-back emulated -no-snapshot-save -gpu "$gpu" >"$PID"
   watch_idle
   booted || exit 1
   reserve_ports

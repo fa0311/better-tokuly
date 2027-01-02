@@ -819,7 +819,17 @@ RUN=$D/run LOGS=$D/logs DETACHED=$here/../../dev/detached
 $(grep 'starter) &' "$here/keepalive.sh")
 wait
 K
-"$here/../../dev/detached" bash "$T/keepalive.sh" >/dev/null 2>&1 & door=$!; made+=("$door"); disown
+# On macOS as one whose desktop session has ended since, by a logout: nothing of the session can be asked there.
+logged_out=()
+if [ "$(uname)" = Darwin ]; then
+  cat >"$T/logged-out.c" <<'C'
+#include <mach/mach.h>
+#include <unistd.h>
+int main(int n, char **a) { task_set_bootstrap_port(mach_task_self(), MACH_PORT_NULL); execvp(a[1], a + 1); return 127; }
+C
+  cc -o "$T/logged-out" "$T/logged-out.c"; logged_out=("$T/logged-out")
+fi
+"$here/../../dev/detached" ${logged_out[@]+"${logged_out[@]}"} bash "$T/keepalive.sh" >/dev/null 2>&1 & door=$!; made+=("$door"); disown
 within 5 test -p "$D/run/start/door"
 cat >"$T/agent.sh" <<A
 . "$here/own-start.sh"; cd "$T/count"
@@ -845,6 +855,11 @@ is "one that ended by itself says its code" "$(within 5 grep -q "(pid $ended) is
 sed -n '/^outlives() {/,/^}/p' "$here/../android.sh" >"$T/outlives.sh"
 runs=$(SELF=$here/../android.sh; . "$here/own-start.sh"; . "$T/outlives.sh"; outlives emulator-9 "$D/logs/emulator-9.log" sleep 301); made+=("$runs")
 is "an emulator is started by keepalive" "$(below "$door" | grep -cx "$runs")" 1
+if [ "$(uname)" = Darwin ]; then
+  eval "$(grep '^MAC_GPU=' "$here/../android.sh")"
+  is "and draws without the GPU where the desktop session has ended" \
+    "$("$T/logged-out" bash -c "$MAC_GPU" mac-gpu echo -avd 'a b' -gpu swiftshader_indirect)" "-avd a b -gpu swiftshader_indirect"
+fi
 # Killed alone, as `--start` ends the one before: what it started runs on and does not hold its lock.
 helpers=$(pgrep -P "$door"); kill -9 "$door" $helpers
 is "a keepalive that ends leaves its lock to the next, also while what it started runs" \
