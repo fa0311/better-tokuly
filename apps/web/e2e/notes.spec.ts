@@ -10,6 +10,7 @@ import {
   atRest,
   befriend,
   createAccount,
+  dismissDevServerOverlay,
   dragDown,
   expect,
   has,
@@ -32,18 +33,6 @@ interface NoteJson {
 }
 
 const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
-
-/**
- * The dev server reports its own hiccups (a proxied connection reset when
- * some other browser closed) as an overlay on every open page, and the
- * overlay swallows the next click. It says nothing about the app: remove it
- * whenever it is in the way.
- */
-async function dismissDevServerOverlay(page: Page): Promise<void> {
-  await page.addLocatorHandler(page.locator("vite-error-overlay"), async (overlay) => {
-    await overlay.evaluate((element) => element.remove());
-  });
-}
 
 test.beforeEach(async ({ page }) => dismissDevServerOverlay(page));
 

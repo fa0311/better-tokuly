@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { type Account, createAccount, expect, rpc, test } from "./support";
+import { type Account, createAccount, dismissDevServerOverlay, expect, rpc, test } from "./support";
 
 // Antennas are filled by a background job: a test waits for it.
 test.describe.configure({ timeout: 90_000 });
@@ -9,11 +9,7 @@ const LISTS = "tokuly.notes.v1.NoteListService";
 
 const word = () => `w${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
 
-test.beforeEach(async ({ page }) => {
-  await page.addLocatorHandler(page.locator("vite-error-overlay"), async (overlay) => {
-    await overlay.evaluate((element) => element.remove());
-  });
-});
+test.beforeEach(async ({ page }) => dismissDevServerOverlay(page));
 
 /** A new account that has agreed to the posting rules. */
 async function poster(request: APIRequestContext, name: string): Promise<Account> {
