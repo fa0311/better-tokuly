@@ -725,6 +725,16 @@ export async function pressUnderToast(control: Locator): Promise<void> {
   await control.click({ force: true });
 }
 
+/**
+ * Presses a control once, where a toast may come over it at any moment and the page's bar may lie on it at first. The
+ * trial brings it clear and waits until it stands still; the press itself is not tried again, since one that met a toast
+ * has been handed on (`pressUnderToast`).
+ */
+export async function pressOnce(control: Locator): Promise<void> {
+  await control.click({ trial: true });
+  await control.click({ force: true });
+}
+
 const HOVERED_TOAST = "[data-sonner-toast]:hover";
 
 /**
@@ -1564,7 +1574,13 @@ export async function make(page: Page, name: string): Promise<void> {
 
 /** Which sign-out is meant: of this account, here. Asked in the settings and on "Your data". */
 export const answerSignOut = (page: Page): Promise<void> =>
-  page.getByRole("dialog").getByRole("button", { name: "ログアウト", exact: true }).click();
+  pressOnce(page.getByRole("dialog").getByRole("button", { name: "ログアウト", exact: true }));
+
+/** Signs this account out here, from the settings. */
+export async function signOut(page: Page): Promise<void> {
+  await pressOnce(page.getByRole("button", { name: "ログアウト", exact: true }).first());
+  await answerSignOut(page);
+}
 
 /** A tap on a notification of the device, as the service worker tells the page of it. */
 export const tapNotification = (page: Page, path: string): Promise<void> =>

@@ -2,12 +2,12 @@ import type { APIRequestContext } from "@playwright/test";
 import type { Server } from "./server";
 import {
   type Account,
-  answerSignOut,
   createAccount,
   expect,
   make,
   pressInToast,
   rpc,
+  signOut,
   test,
   withoutWebGl,
 } from "./support";
@@ -197,8 +197,7 @@ test("a suggestion can be put off", async ({ page, request, me }) => {
   expect(entries.map(([key]) => key)).toEqual([`tokuly.places.dismissed.${me.userId}`]);
   expect(entries[0]![1]).toMatch(/^\["[0-9a-z]{1,7}"\]$/);
   await page.goto("/settings");
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
   expect(await remembered()).toEqual([]);
 });

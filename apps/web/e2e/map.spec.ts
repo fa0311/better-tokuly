@@ -8,7 +8,6 @@ import { publishedPack } from "./stamp-packs";
 import {
   type Account,
   adminAccount,
-  answerSignOut,
   atRest,
   befriend,
   createAccount,
@@ -29,6 +28,7 @@ import {
   rpc,
   shareHere,
   shareLocation,
+  signOut,
   test,
 } from "./support";
 
@@ -2748,8 +2748,7 @@ async function switchAccount(page: Page, to: Account) {
   });
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await toSettings(page);
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
   await page
     .getByRole("link", { name: /ログイン/ })
@@ -2952,8 +2951,7 @@ test("signing out completes even when telling the server hangs", async ({
   await server.route("**/tokuly.geo.v1.LocationService/StopSharing", () => undefined);
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await toSettings(page);
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/, { timeout: 8000 });
   await page.goto("/map");
   await expect(page).toHaveURL(/\/login/);
@@ -2978,8 +2976,7 @@ test("signing out in one tab signs the other out at once and stops its sharing",
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await toSettings(page);
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
 
   // The other tab was never touched: it asks the server at once instead of showing the account
@@ -3017,8 +3014,7 @@ test("signing out in one tab stops sharing from another that cannot reach the se
 
   await page.getByRole("link", { name: "じぶん" }).first().click();
   await toSettings(page);
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   await expect(page).toHaveURL(/\/$/);
 
   // The other tab was never touched: it says so and its own pin is gone.

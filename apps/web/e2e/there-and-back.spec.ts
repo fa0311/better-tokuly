@@ -114,7 +114,15 @@ test("a talk read further up is at the same message after a profile or a note, w
   const middle = list.getByTestId("message").filter({ hasText: "まんなか" });
   await expect(async () => {
     await list.hover();
+    const rolled = await list.evaluateHandle((scroller) => ({
+      end: new Promise<void>((resolve) => {
+        scroller.addEventListener("scrollend", () => resolve(), { once: true });
+      }),
+    }));
     await page.mouse.wheel(0, -400);
+    // As a movement ends the list takes in the heights it met on the way, and keeps its place for that: a place
+    // given to it in the middle of this would be lost.
+    await rolled.evaluate(({ end }) => end);
     await expect(middle).toBeInViewport({ timeout: 100 });
   }).toPass({ intervals: [50] });
   // Halfway down the screen, with the card of the note above it.

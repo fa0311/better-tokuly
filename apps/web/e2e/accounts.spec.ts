@@ -1,6 +1,13 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { identity } from "@tokuly/api";
-import { answerSignOut, expect as baseExpect, createAccount, PASSWORD, test } from "./support";
+import {
+  answerSignOut,
+  expect as baseExpect,
+  createAccount,
+  PASSWORD,
+  signOut,
+  test,
+} from "./support";
 
 // Switching reloads the app as the other account; give it room on a busy machine.
 test.describe.configure({ timeout: 120_000 });
@@ -66,8 +73,7 @@ test("signing out of one account offers the others on the sign-in screen", async
 
   // Sign the active (second) account out from the settings.
   await page.goto("/settings");
-  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
-  await answerSignOut(page);
+  await signOut(page);
   // Leaving before the server has heard of the sign-out would call the request off.
   await page.waitForURL(/\/(login)?(\?.*)?$/);
   await page.goto("/login", { waitUntil: "networkidle" });
